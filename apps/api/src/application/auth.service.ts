@@ -118,7 +118,7 @@ export function createAuthService(deps: Dependencies, loaders: Loaders) {
         // Not awaited: signing up needn't wait for push services.
         void notifier.chatAdded(event, user, invitedBy);
       }
-      const token = await tokens.issue({ user, sessionVersion: 0 });
+      const token = await tokens.issue(redeemed.value);
       return ok({ user, token, chat });
     },
 

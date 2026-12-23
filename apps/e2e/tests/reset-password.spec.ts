@@ -6,6 +6,7 @@ import {
   graphql,
   menuBar,
   newcomer,
+  signIn,
   signInAs,
 } from './support';
 
@@ -70,8 +71,5 @@ test('an admin sends a link to someone who forgot their password, and it signs t
   await stranger.goto(link);
   await expect(stranger.getByText(SPENT)).toBeVisible();
   await stranger.getByRole('button', { name: 'Sign In' }).click();
-  await stranger.getByLabel('Email').fill(me.email);
-  await stranger.getByLabel('Password').fill('a-fresh-start');
-  await stranger.getByLabel('Password').press('Enter');
-  await expect(chatsWindow(stranger)).toBeVisible();
+  await signIn(stranger, me.email, 'a-fresh-start');
 });

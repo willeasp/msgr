@@ -66,10 +66,8 @@ self.addEventListener('activate', (event) =>
       // The shell before answered the visit that fetched this one, and shows
       // "not found" for a link it didn't know: open that again, from here.
       // Never awaited: the page loads through this worker, once it's active.
-      const unknown = was
-        ? LINKS.filter((link) => !was.links?.includes(link))
-        : [];
-      if (unknown.length === 0) return;
+      if (!was) return;
+      const unknown = LINKS.filter((link) => !was.links?.includes(link));
       for (const page of await self.clients.matchAll({ type: 'window' })) {
         const { pathname } = new URL(page.url);
         if (unknown.some((link) => pathname.startsWith(link)))

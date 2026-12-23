@@ -182,7 +182,7 @@ export interface InviteRepository {
     at: Date
   ): Promise<
     Result<
-      { readonly user: User; readonly invitedBy: UserId | null },
+      Account & Pick<Invite, 'invitedBy'>,
       'InviteUnavailable' | 'EmailTaken'
     >
   >;

@@ -17,7 +17,7 @@ import { createScope } from '../application/scope.js';
 import type { InviteCode } from '../domain/invite.js';
 import type { ResetCode } from '../domain/password-reset.js';
 import { ok, type Result } from '../domain/result.js';
-import type { PasswordHash } from '../domain/user.js';
+import type { PasswordHash, User } from '../domain/user.js';
 import { createPubSubChatEvents } from '../infrastructure/chat-events.js';
 import { createPubSubProfileEvents } from '../infrastructure/profile-events.js';
 import { createPubSubTypingEvents } from '../infrastructure/typing-events.js';
@@ -183,6 +183,8 @@ export function createTestApp(overrides: Partial<Dependencies> = {}) {
   return {
     deps,
     fixtures,
+    /** A session for a fixture's user, whose password was never reset. */
+    tokenFor: (user: User) => deps.tokens.issue({ user, sessionVersion: 0 }),
     /** Fresh services and loaders, as one request would get them. */
     services: () => createScope(deps, { cache: true }).services,
   };

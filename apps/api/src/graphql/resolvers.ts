@@ -62,20 +62,14 @@ export const resolvers: Resolvers = {
   },
 
   Mutation: {
-    login: async (_, credentials, ctx) => {
-      const session = unwrap(await ctx.services.auth.login(credentials));
-      startSession(ctx, session);
-      return session;
-    },
+    login: async (_, credentials, ctx) =>
+      startSession(ctx, unwrap(await ctx.services.auth.login(credentials))),
     logout: (_, __, ctx) => {
       ctx.cookie.clear();
       return true;
     },
-    signUp: async (_, { input }, ctx) => {
-      const welcome = unwrap(await ctx.services.auth.signUp(input));
-      startSession(ctx, welcome);
-      return welcome;
-    },
+    signUp: async (_, { input }, ctx) =>
+      startSession(ctx, unwrap(await ctx.services.auth.signUp(input))),
     createInvite: (_, __, ctx) =>
       ctx.services.invites.create(requireViewer(ctx)),
     createPasswordReset: async (_, { userId }, ctx) => {
@@ -84,11 +78,11 @@ export const resolvers: Resolvers = {
         admin && unwrap(await ctx.services.passwordResets.create(admin, userId))
       );
     },
-    resetPassword: async (_, input, ctx) => {
-      const session = unwrap(await ctx.services.passwordResets.redeem(input));
-      startSession(ctx, session);
-      return session;
-    },
+    resetPassword: async (_, input, ctx) =>
+      startSession(
+        ctx,
+        unwrap(await ctx.services.passwordResets.redeem(input))
+      ),
     findOrCreateChat: async (_, { participantId }, ctx) =>
       unwrap(
         await ctx.services.chats.openDirect(requireViewer(ctx), participantId)

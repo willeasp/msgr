@@ -37,10 +37,11 @@ export async function createContext(
   return { ...scope, viewer, cookie: request.cookie };
 }
 
-/** A login or sign-up succeeded: keep the session, and act as its user from here on. */
-export function startSession(ctx: Context, session: Session): void {
+/** A login, sign-up or password reset succeeded: keep the session, and act as its user from here on. */
+export function startSession<S extends Session>(ctx: Context, session: S): S {
   ctx.cookie.set(session.token);
   ctx.viewer = session.user;
+  return session;
 }
 
 /** Authorization starts here: every root field that needs a user calls this. */

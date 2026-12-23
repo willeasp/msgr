@@ -502,6 +502,7 @@ export function repositoryContract(
           name: 'Grace',
           avatar: null,
         },
+        sessionVersion: 0,
         invitedBy: ada.id,
       });
       expect(

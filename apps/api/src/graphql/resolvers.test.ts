@@ -24,9 +24,7 @@ import { schema } from './server.js';
 type TestApp = ReturnType<typeof createTestApp>;
 
 async function contextFor(app: TestApp, viewer?: User) {
-  const token = viewer
-    ? await app.deps.tokens.issue({ user: viewer, sessionVersion: 0 })
-    : undefined;
+  const token = viewer ? await app.tokenFor(viewer) : undefined;
   const cookie = { set: vi.fn(), clear: vi.fn() };
   return createContext(app.deps, { token, cookie, cache: true });
 }

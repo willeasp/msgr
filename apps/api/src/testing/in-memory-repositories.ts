@@ -52,7 +52,9 @@ export function createInMemoryRepositories(): {
   const invites = new Map<InviteCode, { invite: Invite; used: boolean }>();
   const redeemable = (code: InviteCode, at: Date) => {
     const record = invites.get(code);
-    return !!record && !record.used && at < record.invite.expiresAt;
+    return record && !record.used && at < record.invite.expiresAt
+      ? record.invite
+      : null;
   };
   const resets = new Map<UserId, PasswordReset>();
   const liveReset = (code: string, at: Date) =>
@@ -234,20 +236,21 @@ export function createInMemoryRepositories(): {
       },
 
       findRedeemable: async (code, at) => {
-        const invite = redeemable(code, at) && invites.get(code)?.invite;
-        return invite ? { invitedBy: invite.invitedBy } : null;
+        const invite = redeemable(code, at);
+        return invite && { invitedBy: invite.invitedBy };
       },
 
       redeem: async (code, { email, name, passwordHash }, at) => {
-        const record = invites.get(code);
-        if (!record || !redeemable(code, at)) return err('InviteUnavailable');
+        const invite = redeemable(code, at);
+        if (!invite) return err('InviteUnavailable');
         if ([...users.values()].some(({ user }) => user.email === email)) {
           return err('EmailTaken');
         }
         const user: User = { id: UserId(nextId()), email, name, avatar: null };
-        users.set(user.id, { user, passwordHash, sessionVersion: 0 });
-        invites.set(code, { ...record, used: true });
-        return ok({ user, invitedBy: record.invite.invitedBy });
+        const account = { user, sessionVersion: 0 };
+        users.set(user.id, { ...account, passwordHash });
+        invites.set(code, { invite, used: true });
+        return ok({ ...account, invitedBy: invite.invitedBy });
       },
     },
 

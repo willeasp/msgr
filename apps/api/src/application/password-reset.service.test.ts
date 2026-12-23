@@ -86,36 +86,25 @@ describe('password resets', () => {
     expect(await auth.authenticate(next.token)).toEqual(grace);
   });
 
-  it('work once', async () => {
-    const { resets, makeLink } = await graceForgot();
-    const { code } = await makeLink();
-    expectOk(await resets().redeem({ code, password: 'nanoseconds' }));
-
-    expect(await resets().redeem({ code, password: 'something-else' })).toEqual(
-      gone
-    );
-    expect(await resets().userOf(code)).toBeNull();
-  });
-
-  it('expire after a day', async () => {
+  it('are gone alike once used, replaced or a day old, or if made up', async () => {
     let now = new Date('2030-01-01T00:00:00.000Z');
-    const { resets, makeLink } = await graceForgot({ clock: () => now });
-    const { code } = await makeLink();
+    const { grace, resets, makeLink } = await graceForgot({ clock: () => now });
+    const used = await makeLink();
+    expectOk(
+      await resets().redeem({ code: used.code, password: 'nanoseconds' })
+    );
+    const replaced = await makeLink();
+    const newest = await makeLink();
+    expect(await resets().userOf(replaced.code)).toBeNull();
+    expect(await resets().userOf(newest.code)).toEqual(grace);
     now = new Date(now.getTime() + DAY_MS);
 
-    expect(await resets().userOf(code)).toBeNull();
-    expect(await resets().redeem({ code, password: 'nanoseconds' })).toEqual(
-      gone
-    );
-  });
-
-  it('replace the one before, so only the newest link works', async () => {
-    const { grace, resets, makeLink } = await graceForgot();
-    const first = await makeLink();
-    const second = await makeLink();
-
-    expect(await resets().userOf(first.code)).toBeNull();
-    expect(await resets().userOf(second.code)).toEqual(grace);
+    for (const code of [used.code, replaced.code, newest.code, 'made-up']) {
+      expect(await resets().userOf(code)).toBeNull();
+      expect(await resets().redeem({ code, password: 'nanoseconds' })).toEqual(
+        gone
+      );
+    }
   });
 
   it('survive a password too short, to be tried again', async () => {

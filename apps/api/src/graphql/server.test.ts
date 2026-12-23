@@ -182,8 +182,7 @@ describe('server', () => {
   describe("a message's picture, movie or sound, put to its address before it's sent", () => {
     const ID = '3f0e1c2a-9b4d-4c8e-a1f2-0123456789ab';
     const site = () => server.url.replace(/\/graphql$/, '');
-    const cookieOf = async (user: User) =>
-      `token=${await app.deps.tokens.issue({ user: user, sessionVersion: 0 })}`;
+    const cookieOf = async (user: User) => `token=${await app.tokenFor(user)}`;
     const put = (
       path: string,
       body: Uint8Array,
@@ -508,10 +507,7 @@ describe('server', () => {
 
   it("closes someone's WebSocket when a password reset ends their sessions, and takes it back only signed in", async () => {
     const grace = await app.fixtures.user({ name: 'Grace' });
-    const token = await app.deps.tokens.issue({
-      user: grace,
-      sessionVersion: 0,
-    });
+    const token = await app.tokenFor(grace);
     const client = createClient({
       url: server.url.replace(/^http/, 'ws'),
       webSocketImpl: WebSocket,
@@ -616,10 +612,7 @@ describe('server', () => {
     );
 
     // No session, someone else's, a part it hasn't: all missing, kept by nobody.
-    const graceCookie = `token=${await app.deps.tokens.issue({
-      user: grace,
-      sessionVersion: 0,
-    })}`;
+    const graceCookie = `token=${await app.tokenFor(grace)}`;
     for (const [path, as] of [
       [`/media/${sent.value.id}/picture`, undefined],
       [`/media/${sent.value.id}/picture`, graceCookie],
@@ -913,10 +906,7 @@ describe("a defect's own words", () => {
       giphyKey: null,
     });
     try {
-      const token = await app.deps.tokens.issue({
-        user: ada,
-        sessionVersion: 0,
-      });
+      const token = await app.tokenFor(ada);
       const ask = (query: string) =>
         fetch(server.url, {
           method: 'POST',
@@ -985,10 +975,7 @@ describe("a defect's own words", () => {
         server.url.replace(/\/graphql$/, `/media/${sent.value.id}/picture`),
         {
           headers: {
-            cookie: `token=${await app.deps.tokens.issue({
-              user: ada,
-              sessionVersion: 0,
-            })}`,
+            cookie: `token=${await app.tokenFor(ada)}`,
           },
         }
       );
@@ -1020,10 +1007,7 @@ describe('GIPHY’s files', () => {
 
   beforeAll(async () => {
     const ada = await app.fixtures.user({ name: 'Ada' });
-    cookie = `token=${await app.deps.tokens.issue({
-      user: ada,
-      sessionVersion: 0,
-    })}`;
+    cookie = `token=${await app.tokenFor(ada)}`;
     server = await startServer(app.deps, {
       ...testConfig,
       staticDir: builtApp(),

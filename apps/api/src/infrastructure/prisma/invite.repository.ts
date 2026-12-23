@@ -44,10 +44,10 @@ export function prismaInviteRepository(db: PrismaClient): InviteRepository {
           });
           if (claimed.count === 0) throw new Abort('InviteUnavailable');
 
-          const user = await tx.user
+          const { sessionVersion, ...user } = await tx.user
             .create({
               data: { email, name, password: passwordHash },
-              select: userFields,
+              select: { ...userFields, sessionVersion: true },
             })
             .catch((error: unknown) => {
               throw isUniqueViolation(error) ? new Abort('EmailTaken') : error;
@@ -57,10 +57,11 @@ export function prismaInviteRepository(db: PrismaClient): InviteRepository {
             data: { usedById: user.id },
             select: { invitedById: true },
           });
-          return { user, invitedById };
+          return { user, sessionVersion, invitedById };
         });
         return ok({
           user: toUser(row.user),
+          sessionVersion: row.sessionVersion,
           invitedBy: sentBy(row),
         });
       } catch (error) {
