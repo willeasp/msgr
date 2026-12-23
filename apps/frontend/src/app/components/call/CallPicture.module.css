@@ -1,0 +1,68 @@
+/* Ink on paper in a 1-pixel frame, as every picture; a heavy one while they talk. */
+.box {
+  position: relative;
+  flex-shrink: 0;
+  margin: 0;
+  background: var(--dither);
+  box-shadow: 0 0 0 1px var(--ink);
+
+  &[data-talking] {
+    box-shadow: 0 0 0 1px var(--ink), 0 0 0 2px var(--paper),
+      0 0 0 4px var(--ink);
+  }
+}
+
+.face {
+  position: absolute;
+  inset: 0;
+  width: max(64px, 37.5%);
+  margin: auto;
+  image-rendering: pixelated;
+  box-shadow: 0 0 0 4px var(--paper), 0 0 0 5px var(--ink);
+}
+
+/* Over the face once there's something to see. */
+.canvas {
+  position: absolute;
+  inset: 0;
+  display: none;
+  width: 100%;
+  height: 100%;
+  color: var(--picture-ink);
+  background: var(--picture-paper);
+  image-rendering: pixelated;
+
+  .box[data-camera][data-seen] & {
+    display: block;
+  }
+
+  /* As a mirror shows them, which is how people know themselves. */
+  .box[data-mine] & {
+    scale: -1 1;
+  }
+}
+
+.caption {
+  position: absolute;
+  bottom: 0;
+  left: 0;
+  display: flex;
+  gap: 1ch;
+  align-items: center;
+  max-width: 100%;
+  min-height: var(--line);
+  padding: 2px 1ch;
+  background: var(--paper);
+  box-shadow: 0 0 0 1px var(--ink);
+  font-family: var(--font-family-chrome);
+
+  & > svg {
+    flex-shrink: 0;
+  }
+}
+
+.name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}

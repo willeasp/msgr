@@ -1,5 +1,6 @@
 import {
   BEAT_MS,
+  RING_MS,
   type CallEnd,
   type CallSignal,
   type Showing,
@@ -12,7 +13,6 @@ import {
   joinCall,
   leaveCall,
   LINE_LOST_MS,
-  RING_MS,
   SEATS,
   startCall,
   stopRinging,
@@ -340,10 +340,17 @@ export function createSwitchboard(
       };
     },
 
-    /** They won't answer the chat's call, on any of their devices. */
+    /**
+     * They won't answer the chat's call, on any of their devices; or, in it
+     * already, they've hung up with no line to say so by: before it opened,
+     * or once it was lost.
+     */
     decline(chatId: ChatId, userId: UserId): void {
       const room = rooms.get(chatId);
-      if (room) become(room, declineCall(room.call, userId), 'declined');
+      if (!room) return;
+      const person = room.people.get(userId);
+      if (person && !person.line) go(room, userId);
+      else become(room, declineCall(room.call, userId), 'declined');
     },
 
     /** The chat's people have changed: whoever left it leaves its call too. */

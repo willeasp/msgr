@@ -11,9 +11,6 @@ export const CallId = (value: string): CallId => value as CallId;
 /** The most people in one call: each sends their packets to every other. */
 export const MAX_CALL_PEOPLE = 8;
 
-/** How long a call rings before nobody's answering. */
-export const RING_MS = 45_000;
-
 /**
  * How long someone keeps their place in a call without a line to it: from
  * starting it until their line opens, and while a phone finds its network.

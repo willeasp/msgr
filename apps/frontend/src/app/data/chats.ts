@@ -27,6 +27,17 @@ export const GET_CHATS = gql(`
       kind
       title
       unreadCount
+      call {
+        id
+        ringing
+        startedBy {
+          id
+          name
+        }
+        people {
+          id
+        }
+      }
       counterpart {
         id
         name
@@ -62,6 +73,17 @@ export const GET_CHAT_DATA = gql(`
       id
       kind
       title
+      call {
+        id
+        ringing
+        startedBy {
+          id
+          name
+        }
+        people {
+          id
+        }
+      }
       counterpart {
         id
         name
@@ -110,6 +132,9 @@ export const GET_CHAT_MESSAGES = gql(`
         frames
         url
       }
+      call {
+        seconds
+      }
       sender {
         id
         name
@@ -141,7 +166,7 @@ export function recordMessage(
       : existing
   );
   // The chat's history too, open or not, so it is current when opened.
-  const { chat, id, content, picture, movie, sound, createdAt, sender } =
+  const { chat, id, content, picture, movie, sound, call, createdAt, sender } =
     message;
   cache.updateQuery(
     {
@@ -159,6 +184,7 @@ export function recordMessage(
             picture,
             movie,
             sound,
+            call,
             createdAt,
             sender,
           }),

@@ -1,0 +1,21 @@
+.strip {
+  display: flex;
+  flex-shrink: 0;
+  gap: 1ch;
+  align-items: center;
+  padding: 4px 1ch;
+  border-bottom: 1px solid var(--ink);
+  font-family: var(--font-family-chrome);
+
+  & > svg {
+    flex-shrink: 0;
+  }
+}
+
+.words {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}

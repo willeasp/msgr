@@ -107,13 +107,16 @@ async function fromShell(key, request) {
 
 self.addEventListener('push', (event) => {
   // Show every push: iOS takes away the subscription of a site whose pushes show nothing.
-  const { title, body, chatId, unread } = event.data.json();
+  const { title, body, chatId, unread, ringsFor } = event.data.json();
   event.waitUntil(
     Promise.all([
       self.registration.showNotification(title, {
         body,
         tag: chatId,
         renotify: true,
+        // A call stays on screen, and shakes the phone, for whoever is across the room.
+        requireInteraction: !!ringsFor,
+        ...(ringsFor && { vibrate: [600, 300, 600, 300, 600] }),
         icon: '/icon-192.png',
         data: { chatId },
       }),

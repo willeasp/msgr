@@ -58,6 +58,9 @@ export type CallSignal =
   /** Said every so often, and answered with one: a line where it isn't is dead. */
   | { readonly type: 'beat' };
 
+/** How long a call rings before nobody's answering, in milliseconds. */
+export const RING_MS = 45_000;
+
 /** How often the server says `beat`, in milliseconds. */
 export const BEAT_MS = 5000;
 

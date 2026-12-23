@@ -53,6 +53,9 @@ const SEND_MESSAGE = gql(`
         frames
         url
       }
+      call {
+        seconds
+      }
       createdAt
       sender {
         id

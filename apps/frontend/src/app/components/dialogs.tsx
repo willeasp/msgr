@@ -132,11 +132,32 @@ function dialog<P extends object>(
   return (props: P) => <Opening dialog={Loaded} props={props} />;
 }
 
+/** A part of the page that isn't a dialog but loads as they do, the first time it shows. */
+function part<P extends object>(
+  load: () => Promise<ComponentType<P>>
+): (props: P) => ReactElement {
+  loaders.push(load);
+  const Loaded = lazy(() =>
+    load().then((component) => ({ default: component }))
+  );
+  return (props: P) => (
+    <Later>
+      <Loaded {...props} />
+    </Later>
+  );
+}
+
 export const AboutDialog = dialog(() =>
   import('./AboutDialog').then((m) => m.AboutDialog)
 );
 export const AddPeopleDialog = dialog(() =>
   import('./chat/AddPeopleDialog').then((m) => m.AddPeopleDialog)
+);
+export const CallDialog = dialog(() =>
+  import('./call/CallDialog').then((m) => m.CallDialog)
+);
+export const CallWindow = part(() =>
+  import('./call/CallWindow').then((m) => m.CallWindow)
 );
 export const ChatInfoDialog = dialog(() =>
   import('./chat/ChatInfoDialog').then((m) => m.ChatInfoDialog)
@@ -146,6 +167,9 @@ export const GetInfoDialog = dialog(() =>
 );
 export const GifDialog = dialog(() =>
   import('./chat/GifDialog').then((m) => m.GifDialog)
+);
+export const IncomingCall = part(() =>
+  import('./call/IncomingCall').then((m) => m.IncomingCall)
 );
 export const InviteDialog = dialog(() =>
   import('./InviteDialog').then((m) => m.InviteDialog)

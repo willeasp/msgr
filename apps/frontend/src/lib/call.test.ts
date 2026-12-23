@@ -205,9 +205,11 @@ function world(network: Network, { direct = true } = {}) {
       { muted: false, camera: true }
     );
     Object.assign(page, { call });
-    call.watch((whose, light) =>
-      page.seen.push({ whose, at: now, light: light && light.slice() })
-    );
+    call.watch((whose, news) => {
+      if (news === 'talking') return;
+      const light = call.picture(whose);
+      page.seen.push({ whose, at: now, light: light && light.slice() });
+    });
     return page;
   }
 
@@ -380,9 +382,11 @@ describe('a call', () => {
     const net = world({ ms: 40 });
     const [ada, bob] = [net.join('ada'), net.join('bob')];
     net.run(4);
+    expect(ada.call.talking(bob.caller.seat)).toBe(true);
     bob.call.mute(true);
     bob.call.film(false);
     net.run(1);
+    expect(ada.call.talking(bob.caller.seat)).toBe(false);
     const played = ada.played.length;
     net.run(3);
     expect(ada.played).toHaveLength(played);

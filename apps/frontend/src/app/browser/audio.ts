@@ -3,6 +3,7 @@ import {
   type AudioDevices,
   type Input,
   type Output,
+  type Tone,
 } from '../../lib/audio';
 
 /*
@@ -11,6 +12,44 @@ import {
  * `navigator.audioSession` for what an iPhone is told. Each method does one
  * thing, and lets go of whatever it opened if it fails partway.
  */
+
+/** A telephone's trill, from a moment on. */
+const trill = (from: number) =>
+  Array.from(
+    { length: 8 },
+    (_, i) => [i % 2 ? 880 : 1109, from + i * 0.045] as const
+  );
+
+/**
+ * Each beep, as the pitches of a square wave and when each starts, in
+ * seconds, 0 for silence; the last fades. In the spirit of the old system
+ * alert, and made here, so there are no sound files to ship. The alert falls
+ * a fifth; a ring trills twice; a call that's over falls away.
+ */
+const TONES: Record<
+  Tone,
+  { pitches: readonly (readonly [number, number])[]; seconds: number }
+> = {
+  alert: {
+    pitches: [
+      [880, 0],
+      [587, 0.07],
+    ],
+    seconds: 0.18,
+  },
+  ring: {
+    pitches: [...trill(0), [0, 0.36], ...trill(0.5)],
+    seconds: 0.95,
+  },
+  over: {
+    pitches: [
+      [440, 0],
+      [330, 0.12],
+      [220, 0.24],
+    ],
+    seconds: 0.4,
+  },
+};
 
 /** Safari 16.4 on. */
 type WithSession = Navigator & { audioSession?: { type: string } };
@@ -94,22 +133,22 @@ function browserDevices(): AudioDevices {
       };
     },
 
-    // A short square-wave blip, falling a fifth: a beep in the spirit of
-    // the old system alert, made here, so there is no sound file to ship.
     // Browsers keep audio muted until the page has been clicked or typed in.
-    beep() {
+    beep(kind) {
       const audio = speaker();
       const start = audio.currentTime;
+      const { pitches, seconds } = TONES[kind];
       const tone = audio.createOscillator();
       const volume = audio.createGain();
       tone.type = 'square';
-      tone.frequency.setValueAtTime(880, start);
-      tone.frequency.setValueAtTime(587, start + 0.07);
-      volume.gain.setValueAtTime(0.05, start);
-      volume.gain.exponentialRampToValueAtTime(0.0001, start + 0.18);
+      for (const [pitch, at] of pitches) {
+        if (pitch) tone.frequency.setValueAtTime(pitch, start + at);
+        volume.gain.setValueAtTime(pitch && 0.05, start + at);
+      }
+      volume.gain.exponentialRampToValueAtTime(0.0001, start + seconds);
       tone.connect(volume).connect(audio.destination);
       tone.start(start);
-      tone.stop(start + 0.2);
+      tone.stop(start + seconds + 0.02);
     },
 
     release() {

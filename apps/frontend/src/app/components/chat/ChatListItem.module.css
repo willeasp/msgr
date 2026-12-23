@@ -44,6 +44,10 @@
     flex: 1;
     min-width: 0;
   }
+
+  > svg {
+    flex: none;
+  }
 }
 
 /* How many are unread, inverted, as a Mac's badge: the only highlight. */

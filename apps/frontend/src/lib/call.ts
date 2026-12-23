@@ -119,6 +119,8 @@ const DEAF_MS = 2.5 * BEAT_MS;
 const LOST_MS = 20_000;
 /** How soon a lost line is opened again, the first time and then on. */
 const REOPEN_MS = [0, 500, 1000, 2000, 3000];
+/** Someone's talking until nothing of it has come for this long. */
+const TALKING_MS = 2 * PACKET_MS + 60;
 /** Someone nothing has come from for this long isn't here. */
 const GONE_MS = 2500;
 /** A way is good while something came by it this lately; until then, everything goes both ways. */
@@ -150,9 +152,15 @@ interface Other {
   readonly synthesize: ReturnType<typeof voiceSynthesizer>;
   /** When something last came straight from them. */
   direct: number;
+  /** When a word of theirs last came, and whether that's still talking. */
+  spoke: number;
+  talking: boolean;
   here: boolean;
   light: Light | null;
 }
+
+/** What's new of someone: how they look, or whether they're talking. */
+export type News = 'picture' | 'talking';
 
 export type OnCall = ReturnType<typeof createCall>;
 
@@ -167,7 +175,7 @@ export function createCall(ports: CallPorts, showing: Showing) {
     showing,
   };
   const listeners = new Set<() => void>();
-  const watchers = new Set<(whose: Whose, light: Light | null) => void>();
+  const watchers = new Set<(whose: Whose, news: News) => void>();
 
   let line: Line | null = null;
   let seat: number | null = null;
@@ -185,6 +193,7 @@ export function createCall(ports: CallPorts, showing: Showing) {
   let sinceSent = 0;
   let sinceAlone = Infinity;
   let earlier: Uint8Array | null = null;
+  let saying = false;
   const pace = createPace();
   const talking = createGate();
   const analyse = voiceAnalyser();
@@ -194,8 +203,8 @@ export function createCall(ports: CallPorts, showing: Showing) {
     state = { ...state, ...changed };
     for (const listener of listeners) listener();
   }
-  const show = (whose: Whose, light: Light | null) => {
-    for (const watcher of watchers) watcher(whose, light);
+  const tell = (whose: Whose, news: News) => {
+    for (const watcher of watchers) watcher(whose, news);
   };
   const people = () =>
     [...others.values()].map(({ caller, here }) => ({ ...caller, here }));
@@ -277,7 +286,7 @@ export function createCall(ports: CallPorts, showing: Showing) {
       if (seats.has(at)) continue;
       others.delete(at);
       other.way.close();
-      show(at, null);
+      tell(at, 'picture');
     }
     for (const caller of callers) {
       const at = caller.seat;
@@ -302,6 +311,8 @@ export function createCall(ports: CallPorts, showing: Showing) {
     }),
     synthesize: voiceSynthesizer(),
     direct: -Infinity,
+    spoke: -Infinity,
+    talking: false,
     here: false,
     light: null,
   });
@@ -310,7 +321,7 @@ export function createCall(ports: CallPorts, showing: Showing) {
     const other = others.get(at);
     if (!other) return;
     other.light = light;
-    show(at, light);
+    tell(at, 'picture');
   }
 
   /** A packet came from someone, straight or through the server. */
@@ -328,7 +339,17 @@ export function createCall(ports: CallPorts, showing: Showing) {
     for (const { number: at, coded } of brought.voice) {
       ports.play(from, at, other.synthesize(readVoice(coded)));
     }
+    if (brought.voice.length > 0) {
+      other.spoke = ports.now();
+      hearing(from, other, true);
+    }
     if (brought.light && other.caller.camera) see(from, brought.light);
+  }
+
+  function hearing(at: number, other: Other, talking: boolean) {
+    if (other.talking === talking) return;
+    other.talking = talking;
+    tell(at, 'talking');
   }
 
   // -------------------------------------------------------------------------
@@ -395,7 +416,11 @@ export function createCall(ports: CallPorts, showing: Showing) {
       if (talking(samples)) voice = writeVoice(codes);
     }
     const looking = state.showing.camera && ports.look(camera);
-    if (looking) show('mine', camera);
+    if (looking) tell('mine', 'picture');
+    if (saying !== (voice !== null)) {
+      saying = voice !== null;
+      tell('mine', 'talking');
+    }
 
     if (others.size > 0) {
       const moment: Moment = {
@@ -409,6 +434,7 @@ export function createCall(ports: CallPorts, showing: Showing) {
       let gone = false;
       for (const [at, other] of others) {
         send(at, other, moment, now);
+        if (now - other.spoke > TALKING_MS) hearing(at, other, false);
         if (!other.here) continue;
         if (now - other.peer.cameAt() > GONE_MS) {
           other.here = false;
@@ -449,7 +475,7 @@ export function createCall(ports: CallPorts, showing: Showing) {
     if (!next.camera && state.showing.camera) {
       // What it sees when it's on again goes on from nothing they still show.
       sent = [];
-      show('mine', null);
+      tell('mine', 'picture');
     }
     become({ showing: next });
     if (state.connected) line?.say({ type: 'showing', ...next });
@@ -471,8 +497,11 @@ export function createCall(ports: CallPorts, showing: Showing) {
           ? camera
           : null
         : others.get(whose)?.light ?? null,
-    /** Hears of every new picture, and of none (null) once a camera is off. */
-    watch(watcher: (whose: Whose, light: Light | null) => void) {
+    /** Whether they're talking now, or we are. */
+    talking: (whose: Whose): boolean =>
+      whose === 'mine' ? saying : others.get(whose)?.talking ?? false,
+    /** Hears of every new picture, of none once a camera is off, and of talking. */
+    watch(watcher: (whose: Whose, news: News) => void) {
       watchers.add(watcher);
       return () => void watchers.delete(watcher);
     },

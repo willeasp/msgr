@@ -12,6 +12,8 @@ const TITLE = document.title;
 export interface ArrivedMessage {
   sender: { id: string };
   chat: { id: string };
+  /** A call's note. */
+  call?: object | null;
 }
 
 /**

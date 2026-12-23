@@ -6,7 +6,7 @@ import {
   type SoundCodes,
 } from '@msgr/media';
 import { clock, samplePeaks, squash, waveform } from '../../../lib/sound';
-import type { Recording } from '../../../lib/audio';
+import { InACall, type Recording } from '../../../lib/audio';
 import { SOUND_FILES } from '../../../lib/files';
 import { firstPart, type Part } from '../../../lib/trim';
 import Button from '../../../sacred/components/Button';
@@ -59,6 +59,9 @@ async function samplesOf(from: Blob): Promise<Float32Array> {
 
 /** Why recording failed, in words for the person. */
 function recordingProblem(error: unknown): string {
+  if (error instanceof InACall) {
+    return 'You can record again once the call is over.';
+  }
   if (!canRecord()) {
     return 'This browser can’t record. Choose a file instead.';
   }

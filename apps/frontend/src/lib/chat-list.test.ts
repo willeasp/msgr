@@ -3,6 +3,7 @@ import {
   unreadLabel,
   withChat,
   withMessage,
+  ringingIn,
   withReceivedMessage,
   type ChatRow,
   type ReceivedMessage,
@@ -35,6 +36,32 @@ const received = (chatId: string, content: string): ReceivedMessage => ({
   },
 });
 
+describe('a call ringing', () => {
+  const call = (id: string, ringing: boolean) => ({
+    id,
+    ringing,
+    startedBy: { id: 'bob', name: 'Bob' },
+    people: [{ id: 'bob' }],
+  });
+
+  it('is the most recently active chat’s whose call rings for the viewer', () => {
+    const chats = [
+      row('a', 'x'),
+      { ...row('b', 'y'), call: call('answered', false) },
+      { ...row('c', 'z'), call: call('ringing', true) },
+      { ...row('d', 'w'), call: call('too', true) },
+    ];
+    expect(ringingIn(chats)?.id).toBe('c');
+    expect(ringingIn(chats.slice(0, 2))).toBeNull();
+  });
+
+  it('goes on ringing when an answer from before it began arrives', () => {
+    const ringing = { ...row('a', 'x'), call: call('now', true) };
+    const [chat] = withReceivedMessage([ringing], received('a', 'hi'), away);
+    expect(chat?.call).toEqual(call('now', true));
+  });
+});
+
 describe('withReceivedMessage', () => {
   it('adds a chat the list has never seen, on top', () => {
     const existing = row('a', 'earlier');
@@ -46,6 +73,7 @@ describe('withReceivedMessage', () => {
         id: 'new',
         kind: ChatKind.Direct,
         title: 'Bob',
+        call: null,
         participants: [{ id: 'bob', name: 'Bob' }],
         unreadCount: 1,
         messages: [

@@ -138,6 +138,12 @@
   top: 0;
   right: 0;
   z-index: 1;
+  display: flex;
+}
+
+/* Two controls: the title keeps clear of both, and stays centred. */
+.titleBar:has(.action > :nth-child(2)) {
+  --title-bar-side: 84px;
 }
 
 .titleButton {

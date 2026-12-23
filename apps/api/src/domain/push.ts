@@ -1,5 +1,6 @@
 import type { Brand } from './brand.js';
-import { noteWords, RING_MS } from './call.js';
+import { RING_MS } from '@msgr/media';
+import { noteWords } from './call.js';
 import type { Chat, ChatAdded, ChatId } from './chat.js';
 import { invalidInput, type InvalidInput } from './errors.js';
 import type { Message } from './message.js';

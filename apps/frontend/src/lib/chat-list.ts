@@ -4,8 +4,12 @@ import type {
 } from './__generated__/graphql';
 
 export type ChatRow = GetChatsQuery['chats'][number];
-export type ReceivedMessage =
-  OnMessageReceivedForSidebarSubscription['messageReceived'];
+type FedMessage = OnMessageReceivedForSidebarSubscription['messageReceived'];
+/** A message the feed brought, or the answer to one sent, which doesn't say what call is on. */
+export type ReceivedMessage = Omit<FedMessage, 'chat'> & {
+  readonly chat: Omit<FedMessage['chat'], 'call'> &
+    Partial<Pick<FedMessage['chat'], 'call'>>;
+};
 
 /** Whoever the message reaches: the viewer, and whether they're reading its chat now. */
 export interface Receiver {
@@ -44,6 +48,9 @@ export function withReceivedMessage(
   return [
     {
       ...chat,
+      // What the list holds follows every call as it changes; an answer to
+      // a send may have been written before the last of them.
+      call: known ? known.call : chat.call ?? null,
       unreadCount: read ? 0 : (known?.unreadCount ?? 0) + 1,
       messages: [
         {
@@ -80,3 +87,7 @@ export function withChat(
 /** A chat's unread count as the list shows it: a small number stays small. */
 export const unreadLabel = (count: number): string =>
   count > 99 ? '99+' : String(count);
+
+/** The chat whose call rings for the viewer: the one most recently active, if several do. */
+export const ringingIn = (chats: readonly ChatRow[]): ChatRow | null =>
+  chats.find(({ call }) => call?.ringing) ?? null;

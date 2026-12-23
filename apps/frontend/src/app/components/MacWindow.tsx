@@ -13,7 +13,7 @@ interface MacWindowProps {
   status?: React.ReactNode;
   /** A Finder-style line under the title bar, for counts and names. */
   info?: React.ReactNode;
-  /** On a phone, the window's one control, at the right of its title bar. */
+  /** On a phone, the window's own controls, one or two, at the right of its title bar. */
   action?: React.ReactNode;
   /** Stretch to the height of the space it sits in. */
   fill?: boolean;
@@ -24,7 +24,7 @@ interface MacWindowProps {
 
 /**
  * A document window: Sacred's Window under a pinstriped title bar. On a phone
- * its title bar navigates (ADR 0013): back on the left, its one control on
+ * its title bar navigates (ADR 0013): back on the left, its own controls on
  * the right.
  */
 export function MacWindow({

@@ -28,6 +28,9 @@ const MESSAGE_RECEIVED_SUBSCRIPTION = gql(`
         frames
         url
       }
+      call {
+        seconds
+      }
       createdAt
       sender {
         id
@@ -42,6 +45,17 @@ const MESSAGE_RECEIVED_SUBSCRIPTION = gql(`
         id
         kind
         title
+        call {
+          id
+          ringing
+          startedBy {
+            id
+            name
+          }
+          people {
+            id
+          }
+        }
         counterpart {
           id
           name
@@ -73,6 +87,17 @@ const CHAT_ADDED_SUBSCRIPTION = gql(`
         kind
         title
         unreadCount
+        call {
+          id
+          ringing
+          startedBy {
+            id
+            name
+          }
+          people {
+            id
+          }
+        }
         counterpart {
           id
           name
@@ -131,14 +156,35 @@ const TYPING_SUBSCRIPTION = gql(`
   }
 `);
 
+// A call began in one of the viewer's chats, changed, or is over. The chat is
+// cached by id, so its row and its window follow, and it rings (use-ringing).
+const CALL_CHANGED_SUBSCRIPTION = gql(`
+  subscription OnCallChanged {
+    callChanged {
+      id
+      call {
+        id
+        ringing
+        startedBy {
+          id
+          name
+        }
+        people {
+          id
+        }
+      }
+    }
+  }
+`);
+
 export type AddedChat = OnChatAddedSubscription['chatAdded'];
 
 /**
  * Everything live for the viewer, for as long as the chat page is open,
  * whichever windows are showing: every message to any of their chats,
- * every chat that comes to include them, everyone writing to one, and every
- * change to the profile of someone they share a chat with. Keeps the chat list and each chat's
- * history current, and hands each event on to be alerted.
+ * every chat that comes to include them, everyone writing to one, every call
+ * in one, and every change to the profile of someone they share a chat with.
+ * Keeps the chat list and each chat's history current, and hands each event on to be alerted.
  */
 export function useChatFeed(handlers: {
   viewerId: string;
@@ -172,6 +218,7 @@ export function useChatFeed(handlers: {
   });
 
   useSubscription(PROFILE_CHANGED_SUBSCRIPTION, { ignoreResults: true });
+  useSubscription(CALL_CHANGED_SUBSCRIPTION, { ignoreResults: true });
 
   useSubscription(TYPING_SUBSCRIPTION, {
     ignoreResults: true,

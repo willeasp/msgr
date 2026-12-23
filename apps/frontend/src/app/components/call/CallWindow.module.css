@@ -1,0 +1,177 @@
+/* Over the page, under any dialog. */
+.desktop,
+.phone {
+  position: fixed;
+  z-index: calc(var(--z-index-page-modals) - 2);
+  outline: none;
+}
+
+/* Where a desk accessory opens, clear of the menu bar; then wherever it's dragged. */
+.desktop {
+  top: calc(var(--line) * 3);
+  right: 4ch;
+  max-width: calc(100vw - 4ch);
+
+  & header {
+    cursor: grab;
+    touch-action: none;
+    user-select: none;
+  }
+
+  &[data-dragged] header {
+    cursor: grabbing;
+  }
+}
+
+/* A phone's window is the screen, above its keyboard, clear of a notch. */
+.phone {
+  inset: var(--viewport-top, 0px) 0 var(--keyboard-inset, 0px);
+  display: flex;
+  flex-direction: column;
+  padding: env(safe-area-inset-top) env(safe-area-inset-right)
+    env(safe-area-inset-bottom) env(safe-area-inset-left);
+  background: var(--paper);
+}
+
+/* The Mac's zoom box: a small square in a larger one. */
+.zoom {
+  display: block;
+  position: relative;
+  width: 13px;
+  height: 13px;
+  padding: 0;
+  border: 1px solid var(--ink);
+  background: var(--paper);
+  box-shadow: 0 0 0 2px var(--paper);
+  cursor: pointer;
+
+  &::before {
+    content: '';
+    position: absolute;
+    top: 0;
+    left: 0;
+    width: 7px;
+    height: 7px;
+    border: solid var(--ink);
+    border-width: 0 1px 1px 0;
+  }
+
+  &:active {
+    background: var(--ink);
+  }
+
+  &:focus-visible {
+    outline: 2px solid var(--ink);
+    outline-offset: 3px;
+  }
+}
+
+.waiting {
+  display: flex;
+  gap: 1ch;
+  align-items: center;
+}
+
+.figures {
+  display: flex;
+  gap: 2ch;
+  margin-left: auto;
+  font-variant-numeric: tabular-nums;
+}
+
+.call {
+  display: flex;
+  flex: 1;
+  min-height: 0;
+}
+
+/* The others on the desktop's pattern; ours beside them, on paper. */
+.others {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  justify-content: center;
+  min-width: 0;
+  min-height: 0;
+  padding: 9px;
+  overflow: hidden;
+  background: var(--dither);
+}
+
+.phone .others {
+  padding: 0;
+}
+
+.grid {
+  display: grid;
+}
+
+.awaited {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 9px;
+  align-content: center;
+  justify-content: center;
+}
+
+.ours {
+  display: flex;
+  flex-direction: column;
+  flex-shrink: 0;
+  gap: var(--line);
+  width: 128px;
+  padding: 9px;
+  border-left: 1px solid var(--ink);
+}
+
+.controls {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin-top: auto;
+  /* Room for the default button's ring. */
+  padding: 4px;
+
+  /* On, it's inverted, as a Mac's tool palette shows the tool in hand. */
+  & button[aria-pressed='true'],
+  & button[aria-pressed='true']:hover,
+  & button[aria-pressed='true']:focus {
+    background: var(--ink);
+    color: var(--paper);
+  }
+
+  & button:disabled {
+    opacity: 0.45;
+    cursor: default;
+  }
+}
+
+.problem {
+  font-family: var(--font-family-chrome);
+}
+
+/* On a phone ours are under theirs; beside them once it's turned sideways. */
+@media (orientation: portrait) {
+  .phone .call {
+    flex-direction: column;
+  }
+
+  .phone .ours {
+    flex-flow: row wrap;
+    width: auto;
+    border-top: 1px solid var(--ink);
+    border-left: 0;
+  }
+
+  .phone .controls {
+    display: grid;
+    flex: 1;
+    grid-template-columns: 1fr 1fr;
+    align-content: end;
+  }
+}
+
+.over {
+  width: min(48ch, 100%);
+  padding: 0 2ch calc(var(--line) * 0.5);
+}

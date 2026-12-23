@@ -7,6 +7,7 @@ import { useModals } from '../../sacred/components/page/ModalContext';
 import { ME } from '../data/me';
 import { useAlerts } from '../hooks/use-alerts';
 import { useAppBadge } from '../hooks/use-app-badge';
+import { leaveCall, wasInCall } from '../hooks/use-call';
 import { useChatFeed } from '../hooks/use-chat-feed';
 import { useInstallPrompt } from '../hooks/use-install-prompt';
 import { useMediaRetry } from '../hooks/use-media';
@@ -21,6 +22,7 @@ import { useOpenChatFromNotifications } from '../hooks/use-service-worker';
 import { SignedInContext, type Viewer } from '../hooks/use-signed-in';
 import { useTypists } from '../hooks/use-typing';
 import { useWatching } from '../hooks/use-watching';
+import { Calls } from './Calls';
 import { Connecting } from './Connecting';
 import {
   NotificationsBlockedDialog,
@@ -31,8 +33,8 @@ import {
 /**
  * The layout of every signed-in route: it sends anyone signed out to /login,
  * and holds what must last as long as someone is signed in, whatever view is
- * on screen: the live feed, alerts, typing, the app's badge, the
- * notifications offer and the notifications' links. A view under it only
+ * on screen: the live feed, alerts, typing, the app's badge, the call
+ * they're in, the notifications offer and the notifications' links. A view under it only
  * draws itself, so it can't stop any of them.
  * Who that is comes from `sessionOf` (lib/connection.ts).
  */
@@ -76,6 +78,8 @@ function Live({
   const away = useRef<string | null>(null);
   const alerts = useAlerts(viewer.id, chatOnScreen ?? undefined);
   useWatching(chatOnScreen ?? undefined);
+  // A call is theirs alone: it ends with their session here.
+  useEffect(() => leaveCall, []);
   useOpenChatFromNotifications();
   useMediaRetry();
   // The dialogs, while nothing else is going on, if the shell has them: a
@@ -149,7 +153,8 @@ function Live({
     onMessage: (message) => {
       // Their message is what they were typing.
       typists.stopped(message.chat.id, message.sender.id);
-      alerts.alert(message);
+      // Nor is it news that the call they were in is over.
+      if (!message.call || !wasInCall(message.chat.id)) alerts.alert(message);
     },
     onChatAdded: alerts.alertChatAdded,
     onTyping: typists.started,
@@ -176,6 +181,7 @@ function Live({
       }}
     >
       <Outlet />
+      <Calls />
     </SignedInContext.Provider>
   );
 }

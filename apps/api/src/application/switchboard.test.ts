@@ -1,9 +1,8 @@
-import { BEAT_MS, type CallEnd, type CallSignal } from '@msgr/media';
+import { BEAT_MS, RING_MS, type CallEnd, type CallSignal } from '@msgr/media';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   LINE_LOST_MS,
   MAX_CALL_PEOPLE,
-  RING_MS,
   type Call,
   type Seat,
 } from '../domain/call.js';
@@ -185,6 +184,22 @@ describe('the switchboard', () => {
     ]);
     expect(app.pushed()).toHaveLength(1);
     expect(await app.unread(bob, direct)).toBe(0);
+  });
+
+  it('is over at once when its caller hangs up before their line opened, or after losing it', async () => {
+    const { ada, bob, direct, start, join, ...app } = await exchange();
+    await start(direct, ada);
+    app.switchboard.decline(direct.id, ada.id);
+    expect(app.switchboard.on(direct.id)).toBeNull();
+
+    await start(direct, ada);
+    const [hers, his] = [join(direct, ada), join(direct, bob)];
+    // With a line open, that's how they'd say so.
+    app.switchboard.decline(direct.id, ada.id);
+    expect(his.closed).toEqual([]);
+    hers.place.lost();
+    app.switchboard.decline(direct.id, ada.id);
+    expect(his.closed).toEqual(['ended']);
   });
 
   it('keeps a group together until the last has gone', async () => {

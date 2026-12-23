@@ -53,7 +53,7 @@ export function createCallService(
       return switchboard.join(call.id, chat.value, viewer.id, seat, line);
     },
 
-    /** The viewer won't answer the call, wherever it rings for them; one that doesn't is as it was. */
+    /** The viewer won't answer the call, wherever it rings for them, or has hung up without a line. */
     decline(viewer: User, callId: string): true {
       const call = switchboard.find(callId);
       if (call) switchboard.decline(call.chatId, viewer.id);

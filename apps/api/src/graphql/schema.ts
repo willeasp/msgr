@@ -395,7 +395,7 @@ export const typeDefs = /* GraphQL */ `
     updateProfile(input: ProfileInput!): User!
     "Calls everyone in one of the viewer's chats, or finds the call that's on there: either way the chat's call is set, to be joined. In a channel it rings for nobody."
     startCall(chatId: ID!): Chat!
-    "The viewer won't answer this call, on any of their devices. Between two, that ends it."
+    "The viewer won't answer this call, on any of their devices, or has hung up with no line open to say so. Between two, that ends it."
     declineCall(callId: ID!): Boolean!
     "Joins the channel called name, creating it if nobody has yet."
     joinChannel(name: String!): Chat!

@@ -8,6 +8,7 @@ import { AppNavigation } from '../components/AppNavigation';
 import { ChatSidebar } from '../components/chat/ChatSidebar';
 import {
   AddPeopleDialog,
+  CallDialog,
   GetInfoDialog,
   InviteDialog,
   JoinChannelDialog,
@@ -52,6 +53,7 @@ export function Chat() {
   const isChannel = chatData?.chat?.kind === ChatKind.Channel;
   const addPeople =
     chatId && isChannel ? () => open(AddPeopleDialog, { chatId }) : undefined;
+  const call = chatId ? () => open(CallDialog, { chatId }) : undefined;
   const closeChat = () => navigate('/');
   const leaveOpenChannel =
     chatId && isChannel
@@ -76,6 +78,7 @@ export function Chat() {
       chatId={chatId}
       currentUserId={viewer.id}
       onClose={closeChat}
+      onCall={call}
       onAddPeople={addPeople}
       typists={typists}
       onGetInfo={getInfo}
@@ -91,6 +94,7 @@ export function Chat() {
   return (
     <div className={styles.screen}>
       <AppNavigation
+        onCall={call}
         onAddPeople={addPeople}
         onCloseChat={chatId ? closeChat : undefined}
         onLeaveChannel={leaveOpenChannel}

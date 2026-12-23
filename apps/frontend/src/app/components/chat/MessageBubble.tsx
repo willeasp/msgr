@@ -10,6 +10,8 @@ import type { KeptPicture } from '../../../lib/picture-wire';
 import type { KeptSound } from '../../../lib/sound-wire';
 import Button from '../../../sacred/components/Button';
 import { Face, type Person } from '../Face';
+import { PHONE } from '../icons';
+import { PixelIcon } from '../PixelIcon';
 import { PixelText } from '../PixelText';
 import { Wristwatch } from '../Wristwatch';
 import { MessageMovie } from './MessageMovie';
@@ -29,6 +31,8 @@ interface MessageBubbleProps {
     picture?: KeptPicture | null;
     movie?: KeptMovie | null;
     sound?: KeptSound | null;
+    /** A call's note, whose words are its content. */
+    call?: object | null;
     sender: Person & { name: string };
     createdAt: string;
   };
@@ -185,6 +189,11 @@ export const MessageBubble = memo(function MessageBubble({
                   className={styles.content}
                   title={new Date(message.createdAt).toLocaleString()}
                 >
+                  {message.call && (
+                    <span className={styles.call}>
+                      <PixelIcon bitmap={PHONE} scale={1} />
+                    </span>
+                  )}
                   {isOnlyEmoji(content) ? (
                     <PixelText text={content} size={32} />
                   ) : (

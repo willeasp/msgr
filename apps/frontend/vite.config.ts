@@ -20,6 +20,8 @@ const config = {
       // Pictures', movies' and sounds' bytes, at addresses of their own.
       '/media': 'http://localhost:4000',
       '/avatars': 'http://localhost:4000',
+      // Calls' lines (ADR 0020).
+      '/calls': { target: 'http://localhost:4000', ws: true },
     },
   },
   preview: {
