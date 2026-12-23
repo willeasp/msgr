@@ -144,24 +144,21 @@ export async function newcomer(
   const request = await playwright.request.newContext({
     baseURL: test.info().project.use.baseURL,
   });
-  const invited = {
-    inviteCode: createInvite.code,
-    email: `${name.toLowerCase()}-${Date.now().toString(36)}@example.com`,
-  };
+  const joining = { inviteCode: createInvite.code, name };
+  const email = `${name.toLowerCase()}-${Date.now().toString(36)}@example.com`;
   const { sendCode } = await graphql<{ sendCode: string }>(
     request,
     'mutation ($input: SendCodeInput!) { sendCode(input: $input) }',
-    { input: invited }
+    { input: { email, joining } }
   );
   await graphql(
     request,
     'mutation ($input: JoinInput!) { join(input: $input) { user { id } } }',
     {
       input: {
-        inviteCode: createInvite.code,
-        name,
+        ...joining,
         requestId: sendCode,
-        code: await emailedCode(invited.email),
+        code: await emailedCode(email),
       },
     }
   );

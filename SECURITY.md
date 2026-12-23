@@ -32,7 +32,8 @@ track.
 
 **Guessing and flooding.** An email is sent at most six codes every four hours,
 and an invite, which can write to anyone, sends at most six too. That's 30
-guesses at most among a hundred million.
+guesses at most among a hundred million. What's counted is kept in memory, for at
+most 50,000 addresses and invites, so made-up ones can't fill it.
 
 **Sign-in links.** For someone who can't get at their email, an admin
 (`ADMIN_EMAILS`) can make a single-use link that lasts a day, for one person,
@@ -46,8 +47,9 @@ password. Used, replaced, expired and made-up links all look the same.
 **Passwords from before.** Nothing asks for one any more, but until the version
 after this one the API still takes them (`login`), so that apps kept from before
 go on working: hashed with bcrypt, checked against a decoy for unknown emails, 10
-tries per email every 15 minutes. `signUp` is kept for as long, and doesn't prove
-an email, so it takes an admin's only with an invite from the command line.
+tries per email every 15 minutes. Joining without a code (`signUp`) is refused,
+saying to reload: it never proved an email, so someone invited could have made an
+account for another's and kept its password while they moved in.
 
 **Sessions.** A signed JWT in an httpOnly, `SameSite=Lax` cookie, `Secure` in
 production, valid for 30 days. Browsers never hold it anywhere JavaScript can

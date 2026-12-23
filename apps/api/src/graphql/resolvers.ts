@@ -83,8 +83,7 @@ export const resolvers: Resolvers = {
       ctx.cookie.clear();
       return true;
     },
-    signUp: async (_, { input }, ctx) =>
-      startSession(ctx, unwrap(await ctx.services.auth.signUp(input))),
+    signUp: (_, _args, ctx) => unwrap(ctx.services.auth.signUp()),
     createInvite: (_, __, ctx) =>
       ctx.services.invites.create(requireViewer(ctx)),
     createSignInLink: (_, { userId }, ctx) => createSignInLink(ctx, userId),

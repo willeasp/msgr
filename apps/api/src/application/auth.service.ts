@@ -1,4 +1,3 @@
-import { Admin } from '../domain/admin.js';
 import {
   invalidCredentials,
   invalidInput,
@@ -22,7 +21,6 @@ import { err, ok, type Result } from '../domain/result.js';
 import {
   DisplayName,
   Email,
-  NewPassword,
   type Account,
   type Session,
   type User,
@@ -32,6 +30,12 @@ import { createNotifier } from './notifier.js';
 import type { Dependencies } from './ports.js';
 
 export type AuthService = ReturnType<typeof createAuthService>;
+
+/** What someone new joins with, besides the email a code proves. */
+export interface Joining {
+  readonly inviteCode: string;
+  readonly name: string;
+}
 
 /** The code from an email, and the request it answers. */
 export interface CodeAnswer {
@@ -56,7 +60,6 @@ export function createAuthService(deps: Dependencies, loaders: Loaders) {
     codeThrottle,
     clock,
     chatEvents,
-    admins,
   } = deps;
   const notifier = createNotifier(deps);
 
@@ -78,10 +81,32 @@ export function createAuthService(deps: Dependencies, loaders: Loaders) {
       chat = await repositories.chats.saveDirect(pair.value);
       const event = { chat, by: user.id, reason: 'invite-accepted' } as const;
       await chatEvents.publish(event, invitedBy);
-      // Not awaited: signing up needn't wait for push services.
+      // Not awaited: joining needn't wait for push services.
       void notifier.chatAdded(event, user, invitedBy);
     }
     return { ...(await sessionFor(account)), chat };
+  }
+
+  /** What someone joins with, if their invite is still good. */
+  async function checked(
+    raw: Joining
+  ): Promise<
+    Result<
+      { inviteCode: InviteCode; name: DisplayName },
+      InvalidInput | NotFound
+    >
+  > {
+    const inviteCode = InviteCode.parse(raw.inviteCode);
+    if (!inviteCode.ok) return inviteCode;
+    const name = DisplayName.parse(raw.name);
+    if (!name.ok) return name;
+    const invite = await repositories.invites.findRedeemable(
+      inviteCode.value,
+      clock()
+    );
+    return invite
+      ? ok({ inviteCode: inviteCode.value, name: name.value })
+      : err(notFound('Invite'));
   }
 
   /** Spends a code: the email it proves is whoever typed it's. */
@@ -108,21 +133,17 @@ export function createAuthService(deps: Dependencies, loaders: Loaders) {
      */
     async sendCode(input: {
       readonly email: string;
-      readonly inviteCode?: string | null;
+      readonly joining?: Joining | null;
     }): Promise<
       Result<CodeRequestId, InvalidInput | NotFound | TooManyAttempts>
     > {
       const email = Email.parse(input.email);
       if (!email.ok) return email;
-      const now = clock();
-      if (input.inviteCode) {
-        const code = InviteCode.parse(input.inviteCode);
-        if (!code.ok) return code;
-        if (!(await repositories.invites.findRedeemable(code.value, now))) {
-          return err(notFound('Invite'));
-        }
+      if (input.joining) {
+        const newcomer = await checked(input.joining);
+        if (!newcomer.ok) return newcomer;
         // An invite can write to anyone, so it can only write so much.
-        if (!codeThrottle.attempt(`invite:${code.value}`)) {
+        if (!codeThrottle.attempt(`invite:${newcomer.value.inviteCode}`)) {
           return err(tooManyAttempts());
         }
       }
@@ -131,8 +152,9 @@ export function createAuthService(deps: Dependencies, loaders: Loaders) {
       }
 
       const wanted =
-        Boolean(input.inviteCode) ||
+        Boolean(input.joining) ||
         (await repositories.users.findCredentials(email.value)) !== null;
+      const now = clock();
       const request = newCodeRequest(emailCodes(), email.value, now);
       if (wanted) {
         // Not awaited: taking longer would tell that there's someone to write to.
@@ -159,25 +181,18 @@ export function createAuthService(deps: Dependencies, loaders: Loaders) {
      * they have, and the invite is left for someone new.
      */
     async join(
-      input: CodeAnswer & {
-        readonly inviteCode: string;
-        readonly name: string;
-      }
+      input: CodeAnswer & Joining
     ): Promise<Result<Welcome, InvalidInput | NotFound>> {
-      const code = InviteCode.parse(input.inviteCode);
-      if (!code.ok) return code;
-      const name = DisplayName.parse(input.name);
-      if (!name.ok) return name;
-      // Checked before the code is spent: it proves the email only once.
-      if (!(await repositories.invites.findRedeemable(code.value, clock()))) {
-        return err(notFound('Invite'));
-      }
+      // Before the code is spent: it proves the email only once.
+      const newcomer = await checked(input);
+      if (!newcomer.ok) return newcomer;
+      const { inviteCode, name } = newcomer.value;
       const email = await prove(input);
       if (!email.ok) return email;
 
       const joined = await repositories.invites.redeem(
-        code.value,
-        { email: email.value, name: name.value, passwordHash: null },
+        inviteCode,
+        { email: email.value, name },
         clock()
       );
       if (joined.ok) return ok(await welcome(joined.value));
@@ -210,46 +225,18 @@ export function createAuthService(deps: Dependencies, loaders: Loaders) {
       return ok(await sessionFor(credentials));
     },
 
-    /** Spends an invite on a new account with a password, for an email nobody has proved is theirs. */
-    async signUp(input: {
-      readonly inviteCode: string;
-      readonly name: string;
-      readonly email: string;
-      readonly password: string;
-    }): Promise<Result<Welcome, InvalidInput | NotFound>> {
-      const code = InviteCode.parse(input.inviteCode);
-      if (!code.ok) return code;
-      const name = DisplayName.parse(input.name);
-      if (!name.ok) return name;
-      const email = Email.parse(input.email);
-      if (!email.ok) return email;
-      const password = NewPassword.parse(input.password);
-      if (!password.ok) return password;
-
-      // Checked before hashing, so made-up codes cost nothing.
-      const now = clock();
-      const invite = await repositories.invites.findRedeemable(code.value, now);
-      if (!invite) return err(notFound('Invite'));
-
-      const passwordHash = await passwords.hash(password.value);
-      // An admin's email answers as a taken one does, rather than say what it is.
-      const redeemed = Admin.mayJoin(email.value, invite, admins)
-        ? await repositories.invites.redeem(
-            code.value,
-            { email: email.value, name: name.value, passwordHash },
-            now
-          )
-        : err('EmailTaken' as const);
-      if (!redeemed.ok) {
-        return err(
-          redeemed.error === 'EmailTaken'
-            ? invalidInput('email', 'Someone already signed up with this email')
-            : notFound('Invite')
-        );
-      }
-
-      return ok(await welcome(redeemed.value));
-    },
+    /**
+     * How people joined before, taking their word for their email: refused, or
+     * someone invited could make an account for another's, and wait for them.
+     * An app kept from then says how to go on.
+     */
+    signUp: (): Result<never, InvalidInput> =>
+      err(
+        invalidInput(
+          'email',
+          'Joining Msgr has changed. Reload this page and try again.'
+        )
+      ),
 
     /** The user behind a session token, or `null` for an anonymous viewer. */
     async authenticate(token: string | undefined): Promise<User | null> {

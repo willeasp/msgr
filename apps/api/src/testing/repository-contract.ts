@@ -540,7 +540,6 @@ export function repositoryContract(
     const newcomer = (name: string) => ({
       email: email(fixtureEmail(name)),
       name: name as DisplayName,
-      passwordHash: `hash-of-${name}` as PasswordHash,
     });
 
     it('spends an invite once, on the user it creates', async () => {
@@ -577,7 +576,7 @@ export function repositoryContract(
       ).toEqual({
         user: grace.value.user,
         sessionVersion: 0,
-        passwordHash: 'hash-of-Grace',
+        passwordHash: null,
       });
       expect(again).toEqual({ ok: false, error: 'InviteUnavailable' });
       expect(
@@ -586,21 +585,6 @@ export function repositoryContract(
       expect(
         await repositories.invites.findRedeemable(code(1), later(1))
       ).toEqual(null);
-    });
-
-    it('makes an account without a password for whoever has none', async () => {
-      await repositories.invites.create(newInvite(code(6), null, now));
-
-      const ada = await repositories.invites.redeem(
-        code(6),
-        { ...newcomer('Ada'), passwordHash: null },
-        later(1)
-      );
-
-      expect(ada.ok).toBe(true);
-      expect(
-        await repositories.users.findCredentials(email('ada@example.com'))
-      ).toMatchObject({ passwordHash: null });
     });
 
     it('says nobody sent an invite made from the command line', async () => {

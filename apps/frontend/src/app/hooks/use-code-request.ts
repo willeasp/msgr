@@ -1,7 +1,11 @@
 import { useMutation } from '@apollo/client/react';
 import { useState } from 'react';
 import { gql } from '../../lib/__generated__';
-import { requestFor, type CodeRequest } from '../../lib/code-request';
+import {
+  requestFor,
+  type CodeRequest,
+  type Joining,
+} from '../../lib/code-request';
 import { forget, keep, kept } from '../browser/storage';
 
 const SEND_CODE = gql(`
@@ -25,16 +29,15 @@ export function useCodeRequest(inviteCode: string | null = null) {
   const [sendCode] = useMutation(SEND_CODE);
 
   /** Has a code emailed, in place of any before; rejects if it's refused. */
-  const ask = async (email: string, name = '') => {
+  const ask = async (email: string, joining: Joining | null = null) => {
     const { data } = await sendCode({
-      variables: { input: { email, inviteCode } },
+      variables: { input: { email, joining } },
     });
     if (!data) return;
     const asked: CodeRequest = {
       id: data.sendCode,
       email: email.trim(),
-      name,
-      inviteCode,
+      joining,
       askedAt: Date.now(),
     };
     keep('codeRequest', JSON.stringify(asked));

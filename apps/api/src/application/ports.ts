@@ -43,7 +43,6 @@ import type {
   Account,
   Credentials,
   Email,
-  NewPassword,
   NewUser,
   PasswordHash,
   Profile,
@@ -247,8 +246,8 @@ export interface Repositories {
   readonly pushSubscriptions: PushSubscriptionRepository;
 }
 
+/** Checks the passwords of the deprecated `login`; nobody sets one any more. */
 export interface PasswordHasher {
-  hash(password: NewPassword): Promise<PasswordHash>;
   /**
    * With `hash === null` the password is checked against a decoy, so a login
    * for an unknown email takes as long as one with a wrong password.

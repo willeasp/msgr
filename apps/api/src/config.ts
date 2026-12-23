@@ -53,9 +53,7 @@ function mailFrom(raw: string): string | null {
   const [, name = '', address = raw] =
     /^([^<>"\r\n]*)<([^<>]*)>$/.exec(raw.trim()) ?? [];
   const email = Email.parse(address);
-  return email.ok && !/[<>"]/.test(email.value)
-    ? `${name.trim() || 'Msgr'} <${email.value}>`
-    : null;
+  return email.ok ? `${name.trim() || 'Msgr'} <${email.value}>` : null;
 }
 
 /** Reads the environment once, at boot. Every problem is reported, not just the first. */
@@ -111,7 +109,7 @@ export function parseConfig(
   const from = mailFrom(env['MAIL_FROM'] ?? '');
   if (production || mailKey) {
     // Without mail nobody could sign in, so better not to start.
-    if (!/^re_\w+$/.test(mailKey)) {
+    if (!/^re_\S+$/.test(mailKey)) {
       problems.push(
         'RESEND_API_KEY, which starts with "re_", is required in production, to email people the codes they sign in with'
       );

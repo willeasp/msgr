@@ -249,7 +249,7 @@ export function createInMemoryRepositories(): {
         return invite && { invitedBy: invite.invitedBy };
       },
 
-      redeem: async (code, { email, name, passwordHash }, at) => {
+      redeem: async (code, { email, name }, at) => {
         const invite = redeemable(code, at);
         if (!invite) return err('InviteUnavailable');
         if ([...users.values()].some(({ user }) => user.email === email)) {
@@ -257,7 +257,7 @@ export function createInMemoryRepositories(): {
         }
         const user: User = { id: UserId(nextId()), email, name, avatar: null };
         const account = { user, sessionVersion: 0 };
-        users.set(user.id, { ...account, passwordHash });
+        users.set(user.id, { ...account, passwordHash: null });
         invites.set(code, { invite, used: true });
         return ok({ ...account, invitedBy: invite.invitedBy });
       },

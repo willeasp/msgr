@@ -55,7 +55,7 @@ export function CodePage({
       hint={hint}
       error={error?.message}
       busy={busy}
-      onSubmit={() => void give(typed)}
+      onSubmit={() => void give(codeIn(typed) ?? typed)}
     >
       <Input
         label="Code"

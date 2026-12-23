@@ -48,8 +48,10 @@ proved that an account's email was its person's.
   apps from before keep working.
 - **Passwords go in two steps**, since a kept shell may be a version behind
   (ADR 11). This one stops asking for them, and deprecates `login`, `signUp`
-  and the three password reset operations, which still work. The next removes
-  those, the column and bcrypt.
+  and the three password reset operations. They still work, but for `signUp`,
+  which says to reload: it proved no email, so someone invited could make an
+  account for another's, whose person would later be signed in to it beside
+  them. The next removes them all, the column and bcrypt.
 
 ## Consequences
 
@@ -61,4 +63,6 @@ proved that an account's email was its person's.
 - Someone who knows an email can use up its six codes, and keep its person
   from getting one for up to four hours. An admin's link gets around it.
 - Until the next step, a password from before still signs in, though nothing
-  asks for it, and `signUp` still takes an email unproved.
+  asks for it.
+- Someone who opened their invite in an app kept from before has to reload it
+  to join.

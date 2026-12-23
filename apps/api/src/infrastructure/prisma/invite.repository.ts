@@ -32,7 +32,7 @@ export function prismaInviteRepository(db: PrismaClient): InviteRepository {
       return row && { invitedBy: sentBy(row) };
     },
 
-    async redeem(code, { email, name, passwordHash }, at) {
+    async redeem(code, { email, name }, at) {
       const codeHash = hashOf(code);
       try {
         const row = await db.$transaction(async (tx) => {
@@ -46,7 +46,7 @@ export function prismaInviteRepository(db: PrismaClient): InviteRepository {
 
           const { sessionVersion, ...user } = await tx.user
             .create({
-              data: { email, name, password: passwordHash },
+              data: { email, name },
               select: { ...userFields, sessionVersion: true },
             })
             .catch((error: unknown) => {

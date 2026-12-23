@@ -5,6 +5,7 @@ import { GiphyMedia, type Gif } from '../domain/gif.js';
 import type { Url } from '../domain/link.js';
 import type { Email, User } from '../domain/user.js';
 import {
+  codeFor,
   createTestApp,
   fakeBrowser,
   fakeGiphy,
@@ -13,7 +14,6 @@ import {
   fakeStorageGauge,
   nextEvent,
   TEST_PUSH_KEY,
-  recordingMailer,
 } from '../testing/harness.js';
 import { createContext } from './context.js';
 import { toBase64 } from '@msgr/media';
@@ -131,18 +131,27 @@ describe('authentication', () => {
 });
 
 describe('invites', () => {
-  const SIGN_UP = `
-    mutation ($code: String!) {
-      signUp(input: {
-        inviteCode: $code
-        name: "Margaret"
-        email: "margaret@example.com"
-        password: "apollo-guidance"
-      }) { token user { name } chat { title } }
+  const JOIN = `
+    mutation ($input: JoinInput!) {
+      join(input: $input) { token user { name } chat { title } }
     }
   `;
+  /** Margaret joins with an invite, by the code emailed to her. */
+  const join = async (app: TestApp, inviteCode: string) => {
+    const joining = { inviteCode, name: 'Margaret' };
+    const asked = await execute(
+      app,
+      'mutation ($input: SendCodeInput!) { sendCode(input: $input) }',
+      { variables: { input: { email: 'margaret@example.com', joining } } }
+    );
+    if (asked.errors) return asked;
+    const requestId = asked.data?.['sendCode'] as string;
+    return execute(app, JOIN, {
+      variables: { input: { ...joining, requestId, code: codeFor(requestId) } },
+    });
+  };
 
-  it('lets a member invite someone, who signs up into a session cookie', async () => {
+  it('lets a member invite someone, who joins into a session cookie', async () => {
     const { app, ada } = await world();
 
     const invite = await execute(
@@ -151,18 +160,18 @@ describe('invites', () => {
       { as: ada }
     );
     const code = (invite.data?.['createInvite'] as { code: string }).code;
-    const signUp = await execute(app, SIGN_UP, { variables: { code } });
+    const joined = await join(app, code);
 
     expect(invite.data?.['createInvite']).toEqual({
       code,
       expiresAt: expect.any(String),
     });
-    expect(signUp.data?.['signUp']).toMatchObject({
+    expect(joined.data?.['join']).toMatchObject({
       user: { name: 'Margaret' },
       chat: { title: 'Ada' },
     });
-    expect(signUp.cookie.set).toHaveBeenCalledWith(
-      (signUp.data?.['signUp'] as { token: string }).token
+    expect(joined.cookie.set).toHaveBeenCalledWith(
+      (joined.data?.['join'] as { token: string }).token
     );
   });
 
@@ -177,7 +186,7 @@ describe('invites', () => {
       )
     );
 
-    await execute(app, SIGN_UP, { variables: { code } });
+    await join(app, code);
 
     expect(await toAda).toEqual({
       data: {
@@ -201,9 +210,9 @@ describe('invites', () => {
   it('reports a spent invite as not found, without a cookie', async () => {
     const { app, ada } = await world();
     const { code } = await app.services().invites.create(ada);
-    await execute(app, SIGN_UP, { variables: { code } });
+    await join(app, code);
 
-    const again = await execute(app, SIGN_UP, { variables: { code } });
+    const again = await join(app, code);
 
     expect(codeOf(again)).toBe('NOT_FOUND');
     expect(again.cookie.set).not.toHaveBeenCalled();
@@ -218,77 +227,37 @@ describe('invites', () => {
       });
 
     expect((await ask()).data).toEqual({ inviteRedeemable: true });
-    await execute(app, SIGN_UP, { variables: { code } });
+    await join(app, code);
     expect((await ask()).data).toEqual({ inviteRedeemable: false });
   });
 });
 
 describe('codes by email', () => {
-  const SEND = `mutation ($input: SendCodeInput!) { sendCode(input: $input) }`;
-
-  async function mailed() {
-    const mail = recordingMailer();
-    const { app, ada } = await world({ mailer: mail.mailer });
-    return {
-      app,
-      ada,
-      ask: async (input: Record<string, string>) => {
-        const asked = await execute(app, SEND, { variables: { input } });
-        await vi.waitFor(() => expect(mail.sent).toHaveLength(1));
-        return {
-          requestId: asked.data?.['sendCode'] as string,
-          code: mail.sent[0]?.subject.slice(0, 8) ?? '',
-        };
-      },
-    };
-  }
-
   it('sign someone in, and keep their session in the cookie', async () => {
-    const { app, ada, ask } = await mailed();
-    const SIGN_IN = `mutation ($input: SignInInput!) {
-      signIn(input: $input) { token user { name } }
-    }`;
-    const input = await ask({ email: ada.email });
+    const { app, ada } = await world();
+    const asked = await execute(
+      app,
+      'mutation ($input: SendCodeInput!) { sendCode(input: $input) }',
+      { variables: { input: { email: ada.email } } }
+    );
+    const requestId = asked.data?.['sendCode'] as string;
+    const signIn = (code: string) =>
+      execute(
+        app,
+        `mutation ($input: SignInInput!) {
+          signIn(input: $input) { token user { name } }
+        }`,
+        { variables: { input: { requestId, code } } }
+      );
 
-    const wrong = await execute(app, SIGN_IN, {
-      variables: { input: { ...input, code: '99999999' } },
-    });
-    const right = await execute(app, SIGN_IN, { variables: { input } });
+    const wrong = await signIn('99999999');
+    const right = await signIn(codeFor(requestId));
 
     expect(codeOf(wrong)).toBe('BAD_USER_INPUT');
     expect(wrong.cookie.set).not.toHaveBeenCalled();
     const session = right.data?.['signIn'] as { token: string };
     expect(session).toMatchObject({ user: { name: 'Ada' } });
     expect(right.cookie.set).toHaveBeenCalledWith(session.token);
-  });
-
-  it('let someone invited join, with a chat waiting', async () => {
-    const { app, ada, ask } = await mailed();
-    const { code: inviteCode } = await app.services().invites.create(ada);
-    const answer = await ask({ email: 'margaret@example.com', inviteCode });
-
-    const joined = await execute(
-      app,
-      `mutation ($input: JoinInput!) {
-        join(input: $input) {
-          token user { name email } chat { participants { name } }
-        }
-      }`,
-      { variables: { input: { ...answer, inviteCode, name: 'Margaret' } } }
-    );
-
-    const welcome = joined.data?.['join'] as {
-      token: string;
-      chat: { participants: { name: string }[] };
-    };
-    expect(welcome).toMatchObject({
-      user: { name: 'Margaret', email: 'margaret@example.com' },
-    });
-    expect(welcome.chat.participants.map(({ name }) => name).sort()).toEqual([
-      'Ada',
-      'Margaret',
-    ]);
-    expect(joined.cookie.set).toHaveBeenCalledWith(welcome.token);
   });
 });
 

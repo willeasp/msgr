@@ -44,8 +44,14 @@ export const typeDefs = /* GraphQL */ `
 
   input SendCodeInput {
     email: String!
-    "For joining: with an invite the email needs no account."
-    inviteCode: String
+    "For someone new: with an invite, the email needs no account."
+    joining: JoiningInput
+  }
+
+  input JoiningInput {
+    inviteCode: String!
+    "Checked already here, so nobody fetches a code to hear their name won't do."
+    name: String!
   }
 
   input SignInInput {
@@ -393,6 +399,7 @@ export const typeDefs = /* GraphQL */ `
         reason: "People sign in with a code by email: sendCode, then signIn."
       )
     logout: Boolean!
+    "Always refused, saying to reload: it never proved whose the email was."
     signUp(input: SignUpInput!): SignUpPayload!
       @deprecated(
         reason: "People join with a code by email: sendCode, then join."

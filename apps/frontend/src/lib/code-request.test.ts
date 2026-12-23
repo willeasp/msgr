@@ -19,11 +19,13 @@ describe('requestFor', () => {
   const signingIn: CodeRequest = {
     id: 'request',
     email: 'ada@example.com',
-    name: '',
-    inviteCode: null,
+    joining: null,
     askedAt: 0,
   };
-  const joining = { ...signingIn, name: 'Ada', inviteCode: 'invite' };
+  const joining: CodeRequest = {
+    ...signingIn,
+    joining: { inviteCode: 'invite', name: 'Ada' },
+  };
 
   it('is kept for as long as its code works', () => {
     const kept = JSON.stringify(signingIn);

@@ -71,18 +71,20 @@ export function SignUpPage() {
       </SpentLink>
     );
   }
-  if (!request) {
+  if (!request?.joining) {
     return (
       <AskPage
-        before={last}
-        onAsk={(email, name) => watched(ask(email, name))}
+        email={last?.email}
+        name={last?.joining?.name}
+        onAsk={(email, name) => watched(ask(email, { inviteCode, name }))}
       />
     );
   }
+  const { id: requestId, email, joining } = request;
   return (
     <CodePage
       title={TITLE}
-      hint={<>A code is on its way to {request.email}.</>}
+      hint={<>A code is on its way to {email}.</>}
       action="Join"
       onCode={async (code) => {
         // Nothing the last person sent may go once the cookie is someone else's.
@@ -90,35 +92,30 @@ export function SignUpPage() {
         // The session arrives as an httpOnly cookie.
         const { data } = await watched(
           join({
-            variables: {
-              input: {
-                inviteCode,
-                name: request.name,
-                requestId: request.id,
-                code,
-              },
-            },
+            variables: { input: { ...joining, requestId, code } },
           })
         );
         // Straight into the chat with whoever sent the invite.
         await changeSession(`/${data?.join.chat?.id ?? ''}`);
       }}
-      onSendAgain={() => watched(ask(request.email, request.name))}
+      onSendAgain={() => watched(ask(email, joining))}
       onBack={goBack}
     />
   );
 }
 
 function AskPage({
-  before,
+  email: emailBefore = '',
+  name: nameBefore = '',
   onAsk,
 }: {
   /** What they asked with before, to put right. */
-  before: { name: string; email: string } | null;
+  email?: string;
+  name?: string;
   onAsk: (email: string, name: string) => Promise<void>;
 }) {
-  const [name, setName] = useState(before?.name ?? '');
-  const [email, setEmail] = useState(before?.email ?? '');
+  const [name, setName] = useState(nameBefore);
+  const [email, setEmail] = useState(emailBefore);
   const { attempt, busy, error } = useAttempt();
 
   return (

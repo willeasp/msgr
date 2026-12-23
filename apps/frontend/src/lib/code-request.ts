@@ -1,12 +1,16 @@
+/** The invite someone new is joining with, and what they want to be called. */
+export interface Joining {
+  readonly inviteCode: string;
+  readonly name: string;
+}
+
 /** A code asked for by this browser, for it to be typed into. */
 export interface CodeRequest {
   /** Goes back to the server with the code, which is no use without it. */
   readonly id: string;
   readonly email: string;
-  /** What someone joining wants to be called; "" when signing in. */
-  readonly name: string;
-  /** The invite they're joining with; null when signing in. */
-  readonly inviteCode: string | null;
+  /** Null when signing in. */
+  readonly joining: Joining | null;
   /** In epoch milliseconds. */
   readonly askedAt: number;
 }
@@ -30,7 +34,8 @@ export function requestFor(
   now: number
 ): CodeRequest | null {
   const request = parse(kept);
-  return request?.inviteCode === inviteCode &&
+  return request &&
+    (request.joining?.inviteCode ?? null) === inviteCode &&
     now - request.askedAt < LIFETIME_MS
     ? request
     : null;
