@@ -30,7 +30,7 @@ Proof, as a signed and expiring token, that the bearer is a given user. It is is
 _Avoid_: Auth, JWT (that's the encoding)
 
 **Invite**:
-A single-use way in for someone new: a secret code, shared as a link, that lasts a week. Users make them, and send the link themselves or have Msgr email it; the very first comes from the `npm run invite` command. Joining with one, by a code sent to the newcomer's email, starts a direct chat between the newcomer and whoever made it. Used, expired and unknown invites are indistinguishable.
+A single-use way in for someone new: a secret code, shared as a link, that lasts a week. Users make them, and send the link themselves or have Msgr email one, which then lets in that email alone; the very first comes from the `npm run invite` command. Joining with one, by a code sent to the newcomer's email, starts a direct chat between the newcomer and whoever made it. Used, expired and unknown invites are indistinguishable.
 _Avoid_: Invitation code, referral, token
 
 **Code**:

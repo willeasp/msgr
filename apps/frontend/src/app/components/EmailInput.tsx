@@ -7,6 +7,8 @@ interface EmailInputProps {
   readonly label?: string;
   /** For someone else's address, which the device can't fill in. */
   readonly someoneElses?: boolean;
+  /** Shown, not to be changed. */
+  readonly readOnly?: boolean;
 }
 
 /** Where someone types an email address, their own unless it says. */
@@ -16,6 +18,7 @@ export function EmailInput({
   autoFocus,
   label = 'Email',
   someoneElses = false,
+  readOnly,
 }: EmailInputProps) {
   return (
     <Input
@@ -30,6 +33,7 @@ export function EmailInput({
       name="email"
       autoComplete={someoneElses ? 'off' : 'email'}
       autoFocus={autoFocus}
+      readOnly={readOnly}
       required
       value={value}
       onChange={(e) => onChange(e.target.value)}

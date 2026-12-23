@@ -561,9 +561,9 @@ export function repositoryContract(
     it('spends an invite once, on the user it creates', async () => {
       const ada = await fixtures.user({ name: 'Ada' });
       await repositories.invites.create(newInvite(code(1), ada.id, now));
-      expect(await repositories.invites.isRedeemable(code(1), later(1))).toBe(
-        true
-      );
+      expect(
+        await repositories.invites.findRedeemable(code(1), later(1))
+      ).toMatchObject({ email: null });
 
       const grace = await repositories.invites.redeem(
         code(1),
@@ -598,9 +598,27 @@ export function repositoryContract(
       expect(
         await repositories.users.findCredentials(email('linus@example.com'))
       ).toBeNull();
-      expect(await repositories.invites.isRedeemable(code(1), later(1))).toBe(
-        false
+      expect(
+        await repositories.invites.findRedeemable(code(1), later(1))
+      ).toBeNull();
+    });
+
+    it('lets in only the email an invite was sent to', async () => {
+      const ada = await fixtures.user({ name: 'Ada' });
+      const grace = newcomer('Grace');
+      await repositories.invites.create(
+        newInvite(code(6), ada.id, now, grace.email)
       );
+
+      expect(
+        await repositories.invites.findRedeemable(code(6), later(1))
+      ).toMatchObject({ email: grace.email });
+      expect(
+        await repositories.invites.redeem(code(6), newcomer('Linus'), later(1))
+      ).toEqual({ ok: false, error: 'InviteUnavailable' });
+      expect(
+        await repositories.invites.redeem(code(6), grace, later(1))
+      ).toMatchObject({ ok: true, value: { invitedBy: ada.id } });
     });
 
     it('says nobody sent an invite made from the command line', async () => {
@@ -618,12 +636,12 @@ export function repositoryContract(
     it('refuses an expired or unknown invite', async () => {
       await repositories.invites.create(newInvite(code(2), null, now));
 
-      expect(await repositories.invites.isRedeemable(code(2), later(6))).toBe(
-        true
-      );
-      expect(await repositories.invites.isRedeemable(code(2), later(8))).toBe(
-        false
-      );
+      expect(
+        await repositories.invites.findRedeemable(code(2), later(6))
+      ).toMatchObject({ email: null });
+      expect(
+        await repositories.invites.findRedeemable(code(2), later(8))
+      ).toBeNull();
       expect(
         await repositories.invites.redeem(code(2), newcomer('Ada'), later(8))
       ).toEqual({ ok: false, error: 'InviteUnavailable' });
@@ -639,9 +657,9 @@ export function repositoryContract(
       expect(
         await repositories.invites.redeem(code(4), newcomer('Ada'), later(1))
       ).toEqual({ ok: false, error: 'EmailTaken' });
-      expect(await repositories.invites.isRedeemable(code(4), later(1))).toBe(
-        true
-      );
+      expect(
+        await repositories.invites.findRedeemable(code(4), later(1))
+      ).toMatchObject({ email: null });
     });
   });
 

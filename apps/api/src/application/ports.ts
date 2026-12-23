@@ -174,11 +174,15 @@ export interface ReadRepository {
 
 export interface InviteRepository {
   create(invite: Invite): Promise<void>;
-  /** Whether the invite is unused and, at `at`, not yet expired. */
-  isRedeemable(code: InviteCode, at: Date): Promise<boolean>;
+  /** Whom the invite would let in; null unless it's unused and, at `at`, not yet expired. */
+  findRedeemable(
+    code: InviteCode,
+    at: Date
+  ): Promise<Pick<Invite, 'email'> | null>;
   /**
    * Spends the invite on a new user, atomically: if anything fails, nothing
-   * changes. A used, expired or unknown invite is `InviteUnavailable`.
+   * changes. A used, expired or unknown invite, or one for another email, is
+   * `InviteUnavailable`.
    */
   redeem(
     code: InviteCode,
@@ -382,7 +386,9 @@ export interface Dependencies {
   /** The address people open the app at, for the links in its mail. */
   readonly site: string;
   /** Counts what's emailed: codes, each a few more guesses too, and invites. */
-  readonly codeThrottle: Throttle;
+  readonly mailThrottle: Throttle;
+  /** Counts every invite emailed, so that they leave the day's mail to codes. */
+  readonly inviteMailThrottle: Throttle;
   readonly linkPreviewer: LinkPreviewer;
   /** Null while GIFs are off: the server has no GIPHY_API_KEY. */
   readonly giphy: Giphy | null;

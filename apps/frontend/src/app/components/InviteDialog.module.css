@@ -6,11 +6,8 @@
 
 .row {
   display: grid;
-  grid-template-columns: 1fr auto;
+  /* A long address scrolls in its field rather than widening it. */
+  grid-template-columns: minmax(0, 1fr) auto;
   align-items: end;
   gap: 1ch;
-}
-
-.sent {
-  margin-top: var(--line);
 }

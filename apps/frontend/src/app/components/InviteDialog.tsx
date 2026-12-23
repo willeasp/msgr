@@ -8,7 +8,8 @@ import { useHotkeys } from '../../sacred/modules/hotkeys';
 import { useAttempt } from '../hooks/use-attempt';
 import { EmailInput } from './EmailInput';
 import { LinkToSend } from './LinkToSend';
-import { MacDialog } from './MacDialog';
+import { DialogButtons, MacDialog } from './MacDialog';
+import { Muted } from './Muted';
 import styles from './InviteDialog.module.css';
 
 const CREATE_INVITE = gql(`
@@ -21,15 +22,19 @@ const CREATE_INVITE = gql(`
 `);
 
 const EMAIL_INVITE = gql(`
-  mutation EmailInvite($code: String!, $email: String!) {
-    emailInvite(code: $code, email: $email)
+  mutation EmailInvite($email: String!) {
+    emailInvite(email: $email)
   }
 `);
 
-/** Makes a fresh single-use link as it opens. From File → Invite a Friend…. */
+/**
+ * Makes a fresh single-use link as it opens, or has Msgr email someone one of
+ * their own. From File → Invite a Friend….
+ */
 export function InviteDialog() {
   const { close } = useModals();
   const [createInvite, { data, error }] = useMutation(CREATE_INVITE);
+  const [emailedTo, setEmailedTo] = useState<string | null>(null);
   useHotkeys('Escape', () => close(), { enableOnFormTags: true });
 
   useEffect(() => {
@@ -38,6 +43,19 @@ export function InviteDialog() {
 
   const invite = data?.createInvite;
 
+  if (emailedTo !== null) {
+    return (
+      <MacDialog title="Invite a Friend" modal>
+        <p>Emailed an invite to {emailedTo}. Nobody else can join with it.</p>
+        <Muted>If they can’t find it, it may be in their spam.</Muted>
+        <DialogButtons>
+          <Button autoFocus onClick={() => close()}>
+            Done
+          </Button>
+        </DialogButtons>
+      </MacDialog>
+    );
+  }
   return (
     <MacDialog title="Invite a Friend" modal>
       <LinkToSend
@@ -46,7 +64,7 @@ export function InviteDialog() {
         }
         failed={error !== undefined}
         shareTitle="Join me on Msgr"
-        otherWay={invite && <EmailIt code={invite.code} />}
+        otherWay={<EmailOne onSent={setEmailedTo} />}
         note={
           invite && (
             <>
@@ -67,30 +85,21 @@ export function InviteDialog() {
   );
 }
 
-/** Has Msgr email the link, in the viewer's name. */
-function EmailIt({ code }: { code: string }) {
+/** Has Msgr email an invite, in the viewer's name, that lets in that email alone. */
+function EmailOne({ onSent }: { onSent: (email: string) => void }) {
   const [email, setEmail] = useState('');
-  const [sentTo, setSentTo] = useState<string | null>(null);
-  const [send] = useMutation(EMAIL_INVITE);
+  const [send] = useMutation(EMAIL_INVITE, {
+    onCompleted: ({ emailInvite }) => onSent(emailInvite),
+  });
   const { attempt, busy, error } = useAttempt();
 
-  if (sentTo !== null) {
-    return (
-      <p role="status" className={styles.sent}>
-        Emailed to {sentTo}. If they can’t find it, it may be in their spam.
-      </p>
-    );
-  }
   return (
     <form
       className={styles.form}
-      onSubmit={async (e) => {
+      onSubmit={(e) => {
         e.preventDefault();
         if (busy) return;
-        const refusal = await attempt(() =>
-          send({ variables: { code, email } })
-        );
-        if (!refusal) setSentTo(email.trim());
+        void attempt(() => send({ variables: { email } }));
       }}
     >
       {error && (
@@ -100,7 +109,7 @@ function EmailIt({ code }: { code: string }) {
       )}
       <div className={styles.row}>
         <EmailInput
-          label="Or email it to"
+          label="Or email one to"
           someoneElses
           value={email}
           onChange={setEmail}

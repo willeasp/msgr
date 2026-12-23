@@ -149,6 +149,8 @@ model Invite {
   /// with whoever sent it, never becoming one.
   invitedById String?
   invitedBy   User?     @relation("InvitesSent", fields: [invitedById], references: [id], onDelete: Cascade)
+  /// The one email it lets in, when it was emailed there; null lets anyone in.
+  email       String?
   expiresAt   DateTime
   usedAt      DateTime?
   usedById    String?   @unique

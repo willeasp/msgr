@@ -16,7 +16,7 @@ import {
   newCodeRequest,
   wrongCode,
 } from '../domain/email-code.js';
-import { InviteCode, type Invite } from '../domain/invite.js';
+import { InviteCode, letsIn, type Invite } from '../domain/invite.js';
 import { err, ok, type Result } from '../domain/result.js';
 import {
   DisplayName,
@@ -57,7 +57,7 @@ export function createAuthService(deps: Dependencies, loaders: Loaders) {
     emailCodes,
     mailer,
     throttle,
-    codeThrottle,
+    mailThrottle,
     clock,
     chatEvents,
   } = deps;
@@ -88,11 +88,13 @@ export function createAuthService(deps: Dependencies, loaders: Loaders) {
   }
 
   /** What someone joins with, if their invite is still good. */
-  async function checked(
-    raw: Joining
-  ): Promise<
+  async function checked(raw: Joining): Promise<
     Result<
-      { inviteCode: InviteCode; name: DisplayName },
+      {
+        inviteCode: InviteCode;
+        name: DisplayName;
+        invite: Pick<Invite, 'email'>;
+      },
       InvalidInput | NotFound
     >
   > {
@@ -100,8 +102,12 @@ export function createAuthService(deps: Dependencies, loaders: Loaders) {
     if (!inviteCode.ok) return inviteCode;
     const name = DisplayName.parse(raw.name);
     if (!name.ok) return name;
-    return (await repositories.invites.isRedeemable(inviteCode.value, clock()))
-      ? ok({ inviteCode: inviteCode.value, name: name.value })
+    const invite = await repositories.invites.findRedeemable(
+      inviteCode.value,
+      clock()
+    );
+    return invite
+      ? ok({ inviteCode: inviteCode.value, name: name.value, invite })
       : err(notFound('Invite'));
   }
 
@@ -138,12 +144,15 @@ export function createAuthService(deps: Dependencies, loaders: Loaders) {
       if (input.joining) {
         const newcomer = await checked(input.joining);
         if (!newcomer.ok) return newcomer;
+        if (!letsIn(newcomer.value.invite, email.value)) {
+          return err(invalidInput('email', 'This invite is for another email'));
+        }
         // An invite can write to anyone, so it can only write so much.
-        if (!codeThrottle.attempt(`invite:${newcomer.value.inviteCode}`)) {
+        if (!mailThrottle.attempt(`invite:${newcomer.value.inviteCode}`)) {
           return err(tooManyAttempts());
         }
       }
-      if (!codeThrottle.attempt(`email:${email.value}`)) {
+      if (!mailThrottle.attempt(`email:${email.value}`)) {
         return err(tooManyAttempts());
       }
 

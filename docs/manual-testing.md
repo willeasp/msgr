@@ -83,7 +83,9 @@ keyboard, notifications, layout) is checked here.
       phone's own sheet.
 - [ ] **Email an invite:** in the same dialog, give an email nobody here has and
       press Send. The mail (printed where the API runs) is from you by name and
-      has the link. An email someone here has is refused, by their name.
+      has a link of its own. Opened in a private window, it has that email filled
+      in and locked; a name and the code sent there let them in. An email someone
+      here has is refused, by their name.
 - [ ] **Join:** open the link in a fresh private window and you see "You're
       invited." Give a new name and email, then the code sent there. You land in
       a chat with whoever invited you, signed in as the new person.

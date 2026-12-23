@@ -30,11 +30,14 @@ an account, so it doesn't tell who's here, and every code that doesn't work is
 refused in the same words. The mail is plain text, with nothing to follow or
 track.
 
-**Invites by email.** Anyone signed in can have Msgr email an invite's link, in
-their name, to someone who isn't here yet; it says so of someone who is, whom
-anyone signed in can search for anyway. Each person can send six every four
-hours, and each address is sent six at most. Whoever reads that mail can join
-with it, as with any invite, but only by proving an email of their own.
+**Invites by email.** Anyone signed in can have Msgr email someone who isn't here
+yet an invite, in their name; it says so of someone who is, whom anyone signed in
+can search for anyway. That invite lets in the email it was sent to and no other,
+so forwarding it, or reading it on the way, lets nobody else in. Whoever holds its
+link can see which email that is (`inviteEmail`). Each person can send six every four
+hours, each address is sent six at most, and everyone together 40 a day. The
+mail names its sender without anything a mail app would make a link of, so a
+name can't send a stranger elsewhere.
 
 **Guessing and flooding.** An email is sent at most six codes every four hours,
 and an invite, which can write to anyone, sends at most six too. That's 30
@@ -189,6 +192,9 @@ time: logging out removes it, and signing in moves it to whoever signed in.
   the server restarts.
 - **The mail service sees codes.** Resend, which sends them, and the mail
   servers on the way could read one, but it's no use without its request's id.
+- **The day's mail can run out.** Resend sends 100 a day for nothing, and nobody
+  new gets a code once they're gone. Invites get 40 of them at most, but someone
+  set on it could use up the rest asking for codes.
 - **Not end-to-end encrypted.** Messages are encrypted in transit (HTTPS) but
   stored readable in the database. Whoever runs the server, or holds its
   database, can read them.

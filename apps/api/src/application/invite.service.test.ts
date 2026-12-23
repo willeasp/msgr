@@ -17,14 +17,15 @@ describe('invites', () => {
     expect(invite).toEqual({
       code: 'invite0000000000000001',
       invitedBy: ada.id,
+      email: null,
       expiresAt: new Date('2030-01-08T00:00:00.000Z'),
     });
     expect(
-      await app.deps.repositories.invites.isRedeemable(
+      await app.deps.repositories.invites.findRedeemable(
         invite.code,
         new Date('2030-01-07T23:59:59.000Z')
       )
-    ).toBe(true);
+    ).toMatchObject({ email: null });
   });
 
   it('says whether an invite can still let someone join, the same for used, expired and made-up ones', async () => {
@@ -43,14 +44,16 @@ describe('invites', () => {
     );
     const fresh = await invites.create(ada);
 
-    expect(await invites.isRedeemable(fresh.code)).toBe(true);
+    expect(await invites.findRedeemable(fresh.code)).toMatchObject({
+      email: null,
+    });
     for (const code of [
       used.code,
       expired,
       'made-up',
       'invite9999999999999999',
     ]) {
-      expect(await invites.isRedeemable(code)).toBe(false);
+      expect(await invites.findRedeemable(code)).toBeNull();
     }
   });
 });
@@ -62,29 +65,30 @@ describe('emailing an invite', () => {
     const mail = recordingMailer();
     const app = createTestApp({ mailer: mail.mailer, ...overrides });
     const ada = await app.fixtures.user({ name: 'Ada' });
-    const { code } = await app.services().invites.create(ada);
-    const send = (email: string, input = {}) =>
-      app.services().invites.email(ada, { code, email, ...input });
-    return { ...app, sent: mail.sent, ada, code, send };
+    const send = (email: string, from = ada) =>
+      app.services().invites.email(from, email);
+    return { ...app, sent: mail.sent, send };
   }
 
-  it("sends its link, in the inviter's name", async () => {
-    const { sent, code, send } = await adaInvites();
+  it("sends one of its own, in the inviter's name, that lets in that email alone", async () => {
+    const { services, sent, send } = await adaInvites();
 
-    expectOk(await send(' Grace@Example.com '));
+    expect(expectOk(await send(' Grace@Example.com '))).toBe(
+      'grace@example.com'
+    );
 
-    expect(sent).toEqual([
-      {
-        to: 'grace@example.com',
-        subject: 'Ada invited you to Msgr',
-        text: expect.stringContaining(
-          `\nhttps://msgr.example/invite/${code}\n`
-        ),
-      },
+    expect(sent).toMatchObject([
+      { to: 'grace@example.com', subject: 'Ada invited you to Msgr' },
     ]);
+    const code = /^https:\/\/msgr\.example\/invite\/(\S+)$/m.exec(
+      sent[0]?.text ?? ''
+    )?.[1];
+    expect(await services().invites.findRedeemable(code ?? '')).toMatchObject({
+      email: 'grace@example.com',
+    });
   });
 
-  it('sends nothing to no email, to someone here already, or for an invite that is gone', async () => {
+  it('sends nothing to no email, nor to someone here already', async () => {
     const { fixtures, sent, send } = await adaInvites();
     await fixtures.user({ name: 'Grace' });
 
@@ -94,30 +98,35 @@ describe('emailing an invite', () => {
         error: { type: 'InvalidInput', field: 'email' },
       });
     }
-    for (const code of ['made-up', 'invite9999999999999999']) {
-      expect(await send('linus@example.com', { code })).toEqual({
-        ok: false,
-        error: { type: 'NotFound', entity: 'Invite' },
-      });
-    }
     expect(sent).toEqual([]);
   });
 
   it('lets nobody send many, and nobody be sent many', async () => {
     const tooMany = { ok: false, error: { type: 'TooManyAttempts' } };
-    const { fixtures, services, code, send } = await adaInvites();
+    const { fixtures, send } = await adaInvites();
     for (let n = 0; n < 6; n++) expectOk(await send(`friend-${n}@example.com`));
     expect(await send('linus@example.com')).toEqual(tooMany);
 
     for (let n = 0; n <= 6; n++) {
-      const someone = await fixtures.user({ name: `Member ${n}` });
-      const sent = await services().invites.email(someone, {
-        code,
-        email: 'linus@example.com',
-      });
+      const sent = await send(
+        'linus@example.com',
+        await fixtures.user({ name: `Member ${n}` })
+      );
       if (n < 6) expectOk(sent);
       else expect(sent).toEqual(tooMany);
     }
+  });
+
+  it('leaves the rest of the day’s mail to codes', async () => {
+    const { sent, send } = await adaInvites({
+      inviteMailThrottle: { attempt: () => false },
+    });
+
+    expect(await send('grace@example.com')).toEqual({
+      ok: false,
+      error: { type: 'TooManyAttempts' },
+    });
+    expect(sent).toEqual([]);
   });
 
   it('says so when it could not be sent', async () => {
@@ -129,7 +138,7 @@ describe('emailing an invite', () => {
 
     expect(await send('grace@example.com')).toMatchObject({
       ok: false,
-      error: { type: 'Unavailable', service: 'The mail service' },
+      error: { type: 'InvalidInput', field: 'email' },
     });
     expect(log).toHaveBeenCalledWith(expect.any(String), down);
     log.mockRestore();

@@ -22,10 +22,10 @@ export type NotFound = {
 /** Someone is guessing: the same thing was tried too often, too quickly. */
 export type TooManyAttempts = { readonly type: 'TooManyAttempts' };
 
-/** A service the app asks on the viewer's behalf can't answer now: GIPHY, busy (its hourly allowance used) or down, or whoever sends its mail. */
+/** A service the app asks on the viewer's behalf can't answer now: GIPHY, busy (its hourly allowance used) or down. */
 export type Unavailable = {
   readonly type: 'Unavailable';
-  readonly service: 'GIPHY' | 'The mail service';
+  readonly service: 'GIPHY';
   readonly busy: boolean;
 };
 

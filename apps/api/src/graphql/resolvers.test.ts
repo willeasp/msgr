@@ -5,6 +5,7 @@ import { GiphyMedia, type Gif } from '../domain/gif.js';
 import type { Url } from '../domain/link.js';
 import type { Email, User } from '../domain/user.js';
 import {
+  recordingMailer,
   codeFor,
   createTestApp,
   fakeBrowser,
@@ -204,7 +205,7 @@ describe('invites', () => {
 
     for (const operation of [
       'mutation { createInvite { code } }',
-      'mutation { emailInvite(code: "any", email: "linus@example.com") }',
+      'mutation { emailInvite(email: "linus@example.com") }',
     ]) {
       expect(codeOf(await execute(app, operation))).toBe('UNAUTHENTICATED');
     }
@@ -232,6 +233,32 @@ describe('invites', () => {
     expect((await ask()).data).toEqual({ inviteRedeemable: true });
     await join(app, code);
     expect((await ask()).data).toEqual({ inviteRedeemable: false });
+  });
+
+  it('tells whoever holds an emailed invite which email it lets in', async () => {
+    const mail = recordingMailer();
+    const { app, ada } = await world({ mailer: mail.mailer });
+    const open = await app.services().invites.create(ada);
+    const { data } = await execute(
+      app,
+      'mutation { emailInvite(email: " Rosa@example.com") }',
+      { as: ada }
+    );
+    expect(data).toEqual({ emailInvite: 'rosa@example.com' });
+    const emailed = /invite\/(\S+)/.exec(mail.sent[0]?.text ?? '')?.[1] ?? '';
+
+    for (const [code, email] of [
+      [emailed, 'rosa@example.com'],
+      [open.code, null],
+      ['made-up', null],
+    ]) {
+      const asked = await execute(
+        app,
+        'query ($code: String!) { inviteEmail(code: $code) }',
+        { variables: { code } }
+      );
+      expect(asked.data).toEqual({ inviteEmail: email });
+    }
   });
 });
 

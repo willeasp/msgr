@@ -160,7 +160,7 @@ describe('signing in with a code', () => {
 
   it('sends an email only so many, whoever asks and whether or not it has an account', async () => {
     const { fixtures, auth, sent } = mailedApp({
-      codeThrottle: createMemoryThrottle({
+      mailThrottle: createMemoryThrottle({
         limit: 2,
         windowMs: 60_000,
         clock: () => new Date('2030-01-01T00:00:00.000Z'),
@@ -284,6 +284,34 @@ describe('joining with a code', () => {
     ).toEqual(GONE);
     await afterAnswers();
     expect(sent).toHaveLength(1);
+  });
+
+  it('lets in only the email an invite was sent to', async () => {
+    const { deps, ada, auth, joining, join, codeFor, sent } = await invited();
+    const inviteCode = 'emailed00000000000000x' as InviteCode;
+    await deps.repositories.invites.create(
+      newInvite(inviteCode, ada.id, deps.clock(), 'grace@example.com' as Email)
+    );
+
+    expect(
+      await auth().sendCode({
+        email: 'linus@example.com',
+        joining: { ...joining, inviteCode },
+      })
+    ).toMatchObject({
+      ok: false,
+      error: { type: 'InvalidInput', field: 'email' },
+    });
+    await afterAnswers();
+    expect(sent).toEqual([]);
+    // Nor with a code asked for with another invite.
+    const linuses = await codeFor('linus@example.com', joining);
+    expect(await auth().join({ ...joining, ...linuses, inviteCode })).toEqual(
+      GONE
+    );
+
+    const { user } = expectOk(await join('grace@example.com', { inviteCode }));
+    expect(user.email).toBe('grace@example.com');
   });
 
   it('refuses an invite after a week, and a made-up one', async () => {

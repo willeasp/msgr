@@ -365,6 +365,8 @@ export const typeDefs = /* GraphQL */ `
     linkPreview(messageId: ID!): LinkPreview
     "Whether an invite can still sign someone up. Used, expired and made-up codes all say false. Needs no sign-in."
     inviteRedeemable(code: String!): Boolean!
+    "The one email an invite lets in, when it was emailed there. Null if anyone may join with it, or nobody. Needs no sign-in: only who holds the code can ask."
+    inviteEmail(code: String!): String
     "Whoever a sign-in link lets back in, so its page can greet them; null for used, replaced, expired and made-up codes alike. Needs no sign-in."
     signInLinkUser(code: String!): User
     passwordResetUser(code: String!): User
@@ -400,8 +402,8 @@ export const typeDefs = /* GraphQL */ `
       )
     "A single-use invite from the viewer, valid for a week."
     createInvite: Invite!
-    "Emails an invite's link to someone new, in the viewer's name."
-    emailInvite(code: String!, email: String!): Boolean!
+    "Emails someone new an invite from the viewer that only that email can join with. Answers with the address it went to."
+    emailInvite(email: String!): String!
     "A single-use way in for someone else, valid for a day, in place of any they had. Null unless the viewer is one of the server's admins, as Query.admin."
     createSignInLink(userId: ID!): SignInLink
     "Gives someone another email, for the codes they sign in with to go to. Null unless the viewer is an admin, as Query.admin."

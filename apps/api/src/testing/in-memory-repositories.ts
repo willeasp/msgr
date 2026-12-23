@@ -15,7 +15,7 @@ import {
   type CodeRequest,
   type CodeRequestId,
 } from '../domain/email-code.js';
-import type { Invite, InviteCode } from '../domain/invite.js';
+import { letsIn, type Invite, type InviteCode } from '../domain/invite.js';
 import {
   mediaPartOf,
   MessageBody,
@@ -249,11 +249,11 @@ export function createInMemoryRepositories(): {
         invites.set(invite.code, { invite, used: false });
       },
 
-      isRedeemable: async (code, at) => redeemable(code, at) !== null,
+      findRedeemable: async (code, at) => redeemable(code, at),
 
       redeem: async (code, { email, name }, at) => {
         const invite = redeemable(code, at);
-        if (!invite) return err('InviteUnavailable');
+        if (!invite || !letsIn(invite, email)) return err('InviteUnavailable');
         if ([...users.values()].some(({ user }) => user.email === email)) {
           return err('EmailTaken');
         }

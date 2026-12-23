@@ -10,6 +10,7 @@ import { WelcomePage } from '../components/DialogPage';
 import { EmailInput } from '../components/EmailInput';
 import { LoadingState } from '../components/LoadingState';
 import { DialogButtons } from '../components/MacDialog';
+import { Muted } from '../components/Muted';
 import { SpentLink } from '../components/SpentLink';
 import { ME } from '../data/me';
 import { useAttempt } from '../hooks/use-attempt';
@@ -29,9 +30,10 @@ const JOIN = gql(`
   }
 `);
 
-const INVITE_REDEEMABLE = gql(`
-  query InviteRedeemable($code: String!) {
+const INVITE = gql(`
+  query Invite($code: String!) {
     inviteRedeemable(code: $code)
+    inviteEmail(code: $code)
   }
 `);
 
@@ -43,7 +45,7 @@ export function SignUpPage() {
   const { request, last, ask, error, goBack } = useCodeRequest(inviteCode);
   const changeSession = useSessionChange();
   const session = useQuery(ME);
-  const invite = useQuery(INVITE_REDEEMABLE, {
+  const invite = useQuery(INVITE, {
     variables: { code: inviteCode },
   });
   const [join, { error: joinError }] = useMutation(JOIN);
@@ -69,6 +71,7 @@ export function SignUpPage() {
   if (!request?.joining) {
     return (
       <AskPage
+        invitedEmail={invite.data?.inviteEmail ?? undefined}
         email={last?.email}
         name={last?.joining?.name}
         onAsk={(email, name) => ask(email, { inviteCode, name })}
@@ -98,17 +101,20 @@ export function SignUpPage() {
 }
 
 function AskPage({
+  invitedEmail,
   email: emailBefore = '',
   name: nameBefore = '',
   onAsk,
 }: {
+  /** The one email the invite lets in, if it was sent there. */
+  invitedEmail?: string;
   /** What they asked with before, to put right. */
   email?: string;
   name?: string;
   onAsk: (email: string, name: string) => Promise<void>;
 }) {
   const [name, setName] = useState(nameBefore);
-  const [email, setEmail] = useState(emailBefore);
+  const [email, setEmail] = useState(invitedEmail ?? emailBefore);
   const { attempt, busy, error } = useAttempt();
 
   return (
@@ -129,7 +135,12 @@ function AskPage({
         value={name}
         onChange={(e) => setName(e.target.value)}
       />
-      <EmailInput value={email} onChange={setEmail} />
+      <EmailInput
+        value={email}
+        onChange={setEmail}
+        readOnly={invitedEmail !== undefined}
+      />
+      {invitedEmail && <Muted>Your invite is for this email only.</Muted>}
       <DialogButtons>
         <Button type="submit" isDisabled={busy}>
           Email Me a Code

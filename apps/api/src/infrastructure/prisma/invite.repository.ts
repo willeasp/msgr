@@ -1,6 +1,6 @@
 import type { InviteRepository } from '../../application/ports.js';
 import { err, ok } from '../../domain/result.js';
-import { UserId } from '../../domain/user.js';
+import { UserId, type Email } from '../../domain/user.js';
 import { toUser, userFields } from './user.repository.js';
 import type { PrismaClient } from './client.js';
 import { codeHash as hashOf } from './code-hash.js';
@@ -15,17 +15,23 @@ class Abort extends Error {
 
 export function prismaInviteRepository(db: PrismaClient): InviteRepository {
   return {
-    async create({ code, invitedBy, expiresAt }) {
+    async create({ code, invitedBy, email, expiresAt }) {
       await db.invite.create({
-        data: { codeHash: hashOf(code), invitedById: invitedBy, expiresAt },
+        data: {
+          codeHash: hashOf(code),
+          invitedById: invitedBy,
+          email,
+          expiresAt,
+        },
       });
     },
 
-    async isRedeemable(code, at) {
-      const found = await db.invite.count({
+    async findRedeemable(code, at) {
+      const found = await db.invite.findUnique({
         where: { codeHash: hashOf(code), usedAt: null, expiresAt: { gt: at } },
+        select: { email: true },
       });
-      return found > 0;
+      return found && { email: found.email as Email | null };
     },
 
     async redeem(code, { email, name }, at) {
@@ -35,7 +41,12 @@ export function prismaInviteRepository(db: PrismaClient): InviteRepository {
           // Claiming first, conditionally, is what makes an invite single-use
           // even when two people redeem it at once.
           const claimed = await tx.invite.updateMany({
-            where: { codeHash, usedAt: null, expiresAt: { gt: at } },
+            where: {
+              codeHash,
+              usedAt: null,
+              expiresAt: { gt: at },
+              OR: [{ email: null }, { email }],
+            },
             data: { usedAt: at },
           });
           if (claimed.count === 0) throw new Abort('InviteUnavailable');

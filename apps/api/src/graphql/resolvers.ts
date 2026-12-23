@@ -66,8 +66,10 @@ export const resolvers: Resolvers = {
           after ?? null
         )
       ),
-    inviteRedeemable: (_, { code }, ctx) =>
-      ctx.services.invites.isRedeemable(code),
+    inviteRedeemable: async (_, { code }, ctx) =>
+      (await ctx.services.invites.findRedeemable(code)) !== null,
+    inviteEmail: async (_, { code }, ctx) =>
+      (await ctx.services.invites.findRedeemable(code))?.email ?? null,
     signInLinkUser: (_, { code }, ctx) => ctx.services.signInLinks.userOf(code),
     passwordResetUser: (_, { code }, ctx) =>
       ctx.services.signInLinks.userOf(code),
@@ -90,8 +92,8 @@ export const resolvers: Resolvers = {
     signUp: (_, _args, ctx) => unwrap(ctx.services.auth.signUp()),
     createInvite: (_, __, ctx) =>
       ctx.services.invites.create(requireViewer(ctx)),
-    emailInvite: async (_, input, ctx) =>
-      unwrap(await ctx.services.invites.email(requireViewer(ctx), input)),
+    emailInvite: async (_, { email }, ctx) =>
+      unwrap(await ctx.services.invites.email(requireViewer(ctx), email)),
     createSignInLink: (_, { userId }, ctx) => createSignInLink(ctx, userId),
     changeEmail: async (_, { userId, email }, ctx) => {
       const admin = adminOf(ctx);

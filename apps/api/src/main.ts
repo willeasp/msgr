@@ -111,9 +111,15 @@ const server = await startServer(
     site: config.value.corsOrigin,
     // Six codes per email every four hours: enough for someone whose mail is
     // slow, too few to fill an inbox or the mail service's daily allowance.
-    codeThrottle: createMemoryThrottle({
+    mailThrottle: createMemoryThrottle({
       limit: 6,
       windowMs: 4 * 60 * 60 * 1000,
+      clock,
+    }),
+    // Out of the 100 mails a day Resend sends for nothing.
+    inviteMailThrottle: createMemoryThrottle({
+      limit: 40,
+      windowMs: 24 * 60 * 60 * 1000,
       clock,
     }),
     linkPreviewer: cachedLinkPreviewer(createLinkPreviewer(), clock),
