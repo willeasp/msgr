@@ -9,14 +9,11 @@ import {
   idTaken,
   mediaPartOf,
   MessageBody,
-  MessageContent,
+  MessageDraft,
   MessageId,
   type MediaPart,
   type Message,
 } from '../domain/message.js';
-import { Movie, type RawMovie } from '../domain/movie.js';
-import { Picture, type RawPicture } from '../domain/picture.js';
-import { Sound, type RawSound } from '../domain/sound.js';
 import { Page } from '../domain/page.js';
 import { err, ok, type Result } from '../domain/result.js';
 import { typingRecipients, type Typing } from '../domain/typing.js';
@@ -97,7 +94,7 @@ export function createMessageService(deps: Dependencies, loaders: Loaders) {
     if (mediaPartOf(upload) !== part) {
       return err(invalidInput('uploaded', `What was uploaded isn't a ${part}`));
     }
-    return ok(upload);
+    return ok(Upload.media(upload));
   }
 
   /**
@@ -183,10 +180,10 @@ export function createMessageService(deps: Dependencies, loaders: Loaders) {
 
     /**
      * Puts a message's picture, movie or sound ahead of the message (ADR
-     * 0018), under the id its sender chose for it, checked as any message's
-     * is. Putting it again replaces it. An id that's someone else's upload,
-     * or a stored message, is taken, unless it's the viewer's own message
-     * with that part: it's there already, and nothing changes.
+     * 0018), under the id its sender chose for it, checked once, here.
+     * Putting it again replaces it. An id that's someone else's upload, or a
+     * stored message, is taken, unless it's the viewer's own message with
+     * that part: it's there already, and nothing changes.
      */
     async upload(
       viewer: User,
@@ -224,10 +221,10 @@ export function createMessageService(deps: Dependencies, loaders: Loaders) {
     },
 
     /**
-     * Text, a picture, a movie or a sound, or text with one of them; each is
-     * checked before the chat is looked up. A picture, movie or sound put
-     * ahead of the message (`upload`) is named by `uploaded`; one in the
-     * input itself is how a shell one version behind sends it.
+     * Text, a picture, a movie or a sound, or text with one of them. What
+     * was asked for is checked before the chat is looked up. A picture,
+     * movie or sound is put ahead of its message (`upload`), checked then,
+     * and named by `uploaded`.
      */
     async send(
       viewer: User,
@@ -238,74 +235,33 @@ export function createMessageService(deps: Dependencies, loaders: Loaders) {
         readonly content?: string | null;
         /** What the sender put under the message's id before sending it. */
         readonly uploaded?: MediaPart | null;
-        readonly picture?: RawPicture | null;
-        readonly movie?: RawMovie | null;
-        readonly sound?: RawSound | null;
       }
     ): Promise<Result<Message, InvalidInput | NotFound>> {
-      const id =
-        input.id == null ? ok(undefined) : MessageId.parseChosen(input.id);
-      if (!id.ok) return id;
-      const content =
-        input.content == null ? ok(null) : MessageContent.parse(input.content);
-      if (!content.ok) return content;
-      const picture =
-        input.picture == null
-          ? ok(null)
-          : Picture.parse(input.picture, deps.pictures);
-      if (!picture.ok) return picture;
-      const movie = input.movie == null ? ok(null) : Movie.parse(input.movie);
-      if (!movie.ok) return movie;
-      const sound = input.sound == null ? ok(null) : Sound.parse(input.sound);
-      if (!sound.ok) return sound;
-      // What it holds, the upload standing for its part until it's fetched.
-      const { uploaded } = input;
-      if (uploaded && (picture.value || movie.value || sound.value)) {
-        return err(
-          invalidInput(
-            'uploaded',
-            'Attach one picture, movie or sound, not two'
-          )
-        );
-      }
-      const shape = MessageBody.of(
-        content.value,
-        picture.value ?? (uploaded === 'picture' || null),
-        movie.value ?? (uploaded === 'movie' || null),
-        sound.value ?? (uploaded === 'sound' || null)
-      );
-      if (!shape.ok) return shape;
-      // An upload is put under its message's id: there's none without one.
-      if (uploaded && !id.value) {
-        return err(invalidInput('id', 'Send an upload under its message’s id'));
-      }
-
+      const parsed = MessageDraft.parse(input);
+      if (!parsed.ok) return parsed;
+      const draft = parsed.value;
       const chat = visibleTo(
         await loaders.chat.load(ChatId(input.chatId)),
         viewer.id
       );
       if (!chat.ok) return chat;
-      const upload =
-        uploaded && id.value
-          ? await uploadOf(viewer, id.value, uploaded)
-          : ok(null);
+      if (draft.uploaded === null) {
+        const body = MessageBody.words(draft.content);
+        return post(viewer, chat.value, body, draft.id);
+      }
+
+      const upload = await uploadOf(viewer, draft.id, draft.uploaded);
       if (!upload.ok) return upload;
-      if (uploaded && id.value && !upload.value) {
+      if (!upload.value) {
         // Nothing put under its id: its message took it, stored before and
         // its answer lost, or it was never put (or put too long ago).
-        const sent = await loaders.message.load(id.value);
+        const sent = await loaders.message.load(draft.id);
         return sent
           ? again(viewer, chat.value, sent)
           : err(invalidInput('uploaded', 'Upload it before sending it'));
       }
-      const body = MessageBody.of(
-        content.value,
-        upload.value?.picture ?? picture.value,
-        upload.value?.movie ?? movie.value,
-        upload.value?.sound ?? sound.value
-      );
-      if (!body.ok) return body;
-      return post(viewer, chat.value, body.value, id.value);
+      const body = MessageBody.attaching(draft.content, upload.value);
+      return post(viewer, chat.value, body, draft.id);
     },
 
     /**

@@ -1,7 +1,8 @@
+import { randomBytes } from 'node:crypto';
 import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { brotliCompressSync, gzipSync } from 'node:zlib';
+import { brotliCompressSync, deflateRawSync, gzipSync } from 'node:zlib';
 import { createClient, type Client } from 'graphql-ws';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { WebSocket } from 'ws';
@@ -14,13 +15,18 @@ import {
 } from '@msgr/media';
 import type { MessageEvents } from '../application/ports.js';
 import { GiphyMedia } from '../domain/gif.js';
+import { MessageContent } from '../domain/message.js';
 import { newPasswordReset, type ResetCode } from '../domain/password-reset.js';
 import type { User } from '../domain/user.js';
 import { pictureVersion } from '../domain/picture.js';
 import { MAX_UPLOAD_BYTES } from '../domain/upload.js';
 import { createPubSubMessageEvents } from '../infrastructure/message-events.js';
 import { examplePicture, pictureInput } from '../testing/pictures.js';
-import { movieUpload } from '../testing/uploads.js';
+import {
+  movieUpload,
+  pictureUpload,
+  sendUploaded,
+} from '../testing/uploads.js';
 import {
   createTestApp,
   fakeGiphy,
@@ -94,14 +100,14 @@ describe('server', () => {
   let server: Server;
   let ada: User;
 
-  const post = (query: string, cookie?: string) =>
+  const post = (query: string, cookie?: string, variables?: object) =>
     fetch(server.url, {
       method: 'POST',
       headers: {
         'content-type': 'application/json',
         ...(cookie && { cookie }),
       },
-      body: JSON.stringify({ query }),
+      body: JSON.stringify({ query, variables }),
     });
 
   beforeAll(async () => {
@@ -139,30 +145,39 @@ describe('server', () => {
     expect(logout.headers.get('clear-site-data')).toBe('"cache"');
   });
 
-  it('takes the largest movie a message can carry, noise in every frame, as a shell one version behind sends it', async () => {
+  it('takes the longest words and an avatar inside the JSON, and refuses a body far bigger', async () => {
     const notes = await app.fixtures.groupChat('Notes', [ada]);
-    const movie = {
-      width: MAX_SIDE,
-      height: MAX_SIDE,
-      frames: MAX_FRAMES,
-      bits: toBase64(largestMovie()),
-    };
-    const response = await fetch(server.url, {
-      method: 'POST',
-      headers: {
-        'content-type': 'application/json',
-        cookie: await sessionCookie(),
-      },
-      body: JSON.stringify({
-        query:
-          'mutation ($input: SendMessageInput!) { sendMessage(input: $input) { movie { frames } } }',
-        variables: { input: { chatId: notes.id, movie } },
-      }),
-    });
+    const cookie = await sessionCookie();
+    const send = (content: string) =>
+      post(
+        'mutation ($input: SendMessageInput!) { sendMessage(input: $input) { content } }',
+        cookie,
+        { input: { chatId: notes.id, content } }
+      );
 
-    expect(await response.json()).toEqual({
-      data: { sendMessage: { movie: { frames: MAX_FRAMES } } },
+    // Six bytes a character once escaped, the most JSON takes for one.
+    const longest = `a${'\u0001'.repeat(MessageContent.MAX_LENGTH - 2)}b`;
+    expect(await (await send(longest)).json()).toEqual({
+      data: { sendMessage: { content: longest } },
     });
+    // Noise, which doesn't compress: as big as an avatar gets.
+    const noise = randomBytes(byteLength(64, 64));
+    const avatar = {
+      width: 64,
+      height: 64,
+      bits: toBase64(new Uint8Array(deflateRawSync(noise))),
+    };
+    expect(
+      await (
+        await post(
+          'mutation ($avatar: PictureInput) { updateProfile(input: { name: "Ada", avatar: $avatar }) { avatar { width } } }',
+          cookie,
+          { avatar }
+        )
+      ).json()
+    ).toEqual({ data: { updateProfile: { avatar: { width: 64 } } } });
+
+    expect((await send('a'.repeat(100_000))).status).toBe(413);
   });
 
   describe("a message's picture, movie or sound, put to its address before it's sent", () => {
@@ -183,17 +198,13 @@ describe('server', () => {
         },
         body,
       });
-    const sendUploaded = async (cookie: string, chatId: string, id: string) =>
+    const sendNaming = async (cookie: string, chatId: string, id: string) =>
       (
-        await fetch(server.url, {
-          method: 'POST',
-          headers: { 'content-type': 'application/json', cookie },
-          body: JSON.stringify({
-            query:
-              'mutation ($input: SendMessageInput!) { sendMessage(input: $input) { id movie { frames url } } }',
-            variables: { input: { id, chatId, uploaded: 'MOVIE' } },
-          }),
-        })
+        await post(
+          'mutation ($input: SendMessageInput!) { sendMessage(input: $input) { id movie { frames url } } }',
+          cookie,
+          { input: { id, chatId, uploaded: 'MOVIE' } }
+        )
       ).json();
 
     it('takes the largest movie raw, then the message that names it, and serves it at that address', async () => {
@@ -211,7 +222,7 @@ describe('server', () => {
           .status
       ).toBe(404);
 
-      expect(await sendUploaded(cookie, notes.id, ID)).toEqual({
+      expect(await sendNaming(cookie, notes.id, ID)).toEqual({
         data: {
           sendMessage: {
             id: ID,
@@ -226,7 +237,7 @@ describe('server', () => {
       expect(Buffer.from(await served.arrayBuffer()).equals(coded)).toBe(true);
       // Put again, as Try Again would after a lost answer: nothing changes.
       expect((await put(path, coded, { cookie })).status).toBe(204);
-      expect(await sendUploaded(cookie, notes.id, ID)).toMatchObject({
+      expect(await sendNaming(cookie, notes.id, ID)).toMatchObject({
         data: { sendMessage: { id: ID } },
       });
     });
@@ -581,17 +592,18 @@ describe('server', () => {
   it("serves a message's media at its own address, to whoever may see it", async () => {
     const grace = await app.fixtures.user({ name: 'Grace' });
     const notes = await app.fixtures.groupChat('Pictures', [ada]);
-    const sent = await app.services().messages.send(ada, {
-      chatId: notes.id,
-      picture: pictureInput(13, 7),
-    });
-    if (!sent.ok) throw new Error('not sent');
+    const sent = await sendUploaded(
+      app.services().messages,
+      ada,
+      pictureUpload(13, 7),
+      { chatId: notes.id }
+    );
     const site = server.url.replace(/\/graphql$/, '');
     const fetchAs = (path: string, cookie?: string) =>
       fetch(`${site}${path}`, { headers: cookie ? { cookie } : {} });
     const cookie = await sessionCookie();
 
-    const picture = await fetchAs(`/media/${sent.value.id}/picture`, cookie);
+    const picture = await fetchAs(`/media/${sent.id}/picture`, cookie);
     expect(picture.status).toBe(200);
     expect(picture.headers.get('cache-control')).toBe(
       'private, max-age=31536000, immutable'
@@ -605,15 +617,15 @@ describe('server', () => {
     // No session, someone else's, a part it hasn't: all missing, kept by nobody.
     const graceCookie = `token=${await app.tokenFor(grace)}`;
     for (const [path, as] of [
-      [`/media/${sent.value.id}/picture`, undefined],
-      [`/media/${sent.value.id}/picture`, graceCookie],
-      [`/media/${sent.value.id}/movie`, cookie],
-      [`/media/${sent.value.id}/anything`, cookie],
+      [`/media/${sent.id}/picture`, undefined],
+      [`/media/${sent.id}/picture`, graceCookie],
+      [`/media/${sent.id}/movie`, cookie],
+      [`/media/${sent.id}/anything`, cookie],
       ['/media/missing/picture', cookie],
       // Each has one address, and an id the database can't hold names nothing.
-      [`/MEDIA/${sent.value.id}/picture`, cookie],
-      [`/media/${sent.value.id}/picture/`, cookie],
-      [`/media/${sent.value.id}`, cookie],
+      [`/MEDIA/${sent.id}/picture`, cookie],
+      [`/media/${sent.id}/picture/`, cookie],
+      [`/media/${sent.id}`, cookie],
       ['/media/a%00b/picture', cookie],
       [`/avatars/${ada.id}%00/v1`, cookie],
     ] as const) {
@@ -974,11 +986,12 @@ describe("a defect's own words", () => {
     const app = createTestApp();
     const ada = await app.fixtures.user({ name: 'Ada' });
     const chat = await app.fixtures.groupChat('Pictures', [ada]);
-    const sent = await app.services().messages.send(ada, {
-      chatId: chat.id,
-      picture: pictureInput(13, 7),
-    });
-    if (!sent.ok) throw new Error('not sent');
+    const sent = await sendUploaded(
+      app.services().messages,
+      ada,
+      pictureUpload(13, 7),
+      { chatId: chat.id }
+    );
     app.deps.repositories.messages.findMedia = () =>
       Promise.reject(
         new Error("Can't reach database server at db.secret:5432")
@@ -989,7 +1002,7 @@ describe("a defect's own words", () => {
     const server = await startServer(app.deps, testConfig);
     try {
       const response = await fetch(
-        server.url.replace(/\/graphql$/, `/media/${sent.value.id}/picture`),
+        server.url.replace(/\/graphql$/, `/media/${sent.id}/picture`),
         {
           headers: {
             cookie: `token=${await app.tokenFor(ada)}`,

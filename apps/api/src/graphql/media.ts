@@ -6,7 +6,6 @@ import {
   type Response,
 } from 'express';
 import type { Dependencies } from '../application/ports.js';
-import { loadExisting, type Loaders } from '../application/loaders.js';
 import type { NotFound } from '../domain/errors.js';
 import type { MediaPart, Message, MessageId } from '../domain/message.js';
 import type { MovieSize } from '../domain/movie.js';
@@ -89,19 +88,6 @@ export const mediaUrl = (source: MediaSource): string =>
     : `/avatars/${encodeURIComponent(source.user)}/${pictureVersion(
         source.avatar
       )}`;
-
-/** The bytes themselves: an avatar's come with its user, a message's from the loader. */
-export async function mediaBytes(
-  source: MediaSource,
-  loaders: Loaders
-): Promise<Uint8Array> {
-  if (source.kind === 'avatar') return source.avatar.deflated;
-  const media = await loadExisting(loaders.media, source.message);
-  if (media.part !== source.part) {
-    throw new Error(`Message ${source.message} has no ${source.part}`);
-  }
-  return media.bytes;
-}
 
 /**
  * Serves `/media/:messageId/:part` and `/avatars/:userId/:version`. A message

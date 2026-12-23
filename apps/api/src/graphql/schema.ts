@@ -60,15 +60,7 @@ export const typeDefs = /* GraphQL */ `
     "How many messages others sent here after the last one the viewer read or sent."
     unreadCount: Int!
     "Paged back from the newest message; each page is returned oldest first. See Query.messages."
-    messages(
-      limit: Int
-      offset: Int
-        @deprecated(
-          reason: "Page with before: a history that grows while it's read shifts every offset."
-        )
-      before: ID
-      after: ID
-    ): [Message!]!
+    messages(limit: Int, before: ID, after: ID): [Message!]!
   }
 
   enum ChatAddedReason {
@@ -163,19 +155,17 @@ export const typeDefs = /* GraphQL */ `
   type Picture {
     width: Int!
     height: Int!
-    "Rows top to bottom, each padded to whole bytes, 8 pixels a byte with the leftmost in the high bit, 1 for ink; compressed with raw DEFLATE, in base64."
-    bits: String!
-      @deprecated(reason: "Fetch url: bytes travel once, and are kept.")
     """
-    Where its bytes are: the same bits, raw rather than in base64. On this server, for whoever may see it, and never different, so keep them. Opaque: follow it, don't build one.
+    Where its bytes are: rows top to bottom, each padded to whole bytes, 8 pixels a byte with the leftmost in the high bit, 1 for ink; compressed with raw DEFLATE. On this server, for whoever may see it, and never different, so keep them. Opaque: follow it, don't build one.
     """
     url: String!
   }
 
-  "As Picture: the server checks its bits inflate to exactly its size."
+  "A profile picture to save. The server checks its bits inflate to exactly its size."
   input PictureInput {
     width: Int!
     height: Int!
+    "What a Picture's address serves, in base64."
     bits: String!
   }
 
@@ -184,40 +174,20 @@ export const typeDefs = /* GraphQL */ `
     width: Int!
     height: Int!
     frames: Int!
-    "Its frames, each laid out as a Picture's bits, coded by encodeMovie from @msgr/media, in base64."
-    bits: String!
-      @deprecated(reason: "Fetch url: bytes travel once, and are kept.")
     """
-    Where its bytes are: the same bits, raw rather than in base64. On this server, for whoever may see it, and never different, so keep them. Opaque: follow it, don't build one.
+    Where its bytes are: its frames, each laid out as a Picture's rows, coded by encodeMovie from @msgr/media. On this server, for whoever may see it, and never different, so keep them. Opaque: follow it, don't build one.
     """
     url: String!
-  }
-
-  "As Movie: the server decodes its bits to exactly its size and takes them only if they're exactly how encodeMovie codes those frames, and never a blank one."
-  input MovieInput {
-    width: Int!
-    height: Int!
-    frames: Int!
-    bits: String!
   }
 
   "A squashed sound, up to a minute long: frames of 20 ms that overlap by half, so it plays (frames - 1) × 160 samples at 8,000 a second."
   type Sound {
     "2 to 3001."
     frames: Int!
-    "Its codes, made by encodeSound from @msgr/media, in base64."
-    bits: String!
-      @deprecated(reason: "Fetch url: bytes travel once, and are kept.")
     """
-    Where its bytes are: the same bits, raw rather than in base64. On this server, for whoever may see it, and never different, so keep them. Opaque: follow it, don't build one.
+    Where its bytes are: its codes, made by encodeSound from @msgr/media. On this server, for whoever may see it, and never different, so keep them. Opaque: follow it, don't build one.
     """
     url: String!
-  }
-
-  "As Sound: the server decodes its bits to exactly its length and takes them only if they're exactly how encodeSound codes what they decode to, and never a silent one."
-  input SoundInput {
-    frames: Int!
-    bits: String!
   }
 
   "Which part of a message has bytes of its own."
@@ -237,18 +207,6 @@ export const typeDefs = /* GraphQL */ `
     The picture, movie or sound put ahead of the message, raw, to its own address under id: PUT /media/:id/picture?width=&height=, /media/:id/movie?width=&height=&frames= or /media/:id/sound?frames=, which answers 204 once it's checked, or 422 with the reason as text. Needs id.
     """
     uploaded: MediaPart
-    picture: PictureInput
-      @deprecated(
-        reason: "Put it to its address first, and name it in uploaded."
-      )
-    movie: MovieInput
-      @deprecated(
-        reason: "Put it to its address first, and name it in uploaded."
-      )
-    sound: SoundInput
-      @deprecated(
-        reason: "Put it to its address first, and name it in uploaded."
-      )
   }
 
   "Everything someone shows others of themselves, saved at once."
@@ -319,16 +277,7 @@ export const typeDefs = /* GraphQL */ `
     """
     Paged back from the newest message; each page is returned oldest first. With before, the messages just older than that one; with after, the newest of those newer than it, so a page as long as limit may have left a gap. A cursor that isn't one of the chat's messages is not found.
     """
-    messages(
-      chatId: ID!
-      limit: Int
-      offset: Int
-        @deprecated(
-          reason: "Page with before: a history that grows while it's read shifts every offset."
-        )
-      before: ID
-      after: ID
-    ): [Message!]!
+    messages(chatId: ID!, limit: Int, before: ID, after: ID): [Message!]!
     "Every channel, by name, joined or not."
     channels: [ChannelListing!]!
     "A message in a chat the viewer is in, or null."
