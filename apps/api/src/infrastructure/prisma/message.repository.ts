@@ -61,7 +61,6 @@ export function prismaMessageRepository(db: PrismaClient): MessageRepository {
               SELECT "createdAt", "id" FROM "Message"
               WHERE "id" = ${page.cursor} AND "chatId" = chat.id
             )`;
-      const offset = page.kind === 'newest' ? page.offset : 0;
       // Each chat's newest first, straight down its (chatId, createdAt, id)
       // index and no further than the page: a long history costs nothing.
       const rows = await db.$queryRaw<MessageRow[]>`
@@ -72,7 +71,7 @@ export function prismaMessageRepository(db: PrismaClient): MessageRepository {
           SELECT ${COLUMNS} FROM "Message"
           WHERE "chatId" = chat.id ${window}
           ORDER BY "createdAt" DESC, "id" DESC
-          LIMIT ${page.limit} OFFSET ${offset}
+          LIMIT ${page.limit}
         ) AS page
         ORDER BY page."chatId", page."createdAt", page."id"`;
       return rows.map(toMessage);
@@ -135,16 +134,14 @@ function toMessage(row: MessageRow): Message {
     senderId: UserId(row.senderId),
     createdAt: row.createdAt,
   };
-  const body = MessageBody.of(
+  const body = MessageBody.ofParts(
     row.content as MessageContent | null,
     pictureOf(row),
     movieOf(row),
     soundOf(row)
   );
-  if (!body.ok) {
-    throw new Error(`Message ${row.id} breaks its CHECK: ${body.error.reason}`);
-  }
-  return { ...sent, ...body.value };
+  if (!body) throw new Error(`Message ${row.id} breaks its CHECK`);
+  return { ...sent, ...body };
 }
 
 // The CHECK keeps each part's size set exactly when its bytes are.

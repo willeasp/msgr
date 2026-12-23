@@ -8,8 +8,8 @@ import {
 
 /**
  * A mutation does one thing: it selects a single root field. Aliases or
- * fragments could otherwise send thousands of messages, or movies the server
- * must decode, in one request.
+ * fragments could otherwise send thousands of messages, or try as many
+ * passwords (each a slow hash), in one request.
  */
 export function oneThingPerMutation(context: ValidationContext): ASTVisitor {
   // Each fragment is walked once, however often it's spread, and the walk

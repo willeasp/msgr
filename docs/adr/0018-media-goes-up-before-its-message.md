@@ -22,13 +22,13 @@ could be said, or checked, apart from the message.
   `?frames=` for a sound. Then `sendMessage` names what it carries
   (`SendMessageInput.uploaded`), and holds only words and ids.
 - **An upload is checked once, as it arrives** (`Upload.parse`): the same
-  checks a picture, movie or sound always had (`Picture.parseBytes` and the
-  others), on the bytes rather than on base64. The server asks for the
-  session first (401 without one), then reads at most the largest any upload
-  may be (`MAX_UPLOAD_BYTES`, the biggest movie, about 0.7 MB), refusing a
-  longer body before reading it (413). A refusal of what was put is a 422
-  whose body is the reason, which Not Sent. shows, as it does the server's
-  reason for refusing a message.
+  checks a picture, movie or sound always had (`Picture.parseBytes`,
+  `Movie.parse` and `Sound.parse`), on the bytes rather than on base64. The
+  server asks for the session first (401 without one), then reads at most the
+  largest any upload may be (`MAX_UPLOAD_BYTES`, the biggest movie, about 0.7
+  MB), refusing a longer body before reading it (413). A refusal of what was
+  put is a 422 whose body is the reason, which Not Sent. shows, as it does the
+  server's reason for refusing a message.
 - **An upload belongs to its uploader, until its message takes it.** It's
   kept under the message's id (`UploadRepository`, the `Upload` table, one
   row each, its CHECK the same as a message's media). Putting it again
@@ -63,9 +63,10 @@ could be said, or checked, apart from the message.
   `npm run dev` over the network still can.
 - An avatar still goes in `updateProfile`: 64×64 pixels, at most 1 KB, its
   address named by its contents rather than an id that exists before it.
-- `SendMessageInput.picture`, `movie` and `sound` stay, deprecated, for a
-  release, as ADR 11 asks: a kept shell one version behind still sends
-  them, and is served as before.
+- `SendMessageInput.picture`, `movie` and `sound` stayed, deprecated, for a
+  release, as ADR 11 asks: a kept shell one version behind still sent them.
+  They're gone since December 2026, and ADR 11 says what that does to a shell
+  kept from before this and not opened since.
 
 ## Consequences
 
@@ -75,8 +76,9 @@ could be said, or checked, apart from the message.
 - Try Again after a send whose bytes arrived sends them again: the client
   doesn't know they arrived, and a put that replaces an upload is cheap
   beside a person's waiting. What it saves is the base64.
-- The JSON body limit stays 1 MB while the deprecated inputs do; once they're
-  removed it can drop to what 4,000 characters and an avatar take.
+- The JSON body limit is 64 KB, as the socket's is: 4,000 characters are under
+  24 KB however they're escaped, and an avatar under 2 KB. It was 1 MB while
+  the deprecated inputs stayed.
 - An abandoned upload holds its bytes for up to an hour, and nobody ever
   sees it.
 - A shell newer than its server (a rollback) puts to an address the old

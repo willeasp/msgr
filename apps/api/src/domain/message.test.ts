@@ -3,12 +3,13 @@ import {
   mediaPartOf,
   MessageBody,
   MessageContent,
+  MessageDraft,
   MessageId,
 } from './message.js';
 import type { Movie } from './movie.js';
 import type { Picture } from './picture.js';
 import type { Sound } from './sound.js';
-import { err, ok } from './result.js';
+import { ok } from './result.js';
 
 describe('MessageContent.parse', () => {
   it('trims surrounding whitespace', () => {
@@ -36,7 +37,7 @@ describe('MessageContent.parse', () => {
   });
 });
 
-describe('MessageBody.of', () => {
+describe('MessageBody.ofParts', () => {
   const text = 'Hello' as MessageContent;
   const picture = {
     width: 1,
@@ -53,49 +54,73 @@ describe('MessageBody.of', () => {
   const none = { picture: null, movie: null, sound: null };
 
   it('takes text, a picture, a movie or a sound, or text with one of them', () => {
-    expect(MessageBody.of(text, null, null, null)).toEqual(
-      ok({ content: text, ...none })
-    );
-    const alone = (attached: object) =>
-      ok({ content: null, ...none, ...attached });
-    const captioned = (attached: object) =>
-      ok({ content: text, ...none, ...attached });
-    expect(MessageBody.of(null, picture, null, null)).toEqual(
-      alone({ picture })
-    );
-    expect(MessageBody.of(text, picture, null, null)).toEqual(
-      captioned({ picture })
-    );
-    expect(MessageBody.of(null, null, movie, null)).toEqual(alone({ movie }));
-    expect(MessageBody.of(text, null, movie, null)).toEqual(
-      captioned({ movie })
-    );
-    expect(MessageBody.of(null, null, null, sound)).toEqual(alone({ sound }));
-    expect(MessageBody.of(text, null, null, sound)).toEqual(
-      captioned({ sound })
-    );
-  });
-
-  it('refuses a message with nothing in it', () => {
-    expect(MessageBody.of(null, null, null, null)).toEqual(
-      err({
-        type: 'InvalidInput',
-        field: 'content',
-        reason: 'Write something or attach a picture, a movie or a sound',
-      })
-    );
-  });
-
-  it('refuses two things attached', () => {
-    const two = (field: string) =>
-      err({
-        type: 'InvalidInput',
-        field,
-        reason: 'Attach one picture, movie or sound, not two',
+    expect(MessageBody.ofParts(text, null, null, null)).toEqual({
+      content: text,
+      ...none,
+    });
+    for (const content of [null, text]) {
+      const of = { content, ...none };
+      expect(MessageBody.ofParts(content, picture, null, null)).toEqual({
+        ...of,
+        picture,
       });
-    expect(MessageBody.of(text, picture, movie, null)).toEqual(two('movie'));
-    expect(MessageBody.of(text, picture, null, sound)).toEqual(two('sound'));
-    expect(MessageBody.of(null, null, movie, sound)).toEqual(two('sound'));
+      expect(MessageBody.ofParts(content, null, movie, null)).toEqual({
+        ...of,
+        movie,
+      });
+      expect(MessageBody.ofParts(content, null, null, sound)).toEqual({
+        ...of,
+        sound,
+      });
+    }
+  });
+
+  it('is null for nothing at all, and for two things attached', () => {
+    expect(MessageBody.ofParts(null, null, null, null)).toBeNull();
+    for (const content of [null, text]) {
+      expect(MessageBody.ofParts(content, picture, movie, null)).toBeNull();
+      expect(MessageBody.ofParts(content, picture, null, sound)).toBeNull();
+      expect(MessageBody.ofParts(content, null, movie, sound)).toBeNull();
+      expect(MessageBody.ofParts(content, picture, movie, sound)).toBeNull();
+    }
+  });
+});
+
+describe('MessageDraft.parse', () => {
+  const id = '3f0e1c2a-9b4d-4c8e-a1f2-0123456789ab';
+
+  it('takes words, under a chosen id or none', () => {
+    expect(MessageDraft.parse({ content: ' hi ' })).toEqual(
+      ok({ uploaded: null, id: undefined, content: 'hi' })
+    );
+    expect(MessageDraft.parse({ id, content: 'hi', uploaded: null })).toEqual(
+      ok({ uploaded: null, id, content: 'hi' })
+    );
+  });
+
+  it('takes an upload under its id, with words or without', () => {
+    expect(MessageDraft.parse({ id, uploaded: 'movie' })).toEqual(
+      ok({ uploaded: 'movie', id, content: null })
+    );
+    expect(
+      MessageDraft.parse({ id, uploaded: 'sound', content: 'hi' })
+    ).toEqual(ok({ uploaded: 'sound', id, content: 'hi' }));
+  });
+
+  it('refuses nothing at all, an upload without an id, and bad words or ids', () => {
+    for (const [raw, field] of [
+      [{}, 'content'],
+      [{ id, content: null, uploaded: null }, 'content'],
+      [{ uploaded: 'picture' }, 'id'],
+      [{ content: 'hi', uploaded: 'picture' }, 'id'],
+      [{ id, uploaded: 'picture', content: ' ' }, 'content'],
+      [{ id: 'mine', content: 'hi' }, 'id'],
+    ] as const) {
+      expect(MessageDraft.parse(raw)).toMatchObject({
+        ok: false,
+        error: { type: 'InvalidInput', field },
+      });
+    }
   });
 });
 

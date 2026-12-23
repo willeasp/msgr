@@ -76,37 +76,44 @@ export type MessageBody = Body<Picture, Movie, Sound>;
 export type KeptBody = Body<PictureSize, MovieSize, SoundLength>;
 
 export const MessageBody = {
-  of<P, M, S>(
+  /** Words alone. */
+  words: (content: MessageContent): Body<never, never, never> => ({
+    content,
+    ...unattached,
+  }),
+
+  /** A picture, movie or sound, with words or without. */
+  attaching: <P, M, S>(
+    content: MessageContent | null,
+    attached: Attached<P, M, S>
+  ): Body<P, M, S> =>
+    content === null ? { content, ...attached } : { content, ...attached },
+
+  /**
+   * From where each is kept on its own, null when it's not there: null for
+   * what no message is, nothing at all or two things attached.
+   */
+  ofParts<P extends object, M extends object, S extends object>(
     content: MessageContent | null,
     picture: P | null,
     movie: M | null,
     sound: S | null
-  ): Result<Body<P, M, S>, InvalidInput> {
-    const count = [picture, movie, sound].filter((it) => it !== null).length;
-    if (count > 1) {
-      return err(
-        invalidInput(
-          sound ? 'sound' : 'movie',
-          'Attach one picture, movie or sound, not two'
-        )
-      );
+  ): Body<P, M, S> | null {
+    if (picture && !movie && !sound) {
+      return MessageBody.attaching<P, M, S>(content, {
+        ...unattached,
+        picture,
+      });
     }
-    const attached: Attached<P, M, S> | null =
-      picture !== null
-        ? { ...unattached, picture }
-        : movie !== null
-        ? { ...unattached, movie }
-        : sound !== null
-        ? { ...unattached, sound }
-        : null;
-    if (content !== null) return ok({ content, ...(attached ?? unattached) });
-    if (attached !== null) return ok({ content, ...attached });
-    return err(
-      invalidInput(
-        'content',
-        'Write something or attach a picture, a movie or a sound'
-      )
-    );
+    if (movie && !picture && !sound) {
+      return MessageBody.attaching<P, M, S>(content, { ...unattached, movie });
+    }
+    if (sound && !picture && !movie) {
+      return MessageBody.attaching<P, M, S>(content, { ...unattached, sound });
+    }
+    return content !== null && !picture && !movie && !sound
+      ? MessageBody.words(content)
+      : null;
   },
 };
 
@@ -151,5 +158,50 @@ export const MessageContent = {
       );
     }
     return ok(content as MessageContent);
+  },
+};
+
+/**
+ * A message as its sender asks for it: words alone, or what they put ahead
+ * of it, with words or without. An upload is put under its message's id, so
+ * a draft that names one always has it; and there's never one of nothing.
+ */
+export type MessageDraft =
+  | {
+      readonly uploaded: null;
+      /** Chosen by the sender, or left to the server. */
+      readonly id: MessageId | undefined;
+      readonly content: MessageContent;
+    }
+  | {
+      readonly uploaded: MediaPart;
+      readonly id: MessageId;
+      readonly content: MessageContent | null;
+    };
+
+export const MessageDraft = {
+  parse(raw: {
+    readonly id?: string | null;
+    readonly content?: string | null;
+    readonly uploaded?: MediaPart | null;
+  }): Result<MessageDraft, InvalidInput> {
+    const id = raw.id == null ? ok(undefined) : MessageId.parseChosen(raw.id);
+    if (!id.ok) return id;
+    const content =
+      raw.content == null ? ok(null) : MessageContent.parse(raw.content);
+    if (!content.ok) return content;
+    if (raw.uploaded) {
+      return id.value
+        ? ok({ uploaded: raw.uploaded, id: id.value, content: content.value })
+        : err(invalidInput('id', 'Send an upload under its message’s id'));
+    }
+    return content.value === null
+      ? err(
+          invalidInput(
+            'content',
+            'Write something or attach a picture, a movie or a sound'
+          )
+        )
+      : ok({ uploaded: null, id: id.value, content: content.value });
   },
 };

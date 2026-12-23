@@ -1,11 +1,13 @@
 import { expect, test, type Page } from '@playwright/test';
 import { writeFileSync } from 'node:fs';
-import { byteLength, encodeMovie, toBase64, type Frames } from '@msgr/media';
+import { byteLength, type Frames } from '@msgr/media';
 import { countRenders, rendersDuring, type Renders } from '../tests/renders';
 import {
   anotherPerson,
   chatWindow,
   chatsWindow,
+  movieOf,
+  sendMedia,
   signIn,
 } from '../tests/support';
 
@@ -113,13 +115,7 @@ test('what using a chat costs', async ({ page, browser }) => {
   const chatId = chats.find((c) => c.counterpart?.name === 'Test User')?.id;
   if (!chatId) throw new Error('no chat with Test User');
   const send = `mutation ($input: SendMessageInput!) { sendMessage(input: $input) { id } }`;
-  const frames = movie(160, 120, 24);
-  const wire = {
-    width: frames.width,
-    height: frames.height,
-    frames: frames.count,
-    bits: toBase64(encodeMovie(frames)),
-  };
+  const clip = movieOf(movie(160, 120, 24));
   for (let i = 0; i < 44; i++) {
     await graphql(writer, send, {
       input: {
@@ -128,7 +124,7 @@ test('what using a chat costs', async ({ page, browser }) => {
       },
     });
     if (i % 8 === 3) {
-      await graphql(writer, send, { input: { chatId, movie: wire } });
+      await sendMedia(writer.request, clip, { chatId });
     }
   }
 
