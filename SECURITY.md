@@ -61,13 +61,13 @@ a hard cap at exactly the size's bytes, so a small DEFLATE bomb never expands in
 memory, refuses a blank one, and stores its own compression, never the sender's
 bytes. Browsers inflate under the same cap. WebSocket messages, which only
 ever carry subscriptions, are capped at 64 KB; messages go over HTTP, where
-bodies are capped at 1 MB, just above the largest honest movie as base64, and
+bodies are capped at 64 KB too, more than the longest words or an avatar take, and
 the socket refuses anything but a subscription. A message's picture, movie or
 sound is put raw to its own address before the message
 ([ADR 18](adr/0018-media-goes-up-before-its-message.md)): only by someone signed
 in, never from another site's page (a browser's `Origin` must be this site's),
 read only up to the largest honest movie (about 0.7 MB, a longer body refused
-before it's read), checked exactly as one inside a message, and kept as an
+before it's read), checked as this section says of each, and kept as an
 upload only its uploader's message can take. Nobody can fetch an upload, one
 never sent is forgotten within an hour, and nobody keeps more than ten waiting,
 so uploads no chat shows can't fill the database. Avatars are pictures too, parsed the same way and
@@ -85,9 +85,10 @@ does a bounded amount of work. Any bytes decode to some movie, and a few can
 decode to a busy one far bigger than they are, so the server codes the frames
 again and takes only bytes identical to that: what it stores is never more than
 it was sent. It refuses a movie blank in every frame. Browsers decode under the
-same bounds. Because a movie costs the server real work (a third of a second for
-the largest), a mutation may select only one field (no aliases or fragments
-sending many at once), and the WebSocket takes only subscriptions. Someone
+same bounds. A movie costs the server real work (a third of a second for the
+largest), so each is put in a request of its own. A mutation may select only
+one field (no aliases or fragments sending many messages, or trying many
+passwords, at once), and the WebSocket takes only subscriptions. Someone
 signed in can still send movie after movie, each costing that work; there is
 no per-person limit on sending yet, which an invite-only service can afford
 for now.

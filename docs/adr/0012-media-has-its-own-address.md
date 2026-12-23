@@ -34,21 +34,22 @@ Each page query also ranked a chat's whole history to keep a few messages.
 Cookie`), so whoever signs in next on the device is asked for their own,
   and logging out clears what it kept (`Clear-Site-Data: "cache"`).
 - **The address is opaque.** The server writes it; the app only follows it.
-- `bits` stays, deprecated, for a release, as ADR 11 asks of any change an
-  older shell may still use. It resolves through the same loader.
+- `bits` stayed, deprecated, for a release, as ADR 11 asks of any change an
+  older shell may still use. It's gone since December 2026.
 - **Pages read only what they return.** Each chat's page goes straight down
   its `(chatId, createdAt, id)` index (`LATERAL … LIMIT`), and pages take a
   cursor: `before` a message for earlier ones, `after` one to catch up. A
   cursor that isn't one of the chat's messages finds nothing, and
   `Query.messages` and `Chat.messages` answer it as not found, so a client
-  starts again rather than take an empty page for no news. `offset` is
-  deprecated. A `Page` is newest-with-an-offset or a cursor, never both.
+  starts again rather than take an empty page for no news. `offset` was
+  deprecated for as long as `bits`, and went with it. A `Page` is the newest
+  or a cursor's.
 - **A query asks for bounded work** (`graphql/bounded-queries.ts`): aliases
-  could otherwise ask for the same movie's `bits`, or a page of history, a
-  hundred times in one request. At most 10 fields deep, 200 fields, 8 `bits`
-  and one history, never one inside another; a subscription, run again for
-  every event, reads no more than `messages(limit: 1)`, and a socket holds at
-  most 20.
+  could otherwise ask for a page of history a hundred times in one request.
+  At most 10 fields deep, 200 fields and one history, never one inside
+  another; a subscription, run again for every event, reads no more than
+  `messages(limit: 1)`, and a socket holds at most 20. (The `bits` of 8 media
+  at most, too, while there were any.)
 
 ## Consequences
 

@@ -1,7 +1,6 @@
 import {
   decodeSound,
   encodeSound,
-  fromBase64,
   isSilent,
   isValidFrameCount,
   LONGEST_SOUND,
@@ -32,12 +31,6 @@ export type Sound = Brand<
   'Sound'
 >;
 
-/** A sound as a browser sends it: its codes from `encodeSound`, in base64. */
-export interface RawSound {
-  readonly frames: number;
-  readonly bits: string;
-}
-
 const fail = (reason: string) => err(invalidInput('sound', reason));
 
 /** A sound as it goes up on its own (ADR 0018): its codes from `encodeSound`. */
@@ -46,29 +39,15 @@ export interface SoundBytes {
   readonly coded: Uint8Array;
 }
 
-const lengthFail = () =>
-  fail(`Sound must be up to ${LONGEST_SOUND} seconds long`);
-
 export const Sound = {
   /** The most the longest sound's bytes may be: more is never one. */
   MAX_BYTES: maxSoundCodedLength(MAX_SOUND_FRAMES),
 
-  parse(raw: RawSound): Result<Sound, InvalidInput> {
-    const { frames } = raw;
-    if (!isValidFrameCount(frames)) return lengthFail();
-    // Refuse more than any honest sound before decoding a byte.
-    const max = maxSoundCodedLength(frames);
-    if (raw.bits.length > 4 * Math.ceil(max / 3)) {
-      return fail('Sound is too large for its length');
-    }
-    const coded = fromBase64(raw.bits);
-    if (!coded) return fail('Sound must be base64');
-    return Sound.parseBytes({ frames, coded });
-  },
-
-  parseBytes(raw: SoundBytes): Result<Sound, InvalidInput> {
+  parse(raw: SoundBytes): Result<Sound, InvalidInput> {
     const { frames, coded } = raw;
-    if (!isValidFrameCount(frames)) return lengthFail();
+    if (!isValidFrameCount(frames)) {
+      return fail(`Sound must be up to ${LONGEST_SOUND} seconds long`);
+    }
     // Refuse more than any honest sound before decoding a byte. Decoding
     // does a fixed amount of work for the length, whatever the bytes say.
     if (coded.length > maxSoundCodedLength(frames)) {

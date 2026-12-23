@@ -47,7 +47,14 @@ export const MAX_UPLOAD_BYTES = Math.max(
 const none = { picture: null, movie: null, sound: null } as const;
 
 export const Upload = {
-  /** The picture, movie or sound the bytes are, checked as any message's is. */
+  /** What was put, without whose it is or when: its message says those itself. */
+  media({ picture, movie, sound }: Upload): Media {
+    if (picture) return { ...none, picture };
+    if (movie) return { ...none, movie };
+    return { ...none, sound };
+  },
+
+  /** The picture, movie or sound the bytes are, checked once, here. */
   parse(
     raw: RawUpload,
     bytes: Uint8Array,
@@ -59,11 +66,11 @@ export const Upload = {
         return picture.ok ? ok({ ...none, picture: picture.value }) : picture;
       }
       case 'movie': {
-        const movie = Movie.parseBytes({ ...raw, coded: bytes });
+        const movie = Movie.parse({ ...raw, coded: bytes });
         return movie.ok ? ok({ ...none, movie: movie.value }) : movie;
       }
       case 'sound': {
-        const sound = Sound.parseBytes({ ...raw, coded: bytes });
+        const sound = Sound.parse({ ...raw, coded: bytes });
         return sound.ok ? ok({ ...none, sound: sound.value }) : sound;
       }
     }

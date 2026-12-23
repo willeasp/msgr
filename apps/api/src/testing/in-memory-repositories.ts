@@ -290,9 +290,7 @@ export function createInMemoryRepositories(): {
             .filter((message) => message.chatId === chatId)
             .sort((a, b) => (isBefore(a, b) ? 1 : -1));
           if (page.kind === 'newest') {
-            return history
-              .slice(page.offset, page.offset + page.limit)
-              .reverse();
+            return history.slice(0, page.limit).reverse();
           }
           const at = history.findIndex((message) => message.id === page.cursor);
           if (at === -1) return [];
@@ -459,19 +457,19 @@ export function createInMemoryRepositories(): {
 /** A message as kept: its media's sizes, without their bytes. */
 function keep(id: MessageId, sent: NewMessage): Message {
   const { picture, movie, sound } = sent;
-  const body = MessageBody.of(
+  const body = MessageBody.ofParts(
     sent.content,
     picture && { width: picture.width, height: picture.height },
     movie && { width: movie.width, height: movie.height, frames: movie.frames },
     sound && { frames: sound.frames }
   );
-  if (!body.ok) throw new Error(body.error.reason);
+  if (!body) throw new Error('A message is never of nothing, nor of two');
   return {
     id,
     chatId: sent.chatId,
     senderId: sent.senderId,
     createdAt: sent.createdAt,
-    ...body.value,
+    ...body,
   };
 }
 

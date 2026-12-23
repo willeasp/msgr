@@ -130,8 +130,8 @@ export async function startServer(
         }
         return true;
       },
-      // Messages, and the movies they may carry, are sent over HTTP, where
-      // bodies and the work they ask for are bounded; the socket only listens.
+      // Messages are sent over HTTP, where bodies and the work they ask for
+      // are bounded; the socket only listens.
       onSubscribe: (ctx, _id, payload) => {
         // Every subscription runs again for every event: a socket holds a few.
         if (Object.keys(ctx.subscriptions).length > MAX_SUBSCRIPTIONS) {
@@ -202,10 +202,10 @@ export async function startServer(
       next();
     },
     cors({ origin: config.corsOrigin, credentials: true }),
-    // A message's largest honest movie, 48 frames of 320×320, is under 0.95
-    // MB as base64 (domain/movie.ts), which a shell one version behind still
-    // sends here; current ones put it to its own address (ADR 0018).
-    express.json({ limit: '1mb' }),
+    // Words, ids and an avatar at most: 4,000 characters are under 24 KB
+    // however they're escaped, and 64×64 pixels under 2 KB. A picture, movie
+    // or sound goes to its own address instead (ADR 0018).
+    express.json({ limit: '64kb' }),
     cookieParser(),
     expressMiddleware(apollo, {
       context: ({ req, res }) =>
