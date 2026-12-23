@@ -98,11 +98,11 @@ test('what arrived while the connection was down shows once it is back, the chat
   connection.restore();
   await asked;
   const row = chatsWindow(page).getByRole('link', { name: /#general/ });
-  await expect(row).toBeVisible({ timeout: 1000 });
+  await expect(row).toBeVisible();
   await expect(page.getByText('Loading')).toHaveCount(0);
 
   answer();
-  await expect(row).toContainText('while you slept', { timeout: 15_000 });
+  await expect(row).toContainText('while you slept');
 });
 
 test('on waking, the clock and every "ago" catch up at once', async ({
