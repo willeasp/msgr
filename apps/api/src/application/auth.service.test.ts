@@ -234,18 +234,19 @@ describe('signUp', () => {
   });
 
   it("keeps an admin's email for an invite from the command line, which nobody sent", async () => {
-    const hash = vi.fn(fakePasswordHasher.hash);
     const { deps, signUp } = await invited({
       admins: ['ada@example.com' as Email, 'grace@example.com' as Email],
-      passwords: { ...fakePasswordHasher, hash },
     });
 
-    // Not even an admin's own invite: it's whoever holds it who signs up.
+    // Not even an admin's own invite: it's whoever holds it who signs up. The
+    // same answer as for a taken email, so it tells nobody who the admins are.
+    expect(await signUp({ email: 'Grace@Example.com' })).toEqual(
+      await signUp({ email: 'ada@example.com' })
+    );
     expect(await signUp({ email: 'Grace@Example.com' })).toMatchObject({
       ok: false,
       error: { type: 'InvalidInput', field: 'email' },
     });
-    expect(hash).not.toHaveBeenCalled();
 
     const inviteCode = 'terminal00000000000000' as InviteCode;
     await deps.repositories.invites.create(

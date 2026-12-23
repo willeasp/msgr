@@ -16,3 +16,8 @@ ALTER TABLE "PasswordReset" ADD CONSTRAINT "PasswordReset_userId_fkey" FOREIGN K
 -- user's: a reset raises it, ending those from before. Sessions already out
 -- carry none, which counts as 0.
 ALTER TABLE "User" ADD COLUMN "sessionVersion" INTEGER NOT NULL DEFAULT 0;
+
+-- An invite nobody sent is one from the command line, and may sign up an
+-- admin's email: so one whose sender goes, goes too, rather than pass for one.
+ALTER TABLE "Invite" DROP CONSTRAINT "Invite_invitedById_fkey";
+ALTER TABLE "Invite" ADD CONSTRAINT "Invite_invitedById_fkey" FOREIGN KEY ("invitedById") REFERENCES "User"("id") ON DELETE CASCADE ON UPDATE CASCADE;

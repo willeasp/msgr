@@ -15,7 +15,7 @@ import {
 import { CloseCode } from 'graphql-ws';
 import { useServer } from 'graphql-ws/use/ws';
 import { readdirSync } from 'node:fs';
-import { createServer } from 'node:http';
+import { createServer, type IncomingMessage } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { extname, join, relative, resolve } from 'node:path';
 import { WebSocketServer } from 'ws';
@@ -104,16 +104,31 @@ export async function startServer(
     res.set('Cache-Control', 'no-store').status(204).end();
   });
 
-  /** The sockets already closing with their viewer's sessions. */
-  const held = new WeakSet<object>();
   const subscriptions = useServer(
     {
       schema,
       // Browsers always say which site opened a socket. Refuse every site but
       // ours, or any page could open one riding the visitor's session cookie.
-      onConnect: async ({ extra }) => {
+      onConnect: async (ctx) => {
         await ready;
-        return isAllowedOrigin(extra.request.headers.origin, config.corsOrigin);
+        const { request, socket } = ctx.extra;
+        if (!isAllowedOrigin(request.headers.origin, config.corsOrigin)) {
+          return false;
+        }
+        // Held before any subscription looks its viewer up, so a reset that
+        // lands meanwhile either closes the socket or has ended its session.
+        const token = socketToken(ctx);
+        const claim = token ? await deps.tokens.verify(token) : null;
+        if (claim && socket.readyState === socket.OPEN) {
+          socket.once(
+            'close',
+            deps.liveSessions.hold(claim.userId, () =>
+              // The page comes back, finds itself signed out and says so.
+              socket.close(CloseCode.Forbidden, 'Signed out')
+            )
+          );
+        }
+        return true;
       },
       // Messages, and the movies they may carry, are sent over HTTP, where
       // bodies and the work they ask for are bounded; the socket only listens.
@@ -144,27 +159,12 @@ export async function startServer(
           ? { ...result, errors: result.errors.map(maskDefect) }
           : undefined,
       // One context per subscription, alive across many events: batch, don't cache.
-      context: async ({ connectionParams, extra: { request, socket } }) => {
-        const context = await createContext(deps, {
-          token:
-            stringOrUndefined(connectionParams?.['token']) ??
-            cookieValue(request.headers.cookie, COOKIE),
+      context: (ctx) =>
+        createContext(deps, {
+          token: socketToken(ctx),
           cookie: noCookie,
           cache: false,
-        });
-        // Once for all its subscriptions: they share the one session.
-        if (context.viewer && !held.has(socket)) {
-          held.add(socket);
-          socket.once(
-            'close',
-            deps.liveSessions.hold(context.viewer.id, () =>
-              // The page comes back, finds itself signed out and says so.
-              socket.close(CloseCode.Forbidden, 'Signed out')
-            )
-          );
-        }
-        return context;
-      },
+        }),
     },
     // Sockets carry subscriptions, a few hundred bytes; messages go over HTTP.
     new WebSocketServer({
@@ -356,6 +356,17 @@ function isSameHost(origin: string | undefined, host: string | undefined) {
 /** Only a browser sends `Origin`; anything else is not at risk of being tricked. */
 const isAllowedOrigin = (origin: string | undefined, allowed: string) =>
   origin === undefined || origin === allowed;
+
+/** A socket's session: a browser's cookie, or the token a client without one sends. */
+const socketToken = ({
+  connectionParams,
+  extra,
+}: {
+  readonly connectionParams?: Readonly<Record<string, unknown>>;
+  readonly extra: { readonly request: IncomingMessage };
+}) =>
+  stringOrUndefined(connectionParams?.['token']) ??
+  cookieValue(extra.request.headers.cookie, COOKIE);
 
 function cookieValue(
   header: string | undefined,

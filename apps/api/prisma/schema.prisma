@@ -143,8 +143,10 @@ model ReadPoint {
 model Invite {
   /// SHA-256 of the code, hex.
   codeHash    String    @id
+  /// Null for one from the command line, which alone may sign up an admin's
+  /// email: so an invite goes with whoever sent it, never becoming one.
   invitedById String?
-  invitedBy   User?     @relation("InvitesSent", fields: [invitedById], references: [id], onDelete: SetNull)
+  invitedBy   User?     @relation("InvitesSent", fields: [invitedById], references: [id], onDelete: Cascade)
   expiresAt   DateTime
   usedAt      DateTime?
   usedById    String?   @unique

@@ -87,21 +87,17 @@ export function createAuthService(deps: Dependencies, loaders: Loaders) {
       const now = clock();
       const invite = await repositories.invites.findRedeemable(code.value, now);
       if (!invite) return err(notFound('Invite'));
-      if (!Admin.mayJoin(email.value, invite, admins)) {
-        return err(
-          invalidInput('email', 'This email can’t be used with this invite')
-        );
-      }
 
-      const redeemed = await repositories.invites.redeem(
-        code.value,
-        {
-          email: email.value,
-          name: name.value,
-          passwordHash: await passwords.hash(password.value),
-        },
-        now
-      );
+      const passwordHash = await passwords.hash(password.value);
+      // An admin's email answers as a taken one does, and as slowly, so nobody
+      // learns whose those are.
+      const redeemed = Admin.mayJoin(email.value, invite, admins)
+        ? await repositories.invites.redeem(
+            code.value,
+            { email: email.value, name: name.value, passwordHash },
+            now
+          )
+        : err('EmailTaken' as const);
       if (!redeemed.ok) {
         return err(
           redeemed.error === 'EmailTaken'
