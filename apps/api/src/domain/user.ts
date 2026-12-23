@@ -77,7 +77,7 @@ export const Profile = {
 };
 
 /**
- * Trimmed, lower-cased, `local@domain.tld`. Comparing two Emails is comparing
+ * Trimmed, lower-cased, `local@domain`. Comparing two Emails is comparing
  * strings. Nothing an address needs quotes for is in one, so a mail service
  * can't read it as anything but itself: `<ada@example.com>` would be Ada's too.
  */
@@ -88,9 +88,7 @@ export const Email = {
     const email = raw.trim().toLowerCase();
     if (
       email.length > Email.MAX_LENGTH ||
-      !/^[^\s@<>()[\]",:;\\]+@([^\s@<>()[\]",:;\\.]+\.)+[^\s@<>()[\]",:;\\.]+$/.test(
-        email
-      )
+      !/^[^\s@<>()[\]",:;\\]+@[^\s@<>()[\]",:;\\]+$/.test(email)
     ) {
       return err(invalidInput('email', 'Must be a valid email address'));
     }

@@ -49,6 +49,8 @@ describe('inviteMail', () => {
     ['evil。example', 'evil example'],
     ['ada@evil.example', 'ada evil example'],
     ['Ada\u202egnp.exe', 'Ada gnp exe'],
+    ['Locked, call +46 (0)70-123 45.67 now', 'Locked, call now'],
+    ['Ada 2000', 'Ada 2000'],
     ['://', 'Someone'],
   ])('lets nobody write more than a name by theirs: %j', (name, said) => {
     const { subject, text } = inviteMail(name, 'https://msgr.example/invite/x');

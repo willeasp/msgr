@@ -42,7 +42,9 @@ name can't send a stranger elsewhere.
 **Guessing and flooding.** An email is sent at most six codes every four hours,
 and an invite, which can write to anyone, sends at most six too. That's 30
 guesses at most among a hundred million. What's counted is kept in memory, for at
-most 50,000 addresses and invites, so made-up ones can't fill it. Asking for a
+most 50,000 addresses and invites, so made-up ones can't fill it; a restart, such
+as waking after the free plan's sleep, starts every count again, the invites' 40
+a day too. Asking for a
 made-up address keeps a small row all the same, for 15 minutes, so that trying a
 code takes as long as for a real one; how many come is bounded only by how fast
 the server answers.

@@ -45,12 +45,14 @@ export const newInvite = (
 /**
  * A name as an email says it. People choose their own, and mail goes to
  * strangers: so on one line, for the subject, with nothing hidden, and nothing
- * a mail app would make a link of ("evil.example" is "evil example").
+ * a mail app would make a link of: "evil.example" is "evil example", and a
+ * phone number goes.
  */
 const plainName = (name: string): string =>
   name
     .replace(/\p{Cc}|\p{Bidi_Control}/gu, ' ')
     .replace(/[:/\\@\u3002\uff0e\uff61]|\.(?=\S)/g, ' ')
+    .replace(/\+?\p{Nd}(?:[\s()+-]*\p{Nd}){4,}/gu, ' ')
     .replace(/\s+/g, ' ')
     .trim() || 'Someone';
 

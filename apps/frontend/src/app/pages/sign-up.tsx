@@ -114,7 +114,7 @@ function AskPage({
   onAsk: (email: string, name: string) => Promise<void>;
 }) {
   const [name, setName] = useState(nameBefore);
-  const [email, setEmail] = useState(invitedEmail ?? emailBefore);
+  const [email, setEmail] = useState(emailBefore);
   const { attempt, busy, error } = useAttempt();
 
   return (
@@ -124,7 +124,7 @@ function AskPage({
       hint="Pick a name your friends will recognise."
       error={error?.message}
       busy={busy}
-      onSubmit={() => void attempt(() => onAsk(email, name))}
+      onSubmit={() => void attempt(() => onAsk(invitedEmail ?? email, name))}
     >
       <Input
         label="Name"
@@ -136,7 +136,7 @@ function AskPage({
         onChange={(e) => setName(e.target.value)}
       />
       <EmailInput
-        value={email}
+        value={invitedEmail ?? email}
         onChange={setEmail}
         readOnly={invitedEmail !== undefined}
       />
