@@ -6,10 +6,11 @@
 # ECR Public's anonymous data cap, which builders on shared addresses run out of.
 #
 # Node is pinned to a patch release, so a builder's cached `22-slim` can't
-# ship an older runtime: 22.23.4 has the October 2026 security fixes (Brotli
-# decoder, TLS hostname checks, DNS). Bump it with each Node security release.
+# ship an older runtime: 22.24.0 has the December 2026 security fixes (TLS
+# sessions and identity checks, HTTP/2, crypto). Bump it with each Node
+# security release.
 
-FROM mirror.gcr.io/library/node:22.23.4-slim AS build
+FROM mirror.gcr.io/library/node:22.24.0-slim AS build
 WORKDIR /app
 RUN apt-get update -y && apt-get install -y --no-install-recommends openssl \
   && rm -rf /var/lib/apt/lists/*
@@ -23,7 +24,7 @@ ENV NX_DAEMON=false NX_NO_CLOUD=true
 RUN npx prisma generate --schema apps/api/prisma/schema.prisma \
   && npx nx run-many -t build --projects=@msgr/api,@msgr/frontend
 
-FROM mirror.gcr.io/library/node:22.23.4-slim
+FROM mirror.gcr.io/library/node:22.24.0-slim
 WORKDIR /app
 RUN apt-get update -y && apt-get install -y --no-install-recommends openssl \
   && rm -rf /var/lib/apt/lists/*
