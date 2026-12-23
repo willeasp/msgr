@@ -18,7 +18,7 @@ The server can send its metrics, traces and logs to [Grafana Cloud](https://graf
    GRAFANA_URL='https://<you>.grafana.net' GRAFANA_TOKEN='<token>' ALERT_EMAIL='<you@example.com>' npm run grafana
    ```
 
-   Run it again after changing anything in `grafana/`: it replaces what's there.
+   Run it again after changing anything in `grafana/`: it replaces what's there. `ALERT_EMAIL` is needed only the first time, or to change it.
 
 4. **On the phone.** Open `https://<you>.grafana.net/d/msgr`, sign in, and add it to the Home Screen.
 5. **Is it up at all?** Only something outside can tell. In Grafana, under Testing & synthetics, add an HTTP check of `https://<your-app>.onrender.com/healthz` from one place, every 10 minutes, with an alert. That's about 4,400 of the free plan's 100,000 checks a month, and it keeps the server from sleeping (see [the free plans](deploying.md#the-free-plans)).
@@ -48,8 +48,9 @@ For Claude, or anything else that would rather ask than look: Grafana's own API,
 G='https://<you>.grafana.net/api/datasources/proxy/uid'
 
 # Metrics (PromQL): how slow is the slowest twentieth, by operation?
+S='msgr_operation_duration_seconds_bucket{job="msgr"}'
 curl -G "$G/grafanacloud-prom/api/v1/query" --data-urlencode \
-  'query=histogram_quantile(0.95, sum by (le, operation) (rate(msgr_operation_duration_seconds_bucket{job="msgr"}[1h])))'
+  "query=histogram_quantile(0.95, sum by (le, operation) (max_over_time($S[1h]) - ($S offset 1h or max_over_time($S[1h]) * 0)))"
 
 # Logs (LogQL): what went wrong today? Each has its stack and its trace_id.
 curl -G "$G/grafanacloud-logs/loki/api/v1/query_range" --data-urlencode since=24h --data-urlencode \
@@ -61,16 +62,16 @@ curl -G "$G/grafanacloud-traces/api/search" --data-urlencode \
 curl "$G/grafanacloud-traces/api/traces/<trace id>"
 ```
 
-| Metric                                                                                                                                                    | Labels                                                           |
-| --------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------- |
-| `msgr_operations_total`                                                                                                                                   | `operation` (`mutation sendMessage`), `outcome` (`ok`, a code)   |
-| `msgr_operation_duration_seconds`                                                                                                                         | `operation`                                                      |
-| `msgr_call_duration_seconds`                                                                                                                              | `port` (`db.messages`), `operation` (`append`), `error_type`     |
-| `http_server_request_duration_seconds`                                                                                                                    | `http_route`, `http_request_method`, `http_response_status_code` |
-| `msgr_sockets`                                                                                                                                            |                                                                  |
-| `process_memory_usage_bytes`, `process_memory_heap_bytes`, `process_cpu_time_seconds_total`, `process_event_loop_delay_seconds`, `process_uptime_seconds` |                                                                  |
+| Metric                                                                                                                                                    | Labels                                                                                                                    |
+| --------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------- |
+| `msgr_operations_total`                                                                                                                                   | `operation` (`mutation sendMessage`; `invalid`, or `unknown` when it failed before it was read), `outcome` (`ok`, a code) |
+| `msgr_operation_duration_seconds`                                                                                                                         | `operation`                                                                                                               |
+| `msgr_call_duration_seconds`                                                                                                                              | `port` (`db.messages`), `operation` (`append`), `error_type`                                                              |
+| `http_server_request_duration_seconds`                                                                                                                    | `http_route`, `http_request_method`, `http_response_status_code`                                                          |
+| `msgr_sockets`                                                                                                                                            |                                                                                                                           |
+| `process_memory_usage_bytes`, `process_memory_heap_bytes`, `process_cpu_time_seconds_total`, `process_event_loop_delay_seconds`, `process_uptime_seconds` |                                                                                                                           |
 
-Each process has its own `instance`, and its `service_version` is the commit it runs.
+Each process has its own `instance`, counts from zero, and its `service_version` is the commit it runs. The free instance sleeps so often that `rate` and `increase` miss much of what it did, so count as [`grafana/queries.mjs`](../grafana/queries.mjs) does: what each process reached, less where it stood as the time began.
 
 ## Trying it locally
 

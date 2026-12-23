@@ -4,6 +4,8 @@
  * altogether only something outside it can tell (docs/observability.md).
  */
 
+import { counted, OPERATION, ours, quickest } from './queries.mjs';
+
 const MEMORY_LIMIT = 512 * 1024 * 1024;
 
 /**
@@ -71,7 +73,9 @@ export function alerts({ prometheus, loki }, { folder, receiver, dashboard }) {
         summary:
           'Errors in ten minutes: {{ $values.value.Value }}. “What it said” on the dashboard says which.',
         source: loki,
-        expr: 'sum(count_over_time({service_name="msgr"} | severity_text="ERROR" [10m]))',
+        // Less what the socket library calls an error of ours when a client
+        // sends it nonsense, which anyone can.
+        expr: 'sum(count_over_time({service_name="msgr"} | severity_text="ERROR" != "Internal error emitted on a WebSocket socket" [10m]))',
         above: 0,
         minutes: 0,
       }),
@@ -82,7 +86,7 @@ export function alerts({ prometheus, loki }, { folder, receiver, dashboard }) {
         summary:
           '{{ $values.value.Value | humanizePercentage }} of 512 MB; the host restarts the server when it runs out.',
         source: prometheus,
-        expr: `max(process_memory_usage_bytes{job="msgr"}) / ${MEMORY_LIMIT}`,
+        expr: `max(${ours('process_memory_usage_bytes')}) / ${MEMORY_LIMIT}`,
         above: 0.85,
         minutes: 5,
       }),
@@ -94,8 +98,10 @@ export function alerts({ prometheus, loki }, { folder, receiver, dashboard }) {
           'One in twenty takes over {{ $values.value.Value | humanizeDuration }}.',
         source: prometheus,
         // Only with enough of them: waking up makes a few slow every time.
-        expr: `histogram_quantile(0.95, sum by (le) (rate(msgr_operation_duration_seconds_bucket{job="msgr"}[15m])))
-          and on() sum(increase(msgr_operation_duration_seconds_count{job="msgr"}[15m])) > 30`,
+        expr: `${quickest(0.95, OPERATION, { window: '15m' })}
+          and on() ${counted(ours(`${OPERATION}_count`), {
+            window: '15m',
+          })} > 30`,
         above: 3,
         minutes: 10,
       }),

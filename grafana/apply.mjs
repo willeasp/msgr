@@ -3,9 +3,10 @@
  *
  *   GRAFANA_URL=https://you.grafana.net GRAFANA_TOKEN=… ALERT_EMAIL=you@… npm run grafana
  *
- * The token is a service account's, an Editor's. Without any of them it's the
- * local Grafana in docs/observability.md. Change the files here, not
- * Grafana: running this again replaces what was changed there.
+ * The token is a service account's, an Editor's. ALERT_EMAIL is needed only the
+ * first time, or to change it. Without any of them it's the local Grafana in
+ * docs/observability.md. Change the files here, not Grafana: running this again
+ * replaces what was changed there.
  */
 import { alerts } from './alerts.mjs';
 import { dashboard } from './dashboard.mjs';
@@ -16,9 +17,14 @@ const RECEIVER = 'Msgr';
 const {
   GRAFANA_URL = 'http://localhost:3000',
   GRAFANA_TOKEN,
-  ALERT_EMAIL = 'nobody@localhost',
+  ALERT_EMAIL,
 } = process.env;
 const grafana = new URL(GRAFANA_URL);
+const isLocal = grafana.hostname === 'localhost';
+if (!isLocal && !GRAFANA_TOKEN) {
+  console.error('Set GRAFANA_TOKEN too: a service account’s, an Editor’s.');
+  process.exit(1);
+}
 
 // Grafana Cloud's data sources have the same names for everyone.
 const sources = grafana.hostname.endsWith('.grafana.net')
@@ -61,15 +67,25 @@ await ask('POST', '/api/dashboards/db', {
   overwrite: true,
 });
 
-const contact = {
-  uid: 'msgr-email',
-  name: RECEIVER,
-  type: 'email',
-  settings: { addresses: ALERT_EMAIL, singleEmail: true },
-};
 const contacts = '/api/v1/provisioning/contact-points';
-const known = await ask('PUT', `${contacts}/${contact.uid}`, contact, [404]);
-if (known.status === 404) await ask('POST', contacts, contact);
+const told = await ask('GET', `${contacts}?name=${RECEIVER}`);
+const isTold = (await told.json()).length > 0;
+const address = ALERT_EMAIL ?? (isLocal ? 'nobody@localhost' : null);
+if (!isTold && !address) {
+  console.error('Set ALERT_EMAIL too: whom the alerts should tell.');
+  process.exit(1);
+}
+if (address) {
+  const contact = {
+    uid: 'msgr-email',
+    name: RECEIVER,
+    type: 'email',
+    settings: { addresses: address, singleEmail: true },
+  };
+  await (isTold
+    ? ask('PUT', `${contacts}/${contact.uid}`, contact)
+    : ask('POST', contacts, contact));
+}
 await ask(
   'PUT',
   `/api/v1/provisioning/folder/${FOLDER}/rule-groups/msgr`,

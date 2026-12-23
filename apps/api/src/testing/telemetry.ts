@@ -32,18 +32,18 @@ export function recordTelemetry() {
       await telemetry.flush();
       return logs.getFinishedLogRecords();
     },
-    /** A metric as it stands: a value for each set of attributes. */
+    /** A metric as it stands: a value for each set of attributes. A histogram's is its count, beside its sum. */
     async metric(name: string) {
       await telemetry.flush();
       return (metrics.getMetrics().at(-1)?.scopeMetrics ?? [])
         .flatMap((scope) => scope.metrics)
         .filter(({ descriptor }) => descriptor.name === name)
         .flatMap(({ dataPoints }) =>
-          dataPoints.map(({ attributes, value }) => ({
-            attributes,
-            // A histogram's count; its times are never the same twice.
-            value: typeof value === 'number' ? value : value.count,
-          }))
+          dataPoints.map(({ attributes, value }) =>
+            typeof value === 'number'
+              ? { attributes, value }
+              : { attributes, value: value.count, sum: value.sum }
+          )
         );
     },
     /** All that would have left this process, as text, to look for what mustn't. */

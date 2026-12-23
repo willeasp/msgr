@@ -868,6 +868,53 @@ describe('the built app, compressed', () => {
   });
 });
 
+describe('what a client gets wrong', () => {
+  it('is answered, and never logged: its words are the client’s, and anyone could fill the log', async () => {
+    // As it runs for real: Express logs nothing in a test.
+    vi.stubEnv('NODE_ENV', 'production');
+    const logged = vi
+      .spyOn(console, 'error')
+      .mockImplementation(() => undefined);
+    const app = createTestApp();
+    const server = await startServer(app.deps, {
+      ...testConfig,
+      staticDir: builtApp(),
+    });
+    const site = server.url.replace(/\/graphql$/, '');
+    const client = createClient({
+      url: server.url.replace(/^http/, 'ws'),
+      webSocketImpl: class extends WebSocket {
+        constructor(url: string, protocol: string) {
+          super(url, protocol, { headers: { cookie: 'token=%zz' } });
+        }
+      },
+    });
+    try {
+      for (const [path, status] of [
+        ['/assets/index-gone.js', 404],
+        ['/assets/%zz', 400],
+      ] as const) {
+        const answer = await fetch(`${site}${path}`);
+        expect(answer.status).toBe(status);
+        expect(await answer.text()).toBe('');
+      }
+      const events = client.iterate({
+        query: 'subscription ($chat: ID!) { watching(chatId: $chat) }',
+        variables: { chat: { not: 'an id' } },
+      });
+      expect((await events.next()).value).toMatchObject({
+        errors: [{ extensions: { code: 'BAD_USER_INPUT' } }],
+      });
+      expect(logged).not.toHaveBeenCalled();
+    } finally {
+      logged.mockRestore();
+      vi.unstubAllEnvs();
+      await client.dispose();
+      await server.stop();
+    }
+  });
+});
+
 describe("a defect's own words", () => {
   it('stay on the server, logged, while the client hears only that something went wrong', async () => {
     const app = createTestApp();

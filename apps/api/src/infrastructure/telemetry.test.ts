@@ -67,6 +67,27 @@ describe('telemetry', () => {
     await telemetry.stop();
   });
 
+  it('takes out every address we would sign someone up with, and leaves stacks be', async () => {
+    silence();
+    const telemetry = recordTelemetry();
+
+    const failed = new Error("No room for o'brien@example.com or anna@exämple");
+    failed.stack =
+      'Error\n    at run (/app/node_modules/@apollo/server/x.js:1:2)';
+    console.error(failed);
+    // Too long to send whole: never cut in the middle of an address.
+    console.log(`${'x '.repeat(4_094)}${'ada'.repeat(9)}@example.com`);
+
+    const [error, long] = await telemetry.logs();
+    expect(error?.body).toBe('Error: No room for (an email) or (an email)');
+    expect(error?.attributes['exception.stacktrace']).toContain(
+      '/node_modules/@apollo/server/x.js:1:2'
+    );
+    expect(String(long?.body)).toHaveLength(8_187);
+    expect(long?.body).not.toContain('ada');
+    await telemetry.stop();
+  });
+
   it('measures the process, and leaves the console as it found it', async () => {
     const written = console.error;
     const telemetry = recordTelemetry();

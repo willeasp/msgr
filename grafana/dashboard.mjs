@@ -4,6 +4,7 @@
  * means is in apps/api/src/graphql/telemetry.ts and
  * apps/api/src/infrastructure/{telemetry,traced}.ts.
  */
+import { counted, OPERATION, ours, quickest } from './queries.mjs';
 
 const MINUTE = '1m'; // How often Msgr sends its metrics.
 const MEMORY_LIMIT = 512 * 1024 * 1024; // Render's free instance,
@@ -18,27 +19,22 @@ const GREEN = '#0aac23';
 const WARNING = '#fbb315';
 const CRITICAL = '#dc3c3d';
 
-/** How long the quickest `share` of them took at most, over each `window`, for each `by`. */
-const quantile = (
-  share,
-  metric,
-  { by, window = '$__rate_interval', from = (rate) => rate } = {}
-) =>
-  `histogram_quantile(${share}, sum by (${['le', by]
-    .filter(Boolean)
-    .join(', ')}) (${from(`rate(${metric}_bucket{job="msgr"}[${window}])`)}))`;
-const OPERATION = 'msgr_operation_duration_seconds';
-/**
- * Exactly how many over the whole time shown. Each process counts from zero
- * under an id of its own, so what it reached less where it stood as the time
- * began is right, where `increase` guesses beyond its first and last sample:
- * a fifth too many for a server awake for five minutes.
- */
-const total = (series, by = '') => {
-  const reached = `sum by (${by}) (max_over_time(${series}[$__range]))`;
-  return `${reached} - (sum by (${by}) (${series} offset $__range) or ${reached} * 0)`;
-};
-const operations = (labels) => `msgr_operations_total{job="msgr"${labels}}`;
+const PORT_CALLS = 'msgr_call_duration_seconds';
+const operations = (labels) => ours('msgr_operations_total', labels);
+/** Over the whole time shown. */
+const total = (series, by) => counted(series, { window: '$__range', by });
+
+/** Long enough that a minute's sample is always in it. */
+const eachMoment = { window: '$__rate_interval' };
+/** The ports to the outside, as main.ts names them. */
+const WAITED_FOR = [
+  ['Database', 'db[.].*', BLUE],
+  ['Push services', 'push', ORANGE],
+  ['GIPHY', 'giphy', AQUA],
+  ['Linked sites', 'links', YELLOW],
+  ['Password hashing', 'passwords', MAGENTA],
+  ['Storage report', 'storage', GREEN],
+];
 
 const steps = (...pairs) => ({
   mode: 'absolute',
@@ -144,15 +140,15 @@ export function dashboard({ prometheus, loki, tempo }) {
         'Asleep is normal after 15 minutes without visitors.',
         [
           now(
-            'count(process_uptime_seconds{job="msgr"}) or vector(0)',
+            `count(${ours('process_uptime_seconds')}) or vector(0)`,
             'Server'
           ),
-          now('sum(msgr_sockets{job="msgr"})', 'Apps open'),
+          now(`sum(${ours('msgr_sockets')})`, 'Apps open'),
           now(
-            `max(process_memory_usage_bytes{job="msgr"}) / ${MEMORY_LIMIT}`,
+            `max(${ours('process_memory_usage_bytes')}) / ${MEMORY_LIMIT}`,
             'Memory'
           ),
-          now('max(process_uptime_seconds{job="msgr"})', 'Up for'),
+          now(`max(${ours('process_uptime_seconds')})`, 'Up for'),
         ],
         [
           [
@@ -202,7 +198,7 @@ export function dashboard({ prometheus, loki, tempo }) {
             total(operations(',outcome="INTERNAL_SERVER_ERROR"')),
             'Went wrong'
           ),
-          now(quantile(0.95, OPERATION, { window: '$__range' }), 'Slow'),
+          now(quickest(0.95, OPERATION, { window: '$__range' }), 'Slow'),
         ],
         [
           ['Went wrong', { thresholds: steps([null, 'text'], [1, CRITICAL]) }],
@@ -224,8 +220,8 @@ export function dashboard({ prometheus, loki, tempo }) {
         'How long an answer takes',
         'Queries and mutations, from request to answer.',
         [
-          series(quantile(0.5, OPERATION), 'Usually'),
-          series(quantile(0.95, OPERATION), 'Slow (95%)'),
+          series(quickest(0.5, OPERATION, eachMoment), 'Usually'),
+          series(quickest(0.95, OPERATION, eachMoment), 'Slow (95%)'),
         ],
         {
           unit: 's',
@@ -242,27 +238,18 @@ export function dashboard({ prometheus, loki, tempo }) {
       lines(
         'What it waits for',
         'The slowest twentieth of calls to each.',
-        [
+        WAITED_FOR.map(([name, port]) =>
           series(
-            quantile(0.95, 'msgr_call_duration_seconds', {
-              by: 'what',
-              // Every repository (db.messages, db.chats, …) is the database.
-              from: (rate) =>
-                `label_replace(${rate}, "what", "$1", "port", "([a-z]+).*")`,
+            quickest(0.95, PORT_CALLS, {
+              ...eachMoment,
+              labels: `,port=~"${port}"`,
             }),
-            '{{what}}'
-          ),
-        ],
+            name
+          )
+        ),
         {
           unit: 's',
-          colors: [
-            ['db', BLUE],
-            ['push', ORANGE],
-            ['giphy', AQUA],
-            ['links', YELLOW],
-            ['passwords', MAGENTA],
-            ['storage', GREEN],
-          ],
+          colors: WAITED_FOR.map(([name, , fixed]) => [name, fixed]),
         }
       ),
     ],
@@ -274,9 +261,12 @@ export function dashboard({ prometheus, loki, tempo }) {
         title: 'What people do',
         datasource: metrics,
         targets: [
-          now(`(${total(operations(''), 'operation')}) > 0`, ''),
+          now(`(${total(operations(''), ['operation'])}) > 0`, ''),
           now(
-            quantile(0.95, OPERATION, { by: 'operation', window: '$__range' }),
+            quickest(0.95, OPERATION, {
+              window: '$__range',
+              by: ['operation'],
+            }),
             ''
           ),
         ].map((target, i) => ({
@@ -407,8 +397,8 @@ export function dashboard({ prometheus, loki, tempo }) {
         'Memory',
         'The host ends the server at the dashed line, 512 MB.',
         [
-          series('max(process_memory_usage_bytes{job="msgr"})', 'All told'),
-          series('max(process_memory_heap_bytes{job="msgr"})', 'JavaScript'),
+          series(`max(${ours('process_memory_usage_bytes')})`, 'All told'),
+          series(`max(${ours('process_memory_heap_bytes')})`, 'JavaScript'),
         ],
         {
           unit: 'bytes',
@@ -429,7 +419,9 @@ export function dashboard({ prometheus, loki, tempo }) {
         'Of one CPU; the free instance gets a tenth, the dashed line.',
         [
           series(
-            'sum(rate(process_cpu_time_seconds_total{job="msgr"}[$__rate_interval]))',
+            `sum(rate(${ours(
+              'process_cpu_time_seconds_total'
+            )}[$__rate_interval]))`,
             'CPU'
           ),
         ],
@@ -444,7 +436,7 @@ export function dashboard({ prometheus, loki, tempo }) {
         'The longest the server was too busy to answer anyone, each minute.',
         [
           series(
-            'max(process_event_loop_delay_seconds{job="msgr"})',
+            `max(${ours('process_event_loop_delay_seconds')})`,
             'Longest wait'
           ),
         ],

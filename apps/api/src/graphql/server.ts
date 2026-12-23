@@ -225,7 +225,6 @@ export async function startServer(
         }),
     })
   );
-  app.use(PATH, answerFailure);
 
   // Pictures', movies' and sounds' bytes, at addresses of their own, and
   // GIPHY's, fetched for whoever is signed in; and a message's, put there
@@ -249,6 +248,7 @@ export async function startServer(
   serveGiphy(app, deps, sessionOf);
 
   if (config.staticDir) serveApp(app, resolve(config.staticDir));
+  app.use(answerFailure);
 
   await new Promise<void>((done) => httpServer.listen(config.port, done));
   const { port } = httpServer.address() as AddressInfo;
@@ -384,7 +384,12 @@ function cookieValue(
 ): string | undefined {
   for (const pair of header?.split(';') ?? []) {
     const [key, ...value] = pair.trim().split('=');
-    if (key === name) return decodeURIComponent(value.join('='));
+    if (key !== name) continue;
+    try {
+      return decodeURIComponent(value.join('='));
+    } catch {
+      return undefined; // No session of ours is written like that.
+    }
   }
   return undefined;
 }

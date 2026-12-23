@@ -20,7 +20,6 @@ import type { SoundLength } from '../domain/sound.js';
 import { MAX_UPLOAD_BYTES, type RawUpload } from '../domain/upload.js';
 import type { User, UserId } from '../domain/user.js';
 import { createContext, noCookie } from './context.js';
-import { answerFailure } from './errors.js';
 
 /*
  * A picture, movie or sound has an address of its own, on this server and
@@ -174,7 +173,6 @@ export function serveMedia(
   app.use(['/media', '/avatars'], (_req: Request, res: Response) =>
     missing(res)
   );
-  app.use(['/media', '/avatars'], answerFailure);
 }
 
 /**

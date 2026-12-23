@@ -138,7 +138,6 @@ export function startTelemetry(
   });
   const loggerProvider = new LoggerProvider({
     resource,
-    logRecordLimits: { attributeValueLengthLimit: MAX_TEXT },
     processors: [new BatchLogRecordProcessor({ exporter: exporters.logs })],
   });
 
@@ -280,7 +279,20 @@ const stackOf = (error: Error): string =>
     .filter(Boolean)
     .join('\nCaused by ');
 
+/**
+ * Whatever looks like what we'd take for an email address, and whatever
+ * touches it. Not across a slash, as in a stack's `node_modules/@apollo/…`,
+ * and no longer than `Email` allows, so a long text takes no time.
+ */
 const withoutEmails = (text: string): string =>
-  text
-    .slice(0, MAX_TEXT)
-    .replace(/[\w.+-]+@[\w-]+(?:\.[\w-]+)+/g, '(an email)');
+  shortened(text).replace(/[^\s@/]{1,254}@[^\s@/]{1,254}/g, '(an email)');
+
+/** Cut between words, so that half an address is never left at the end. */
+function shortened(text: string): string {
+  if (text.length <= MAX_TEXT) return text;
+  const end = Math.max(
+    text.lastIndexOf(' ', MAX_TEXT),
+    text.lastIndexOf('\n', MAX_TEXT)
+  );
+  return text.slice(0, Math.max(end, 0));
+}

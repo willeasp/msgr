@@ -4,7 +4,6 @@ import { pipeline } from 'node:stream/promises';
 import type { Dependencies } from '../application/ports.js';
 import type { GiphyMedia } from '../domain/gif.js';
 import { createContext, noCookie } from './context.js';
-import { answerFailure } from './errors.js';
 
 /*
  * GIPHY's stills and movies, fetched by this server for whoever is signed in,
@@ -55,7 +54,6 @@ export function serveGiphy(
   });
   app.use(routes);
   app.use('/giphy', (_req: Request, res: Response) => missing(res));
-  app.use('/giphy', answerFailure);
 }
 
 function missing(res: Response): void {

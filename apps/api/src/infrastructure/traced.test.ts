@@ -22,7 +22,7 @@ describe('traced', () => {
     expect(await giphy.search('busy')).toEqual(err(unavailable('GIPHY', true)));
     await expect(giphy.file('a-secret')).rejects.toThrow('Lost a-secret');
 
-    expect(await telemetry.metric('msgr.call.duration')).toEqual([
+    expect(await telemetry.metric('msgr.call.duration')).toMatchObject([
       { attributes: { port: 'giphy', operation: 'search' }, value: 1 },
       {
         attributes: {

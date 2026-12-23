@@ -13,6 +13,8 @@ describe('what the server measures', () => {
   let server: Server;
   let ada: User;
   let cookie: string;
+  /** Before a session is looked up: a database waking up, or one that's down. */
+  let beforeSession = async () => undefined as void;
 
   const post = (body: unknown) =>
     fetch(server.url, {
@@ -42,6 +44,13 @@ describe('what the server measures', () => {
         ...app.deps,
         repositories: tracedRepositories({
           ...repositories,
+          users: {
+            ...repositories.users,
+            findBySession: async (session) => {
+              await beforeSession();
+              return repositories.users.findBySession(session);
+            },
+          },
           chats: {
             ...repositories.chats,
             findChannels: async () => {
@@ -159,11 +168,41 @@ describe('what the server measures', () => {
     expect(await telemetry.everything()).not.toContain('hunter2');
   });
 
+  it('times an answer from when it was asked for, waking the database included', async () => {
+    beforeSession = () => new Promise((done) => setTimeout(done, 60));
+    await post({ query: '{ me { id } }' });
+    beforeSession = async () => undefined as void;
+
+    const me = (await telemetry.metric('msgr.operation.duration')).find(
+      ({ attributes }) => attributes['operation'] === 'query me'
+    );
+    expect(me?.value).toBe(1);
+    expect(me && 'sum' in me ? me.sum : 0).toBeGreaterThan(0.05);
+  });
+
+  it('counts what failed before it was read, as when the database is down', async () => {
+    const logged = vi
+      .spyOn(console, 'error')
+      .mockImplementation(() => undefined);
+    beforeSession = () => Promise.reject(new Error('Lost db.example:5432'));
+    expect((await post({ query: '{ me { id } }' })).status).toBe(500);
+    beforeSession = async () => undefined as void;
+    expect(logged).toHaveBeenCalledOnce();
+    logged.mockRestore();
+
+    expect(await operations()).toContainEqual({
+      attributes: { operation: 'unknown', outcome: 'INTERNAL_SERVER_ERROR' },
+      value: 1,
+    });
+  });
+
   it("names an address by its route, never by what's in it", async () => {
     const site = server.url.replace(/\/graphql$/, '');
     await fetch(`${site}/media/3f0e1c2a/movie`, { headers: { cookie } });
     await fetch(`${site}/reset/a-secret-code`);
     await fetch(`${site}/healthz`);
+    // Not a route, whatever JavaScript finds by that name.
+    await fetch(`${site}/constructor`);
 
     await vi.waitFor(async () =>
       expect(
@@ -184,5 +223,6 @@ describe('what the server measures', () => {
     expect(everything).not.toContain('3f0e1c2a');
     expect(everything).not.toContain('a-secret-code');
     expect(everything).not.toContain('healthz');
+    expect(everything).not.toContain('native code');
   });
 });

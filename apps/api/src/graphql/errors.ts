@@ -1,6 +1,6 @@
 import { unwrapResolverError } from '@apollo/server/errors';
 import type { ErrorRequestHandler } from 'express';
-import { GraphQLError, type GraphQLFormattedError } from 'graphql';
+import { GraphQLError, Kind, type GraphQLFormattedError } from 'graphql';
 import type { DomainError } from '../domain/errors.js';
 import type { Result } from '../domain/result.js';
 
@@ -71,6 +71,14 @@ export function maskDefects(
 /** The same for subscriptions' events over the socket, whose errors carry no code yet. */
 export function maskDefect(error: GraphQLError): GraphQLError {
   if (error.extensions['code'] !== undefined) return error;
+  // A variable of the wrong type is the client's mistake, and its words quote
+  // what the client sent: answered as over HTTP, and never logged.
+  if (error.nodes?.[0]?.kind === Kind.VARIABLE_DEFINITION) {
+    return new GraphQLError(error.message, {
+      nodes: error.nodes,
+      extensions: { code: 'BAD_USER_INPUT' },
+    });
+  }
   console.error(error.originalError ?? error);
   return new GraphQLError(DEFECT, {
     path: error.path,
@@ -79,11 +87,13 @@ export function maskDefect(error: GraphQLError): GraphQLError {
 }
 
 /**
- * The same for whatever fails outside an operation. A body the client got
- * wrong (too long, cut short, not JSON) is answered with its status and not
- * logged: it's no defect of ours.
+ * The same for whatever fails outside an operation. What the client got wrong
+ * (a body too long, cut short or not JSON, a file that isn't there) is
+ * answered with its status and not logged: it's no defect of ours.
  */
-export const answerFailure: ErrorRequestHandler = (error, _req, res, _next) => {
+export const answerFailure: ErrorRequestHandler = (error, _req, res, next) => {
+  // Too late to say so: Express cuts the answer short.
+  if (res.headersSent) return next(error);
   const status = clientErrorStatus(error);
   if (status === null) console.error(error);
   res

@@ -1,6 +1,7 @@
 import type { ApolloServerPlugin } from '@apollo/server';
 import {
   context,
+  createContextKey,
   metrics,
   SpanKind,
   SpanStatusCode,
@@ -18,13 +19,15 @@ import type { GraphQLSchema, OperationDefinitionNode } from 'graphql';
  */
 
 /** The routes worth following inside; the rest are files, which only count. */
-const TRACED_ROUTES: Readonly<Record<string, string>> = {
-  graphql: '/graphql',
-  media: '/media/:messageId/:part',
-  avatars: '/avatars/:userId/:version',
-  giphy: '/giphy/media',
-};
+const TRACED_ROUTES = new Map([
+  ['graphql', '/graphql'],
+  ['media', '/media/:messageId/:part'],
+  ['avatars', '/avatars/:userId/:version'],
+  ['giphy', '/giphy/media'],
+]);
 const METHODS = new Set(['GET', 'HEAD', 'POST', 'PUT', 'OPTIONS']);
+/** When the request being answered came, as `performance.now()` had it. */
+const ASKED_AT = createContextKey('msgr.asked_at');
 
 /** Times every request but the health check, which the host asks for all day. */
 export function measureRequests(): RequestHandler {
@@ -39,7 +42,7 @@ export function measureRequests(): RequestHandler {
   return (req, res, next) => {
     const top = req.path.split('/')[1]?.toLowerCase() ?? '';
     if (top === 'healthz') return next();
-    const traced = TRACED_ROUTES[top];
+    const traced = TRACED_ROUTES.get(top);
     const request = {
       'http.request.method': METHODS.has(req.method) ? req.method : '_OTHER',
       'http.route': traced ?? (top === 'assets' ? '/assets/*' : '/*'),
@@ -52,7 +55,7 @@ export function measureRequests(): RequestHandler {
           root: true,
         })
       : null;
-    const start = performance.now();
+    const askedAt = performance.now();
     res.once('close', () => {
       const answer = {
         // As nginx counts one whose client left before its answer was sent.
@@ -60,7 +63,7 @@ export function measureRequests(): RequestHandler {
           ? res.statusCode
           : 499,
       };
-      duration.record((performance.now() - start) / 1000, {
+      duration.record(secondsSince(askedAt), {
         ...request,
         ...answer,
       });
@@ -70,14 +73,21 @@ export function measureRequests(): RequestHandler {
       span?.end();
     });
     if (!span) return next();
-    context.with(trace.setSpan(context.active(), span), () => next());
+    context.with(
+      trace.setSpan(context.active(), span).setValue(ASKED_AT, askedAt),
+      () => next()
+    );
   };
 }
+
+const secondsSince = (start: number) => (performance.now() - start) / 1000;
 
 /**
  * Counts and times every query and mutation by its first root field, and names
  * its request's trace after it: "mutation sendMessage" says more than
- * "POST /graphql".
+ * "POST /graphql". It's timed from when the request came, so what it waited
+ * for before it ran counts too: a sleeping database wakes as the session is
+ * looked up.
  */
 export function measureOperations(schema: GraphQLSchema): ApolloServerPlugin {
   const meter = metrics.getMeter('msgr');
@@ -97,10 +107,28 @@ export function measureOperations(schema: GraphQLSchema): ApolloServerPlugin {
       count.add(0, { operation, outcome: DEFECT_CODE });
     }
   }
+  count.add(0, { operation: UNKNOWN, outcome: DEFECT_CODE });
+
+  const answered = (operation: string, outcome: string) => {
+    count.add(1, { operation, outcome });
+    const askedAt = context.active().getValue(ASKED_AT);
+    if (typeof askedAt === 'number') {
+      duration.record(secondsSince(askedAt), { operation });
+    }
+    const span = trace.getActiveSpan();
+    span?.updateName(operation);
+    span?.setAttribute('outcome', outcome);
+    if (outcome === DEFECT_CODE) {
+      span?.setStatus({ code: SpanStatusCode.ERROR });
+    }
+  };
 
   return {
+    // Whose it is couldn't be looked up, as when the database is down.
+    async contextCreationDidFail() {
+      answered(UNKNOWN, DEFECT_CODE);
+    },
     async requestDidStart() {
-      const start = performance.now();
       return {
         async willSendResponse({ operation: asked, response }) {
           const operation = asked ? nameOf(asked) : 'invalid';
@@ -111,15 +139,7 @@ export function measureOperations(schema: GraphQLSchema): ApolloServerPlugin {
           const outcome = errors?.length
             ? String(errors[0]?.extensions?.['code'] ?? DEFECT_CODE)
             : OK;
-          count.add(1, { operation, outcome });
-          duration.record((performance.now() - start) / 1000, { operation });
-
-          const span = trace.getActiveSpan();
-          span?.updateName(operation);
-          span?.setAttribute('outcome', outcome);
-          if (outcome === DEFECT_CODE) {
-            span?.setStatus({ code: SpanStatusCode.ERROR });
-          }
+          answered(operation, outcome);
         },
       };
     },
@@ -128,6 +148,8 @@ export function measureOperations(schema: GraphQLSchema): ApolloServerPlugin {
 
 const OK = 'ok';
 const DEFECT_CODE = 'INTERNAL_SERVER_ERROR';
+/** An operation that failed before it was read. */
+const UNKNOWN = 'unknown';
 
 /** "query chat": a valid operation's first root field, whatever it's called or aliased. */
 function nameOf({ operation, selectionSet }: OperationDefinitionNode): string {
