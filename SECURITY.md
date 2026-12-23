@@ -33,7 +33,10 @@ track.
 **Guessing and flooding.** An email is sent at most six codes every four hours,
 and an invite, which can write to anyone, sends at most six too. That's 30
 guesses at most among a hundred million. What's counted is kept in memory, for at
-most 50,000 addresses and invites, so made-up ones can't fill it.
+most 50,000 addresses and invites, so made-up ones can't fill it. Asking for a
+made-up address keeps a small row all the same, for 15 minutes, so that trying a
+code takes as long as for a real one; how many come is bounded only by how fast
+the server answers.
 
 **Sign-in links.** For someone who can't get at their email, an admin
 (`ADMIN_EMAILS`) can make a single-use link that lasts a day, for one person,
@@ -48,7 +51,8 @@ password. Used, replaced, expired and made-up links all look the same.
 person's, made up or mistyped. An admin can give anyone another (Special → Change
 an Email…), on the admin's word; nobody else can change any, their own included.
 From then on codes go there and nowhere else, one already sent to the old address
-is no use, and the person stays signed in where they are.
+is no use, and the person stays signed in where they are. So does anyone who got
+in through the old address, until a sign-in link ends every session but its own.
 
 **Passwords from before.** Nothing asks for one any more, but until the version
 after this one the API still takes them (`login`), so that apps kept from before

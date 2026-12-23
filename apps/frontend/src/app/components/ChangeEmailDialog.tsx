@@ -68,7 +68,10 @@ function NewEmail({ person }: { person: Person }) {
         <p>
           Codes for <PixelText text={person.name} /> now go to {changed.email}.
         </p>
-        <Muted>They stay signed in where they are.</Muted>
+        <Muted>
+          They stay signed in where they are. If someone else has been in, send
+          them a sign-in link too: it signs everyone else out.
+        </Muted>
         <DialogButtons>
           <Button autoFocus onClick={() => close()}>
             Done

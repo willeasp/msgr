@@ -168,6 +168,8 @@ model EmailCode {
   /// Counted down by every try, right or wrong; at 0 nothing works.
   triesLeft Int
   expiresAt DateTime
+
+  @@index([expiresAt])
 }
 
 /// A single-use way back in for someone who can't get at their email (ADR

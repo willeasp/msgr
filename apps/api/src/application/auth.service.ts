@@ -155,10 +155,12 @@ export function createAuthService(deps: Dependencies, loaders: Loaders) {
       // Kept even for nobody, or trying a code would be quicker for them.
       await repositories.emailCodes.save(request, now);
       if (wanted) {
-        // Not awaited: taking longer would tell that there's someone to write to.
-        void mailer
-          .send(request.email, codeMail(request.code))
-          .catch((error) => console.error('Emailing a code failed', error));
+        // After the answer: taking longer would tell there's someone to write to.
+        setImmediate(() =>
+          mailer
+            .send(request.email, codeMail(request.code))
+            .catch((error) => console.error('Emailing a code failed', error))
+        );
       }
       return ok(request.id);
     },

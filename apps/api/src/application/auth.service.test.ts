@@ -39,12 +39,16 @@ function mailedApp(overrides: Parameters<typeof createTestApp>[0] = {}) {
     codeFor: async (email: string, joining?: Joining) => {
       const before = mail.sent.length;
       const requestId = expectOk(await auth().sendCode({ email, joining }));
-      await vi.waitFor(() => expect(mail.sent.length).toBe(before + 1));
+      await afterAnswers();
+      expect(mail.sent.length).toBe(before + 1);
       const code = /^\d{8}$/m.exec(mail.sent.at(-1)?.text ?? '')?.[0] ?? '';
       return { requestId, code };
     },
   };
 }
+
+/** Mail goes only once its asker has been answered. */
+const afterAnswers = () => new Promise((resolve) => setImmediate(resolve));
 
 const WRONG = {
   ok: false,
@@ -88,6 +92,7 @@ describe('signing in with a code', () => {
     ).toEqual(
       await auth().signIn({ requestId: known.requestId, code: '99999999' })
     );
+    await afterAnswers();
     expect(sent).toHaveLength(1);
     // Trying a code takes as long too, since there's a request to look up.
     expect(save).toHaveBeenCalledTimes(2);
@@ -277,6 +282,7 @@ describe('joining with a code', () => {
     expect(
       await auth().sendCode({ email: 'linus@example.com', joining })
     ).toEqual(GONE);
+    await afterAnswers();
     expect(sent).toHaveLength(1);
   });
 
@@ -311,6 +317,7 @@ describe('joining with a code', () => {
       ok: false,
       error: { type: 'InvalidInput', field: 'name' },
     });
+    await afterAnswers();
     expect(sent).toEqual([]);
   });
 

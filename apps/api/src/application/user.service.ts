@@ -1,4 +1,4 @@
-import type { Admin } from '../domain/admin.js';
+import { Admin } from '../domain/admin.js';
 import {
   invalidInput,
   notFound,
@@ -22,6 +22,7 @@ export function createUserService({
   repositories,
   pictures,
   profileEvents,
+  admins,
 }: Dependencies) {
   return {
     /**
@@ -68,6 +69,7 @@ export function createUserService({
      * Gives someone another email, for their codes to go to: they typed one
      * that isn't theirs, or lost it. Only an admin may, whose word is taken
      * for it. Their sessions go on; codes sent to the one before are no use.
+     * An admin stays one: `ADMIN_EMAILS` has to have the new email first.
      */
     async changeEmail(
       _admin: Admin,
@@ -78,6 +80,14 @@ export function createUserService({
       if (!email.ok) return email;
       const [user] = await repositories.users.findByIds([UserId(userId)]);
       if (!user) return err(notFound('User'));
+      if (Admin.admit(user, admins) && !admins.includes(email.value)) {
+        return err(
+          invalidInput(
+            'email',
+            'They run Msgr by their email. Add the new one to ADMIN_EMAILS first'
+          )
+        );
+      }
       const saved = await repositories.users.saveEmail(user.id, email.value);
       return saved.ok
         ? saved

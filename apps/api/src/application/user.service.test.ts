@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { SearchTerm, type Email } from '../domain/user.js';
 import {
   codeFor,
@@ -54,7 +54,7 @@ describe("changing someone's email", () => {
   async function graceMadeOneUp() {
     const mail = recordingMailer();
     const app = createTestApp({
-      admins: ['ada@example.com' as Email],
+      admins: ['ada@example.com', 'ada@example.org'] as Email[],
       mailer: mail.mailer,
     });
     const ada = await app.fixtures.user({ name: 'Ada' });
@@ -87,7 +87,21 @@ describe("changing someone's email", () => {
     expect(
       expectOk(await auth.signIn({ requestId, code: codeFor(requestId) })).user
     ).toEqual(changed);
-    expect(sent.map(({ to }) => to)).toEqual([grace.email, changed.email]);
+    await vi.waitFor(() =>
+      expect(sent.map(({ to }) => to)).toEqual([grace.email, changed.email])
+    );
+  });
+
+  it('never takes an admin off the list by it', async () => {
+    const { services, ada, change } = await graceMadeOneUp();
+
+    expect(await change('typo@example.com', ada.id)).toMatchObject({
+      ok: false,
+      error: { type: 'InvalidInput', field: 'email' },
+    });
+
+    const moved = expectOk(await change('ada@example.org', ada.id));
+    expect(services().admin.admit(moved)).toEqual(moved);
   });
 
   it("refuses someone else's, one that is none, and someone who isn't here", async () => {

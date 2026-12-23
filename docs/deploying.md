@@ -32,9 +32,9 @@ DATABASE_URL='<neon connection string>' CORS_ORIGIN='https://<your-app>.onrender
 
 ## When an account has the wrong email
 
-Accounts made before people signed in with codes may have an email nobody checked. Ask for the right one, then pick **Special → Change an Email…**, find the person and type it. Their codes go there from then on, and they stay signed in where they are. Do it soon: if the wrong address is really someone's, that person can get a code for the account.
+Accounts made before people signed in with codes may have an email nobody checked. Ask for the right one, then pick **Special → Change an Email…**, find the person and type it. Their codes go there from then on, and they stay signed in where they are. Do it soon: if the wrong address is really someone's, that person can get a code for the account. If you think someone has, send your friend a sign-in link as well, which signs everyone else out.
 
-To change an admin's email, add the new one to `ADMIN_EMAILS` first, and take the old one off afterwards.
+To change an admin's email, add the new one to `ADMIN_EMAILS` first (Msgr refuses until you have), and take the old one off afterwards.
 
 ## The free plans
 
