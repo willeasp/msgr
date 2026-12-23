@@ -10,10 +10,10 @@ export function createJwtTokenService(options: {
 }): TokenService {
   const key = new TextEncoder().encode(options.secret);
   return {
-    async issue(userId) {
-      const token = await new SignJWT()
+    async issue({ user, sessionVersion }) {
+      const token = await new SignJWT({ sessionVersion })
         .setProtectedHeader({ alg: ALGORITHM })
-        .setSubject(userId)
+        .setSubject(user.id)
         .setIssuedAt()
         .setExpirationTime(`${options.ttlSeconds}s`)
         .sign(key);
@@ -25,7 +25,11 @@ export function createJwtTokenService(options: {
         const { payload } = await jwtVerify(token, key, {
           algorithms: [ALGORITHM],
         });
-        return typeof payload.sub === 'string' ? UserId(payload.sub) : null;
+        if (typeof payload.sub !== 'string') return null;
+        // Tokens from before sessions had one carry none, and count as the first.
+        const { sessionVersion = 0 } = payload;
+        if (typeof sessionVersion !== 'number') return null;
+        return { userId: UserId(payload.sub), sessionVersion };
       } catch {
         return null;
       }

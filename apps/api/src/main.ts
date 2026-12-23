@@ -9,6 +9,7 @@ import { createPubSubTypingEvents } from './infrastructure/typing-events.js';
 import { cachedLinkPreviewer } from './infrastructure/cached-link-previewer.js';
 import { randomInviteCodes } from './infrastructure/invite-codes.js';
 import { createGiphy } from './infrastructure/giphy.js';
+import { createMemoryLiveSessions } from './infrastructure/live-sessions.js';
 import { createLinkPreviewer } from './infrastructure/link-previewer.js';
 import { createBcryptPasswordHasher } from './infrastructure/password-hasher.js';
 import {
@@ -19,6 +20,7 @@ import { PrismaClient } from './infrastructure/prisma/client.js';
 import { migrate } from './infrastructure/prisma/migrations.js';
 import { prismaRepositories } from './infrastructure/prisma/repositories.js';
 import { prismaStorageGauge } from './infrastructure/prisma/storage-gauge.js';
+import { randomResetCodes } from './infrastructure/reset-codes.js';
 import { createMemoryThrottle } from './infrastructure/throttle.js';
 import { createJwtTokenService } from './infrastructure/token-service.js';
 import { createMemoryWatching } from './infrastructure/watching.js';
@@ -87,6 +89,7 @@ const server = await startServer(
     typingEvents: createPubSubTypingEvents(),
     clock,
     inviteCodes: randomInviteCodes,
+    resetCodes: randomResetCodes,
     // Ten tries per email every fifteen minutes is plenty for a person and
     // hopeless for someone guessing passwords.
     throttle: createMemoryThrottle({
@@ -100,6 +103,7 @@ const server = await startServer(
     pushSender: push ? createWebPushSender(push) : noPushSender,
     pushKey: push?.publicKey ?? null,
     watching: createMemoryWatching(),
+    liveSessions: createMemoryLiveSessions(),
     admins: config.value.admins,
     storageGauge: prismaStorageGauge(db),
     storageLimit: config.value.storageLimit,

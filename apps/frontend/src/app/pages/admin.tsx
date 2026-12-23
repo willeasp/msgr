@@ -52,10 +52,11 @@ function Bar({ part, whole }: { part: number; whole: number }) {
 export function AdminPage() {
   const { data, loading, error, refetch } = useQuery(STORAGE, {
     fetchPolicy: 'network-only',
-    notifyOnNetworkStatusChange: true,
   });
 
-  if (loading) return <LoadingState label="Measuring" fill />;
+  // Only while there's nothing to show: measured again after being away, the
+  // last answer stays up.
+  if (loading && !data) return <LoadingState label="Measuring" fill />;
   // Only someone who isn't an admin gets no admin, and without an error.
   if (!error && !data?.admin) return <NotFound />;
 

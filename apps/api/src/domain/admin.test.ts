@@ -24,4 +24,16 @@ describe('Admin', () => {
     expect(Admin.admit(ada, [email('grace@example.com')])).toBeNull();
     expect(Admin.admit(ada, [])).toBeNull();
   });
+
+  it("lets only an invite nobody sent sign up an admin's email", () => {
+    const admins = [ada.email];
+    const friends = { invitedBy: UserId('grace') };
+    const terminals = { invitedBy: null };
+
+    expect(Admin.mayJoin(ada.email, friends, admins)).toBe(false);
+    expect(Admin.mayJoin(ada.email, terminals, admins)).toBe(true);
+    expect(Admin.mayJoin(email('linus@example.com'), friends, admins)).toBe(
+      true
+    );
+  });
 });

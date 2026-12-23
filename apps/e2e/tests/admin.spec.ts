@@ -4,6 +4,7 @@ import {
   chatWindow,
   chatsWindow,
   chooseMenu,
+  liveConnection,
   menuBar,
   signIn,
 } from './support';
@@ -75,9 +76,10 @@ test('messages keep arriving while the admin looks at storage', async ({
   ).toContainText('Sent while Erin was counting bytes');
 });
 
-test("an admin is told when the database can't be measured, and can try again", async ({
+test("an admin is told when the database can't be measured, can try again, and keeps the answer", async ({
   page,
 }) => {
+  const connection = await liveConnection(page);
   // The first measurement fails, as one might while the database wakes up.
   let failures = 1;
   await page.route('**/graphql', async (route) => {
@@ -104,6 +106,20 @@ test("an admin is told when the database can't be measured, and can try again", 
   ).toBeVisible();
   await expect(storage.getByText('Connection timed out')).toBeVisible();
   await storage.getByRole('button', { name: 'Try Again' }).click();
+  await expect(storage.getByText(/used of 512 MB/)).toBeVisible();
+
+  // Measured again once a lost connection is back, which here never ends.
+  await page.route('**/graphql', (route) =>
+    route.request().postDataJSON()?.operationName === 'Storage'
+      ? undefined
+      : route.fallback()
+  );
+  const asked = page.waitForRequest(
+    (request) => request.postDataJSON()?.operationName === 'Storage'
+  );
+  await connection.cut();
+  connection.restore();
+  await asked;
   await expect(storage.getByText(/used of 512 MB/)).toBeVisible();
 });
 

@@ -104,7 +104,7 @@ npm run dev               # API on :4000, app on http://localhost:4200
 
 The app proxies `/graphql` to the API, the same single-address setup production uses. Run `npm run db:migrate` whenever you pull a new migration.
 
-The seed creates six people, all with the password `password123`, and five chats: three direct, the "Project Team" group and `#general`. Erin is in none of them; the e2e makes her its admin.
+The seed creates six people, all with the password `password123`, and five chats: three direct, the "Project Team" group and `#general`. Erin is in none of them; the e2e makes her an admin.
 
 | Email               | Name          |
 | ------------------- | ------------- |
@@ -121,6 +121,8 @@ Signed in, use **File → Invite a Friend…** and send the link. With nobody si
 ```bash
 npm run invite
 ```
+
+Someone forgot their password? An admin (`ADMIN_EMAILS`) picks **Special → Reset a Password…** and sends them the link, which lets them choose a new one.
 
 ## How it's built
 
@@ -151,22 +153,23 @@ Read more:
 <details>
 <summary><b>Scripts</b></summary>
 
-| Script                | What it does                                                              |
-| --------------------- | ------------------------------------------------------------------------- |
-| `npm run dev`         | API and app in parallel (`dev:api`, `dev:frontend`)                       |
-| `npm run test`        | Every test; the Postgres contract also runs if `TEST_DATABASE_URL` is set |
-| `npm run e2e`         | Build, then browser tests in a fresh `msgr_e2e` database (see CLAUDE.md)  |
-| `npm run screenshots` | Build, then remake this README's pictures in `docs/screenshots`           |
-| `npm run typecheck`   | Type check both apps (runs codegen first)                                 |
-| `npm run lint`        | Lint both apps, including the API's layer rule                            |
-| `npm run build`       | Build both apps                                                           |
-| `npm run codegen`     | Generate GraphQL types for the API and the app                            |
-| `npm run db:start`    | Start the Prisma dev database                                             |
-| `npm run db:migrate`  | Apply migrations (and create one after a schema change)                   |
-| `npm run db:generate` | Generate the Prisma client                                                |
-| `npm run db:seed`     | Reset chats and seed test data                                            |
-| `npm run db:setup`    | migrate + generate + seed                                                 |
-| `npm run invite`      | Print a single-use sign-up link                                           |
+| Script                              | What it does                                                              |
+| ----------------------------------- | ------------------------------------------------------------------------- |
+| `npm run dev`                       | API and app in parallel (`dev:api`, `dev:frontend`)                       |
+| `npm run test`                      | Every test; the Postgres contract also runs if `TEST_DATABASE_URL` is set |
+| `npm run e2e`                       | Build, then browser tests in a fresh `msgr_e2e` database (see CLAUDE.md)  |
+| `npm run screenshots`               | Build, then remake this README's pictures in `docs/screenshots`           |
+| `npm run typecheck`                 | Type check both apps (runs codegen first)                                 |
+| `npm run lint`                      | Lint both apps, including the API's layer rule                            |
+| `npm run build`                     | Build both apps                                                           |
+| `npm run codegen`                   | Generate GraphQL types for the API and the app                            |
+| `npm run db:start`                  | Start the Prisma dev database                                             |
+| `npm run db:migrate`                | Apply migrations (and create one after a schema change)                   |
+| `npm run db:generate`               | Generate the Prisma client                                                |
+| `npm run db:seed`                   | Reset chats and seed test data                                            |
+| `npm run db:setup`                  | migrate + generate + seed                                                 |
+| `npm run invite`                    | Print a single-use sign-up link                                           |
+| `npm run reset-password -- <email>` | Print a link for someone who forgot their password to choose a new one    |
 
 </details>
 
@@ -177,7 +180,7 @@ Read more:
 apps/
 ├── api/
 │   ├── prisma/              # schema, migrations, seed
-│   ├── scripts/             # create-invite (npm run invite)
+│   ├── scripts/             # create-invite, reset-password (npm run …)
 │   └── src/
 │       ├── domain/          # pure types and rules (functional core)
 │       ├── application/     # use cases, ports, DataLoaders

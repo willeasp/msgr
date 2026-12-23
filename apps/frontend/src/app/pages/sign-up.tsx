@@ -87,7 +87,9 @@ export function SignUpPage() {
 
   // An invite works once, so someone back on theirs has already joined.
   if (session.data?.me) return <Navigate to="/" replace />;
-  if (session.loading || invite.loading) {
+  // Only the first time: asked again on coming back from another app, the
+  // form keeps what's typed.
+  if ((session.loading && !session.data) || (invite.loading && !invite.data)) {
     return <LoadingState label="Connecting" fill />;
   }
   if (invite.data?.inviteRedeemable === false) return <SpentInvite />;

@@ -13,6 +13,9 @@ model User {
   email             String             @unique
   name              String
   password          String
+  /// The number a session must carry to be good. A password reset raises it,
+  /// which ends every session from before.
+  sessionVersion    Int                @default(0)
   /// A 64×64 picture, raw-DEFLATEd like a message's; null for the default.
   avatar            Bytes?
   chats             Chat[]             @relation("ChatParticipants")
@@ -23,6 +26,7 @@ model User {
   uploads           Upload[]
   readMarks         ReadMark[]
   readPoints        ReadPoint[]
+  passwordReset     PasswordReset?
   createdAt         DateTime           @default(now())
   updatedAt         DateTime           @updatedAt
 }
@@ -139,13 +143,26 @@ model ReadPoint {
 model Invite {
   /// SHA-256 of the code, hex.
   codeHash    String    @id
+  /// Null for one from the command line, which alone may sign up an admin's
+  /// email: so an invite goes with whoever sent it, never becoming one.
   invitedById String?
-  invitedBy   User?     @relation("InvitesSent", fields: [invitedById], references: [id], onDelete: SetNull)
+  invitedBy   User?     @relation("InvitesSent", fields: [invitedById], references: [id], onDelete: Cascade)
   expiresAt   DateTime
   usedAt      DateTime?
   usedById    String?   @unique
   usedBy      User?     @relation("InviteUsed", fields: [usedById], references: [id], onDelete: SetNull)
   createdAt   DateTime  @default(now())
+}
+
+/// A single-use way back in for someone who forgot their password (ADR 0019),
+/// one each: a new one replaces it, and using it deletes it. Stores a hash of
+/// the code, never the code itself.
+model PasswordReset {
+  userId    String   @id
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  /// SHA-256 of the code, hex.
+  codeHash  String   @unique
+  expiresAt DateTime
 }
 
 /// One browser's Web Push subscription, and the user it notifies.

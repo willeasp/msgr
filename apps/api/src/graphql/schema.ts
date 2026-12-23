@@ -30,6 +30,12 @@ export const typeDefs = /* GraphQL */ `
     expiresAt: DateTime!
   }
 
+  "A single-use way back in for someone who forgot their password. Share it as <app address>/reset/<code>."
+  type PasswordReset {
+    code: String!
+    expiresAt: DateTime!
+  }
+
   input SignUpInput {
     inviteCode: String!
     name: String!
@@ -331,6 +337,8 @@ export const typeDefs = /* GraphQL */ `
     linkPreview(messageId: ID!): LinkPreview
     "Whether an invite can still sign someone up. Used, expired and made-up codes all say false. Needs no sign-in."
     inviteRedeemable(code: String!): Boolean!
+    "Whoever a password reset lets back in, so its page can greet them; null for used, replaced, expired and made-up codes alike. Needs no sign-in."
+    passwordResetUser(code: String!): User
     "The key browsers subscribe to Web Push with (VAPID, base64url); null while push is off. Needs no sign-in."
     pushKey: String
     "Whether GIFs can be searched: the server has a key for GIPHY. Needs no sign-in."
@@ -350,6 +358,10 @@ export const typeDefs = /* GraphQL */ `
     signUp(input: SignUpInput!): SignUpPayload!
     "A single-use invite from the viewer, valid for a week."
     createInvite: Invite!
+    "A single-use way for someone to choose a new password, valid for a day, in place of any they had. Null unless the viewer is one of the server's admins, as Query.admin."
+    createPasswordReset(userId: ID!): PasswordReset
+    "Spends a password reset on a new password, and signs its user in like login."
+    resetPassword(code: String!, password: String!): AuthPayload!
     "The viewer's direct chat with a user, created on first contact; with their own id, their chat with themselves."
     findOrCreateChat(participantId: ID!): Chat!
     sendMessage(input: SendMessageInput!): Message!

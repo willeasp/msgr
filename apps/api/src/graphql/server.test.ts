@@ -14,6 +14,7 @@ import {
 } from '@msgr/media';
 import type { MessageEvents } from '../application/ports.js';
 import { GiphyMedia } from '../domain/gif.js';
+import { newPasswordReset, type ResetCode } from '../domain/password-reset.js';
 import type { User } from '../domain/user.js';
 import { pictureVersion } from '../domain/picture.js';
 import { MAX_UPLOAD_BYTES } from '../domain/upload.js';
@@ -181,8 +182,7 @@ describe('server', () => {
   describe("a message's picture, movie or sound, put to its address before it's sent", () => {
     const ID = '3f0e1c2a-9b4d-4c8e-a1f2-0123456789ab';
     const site = () => server.url.replace(/\/graphql$/, '');
-    const cookieOf = async (user: User) =>
-      `token=${await app.deps.tokens.issue(user.id)}`;
+    const cookieOf = async (user: User) => `token=${await app.tokenFor(user)}`;
     const put = (
       path: string,
       body: Uint8Array,
@@ -505,6 +505,43 @@ describe('server', () => {
     }
   });
 
+  it("closes someone's WebSocket when a password reset ends their sessions, and takes it back only signed in", async () => {
+    const grace = await app.fixtures.user({ name: 'Grace' });
+    const token = await app.tokenFor(grace);
+    const client = createClient({
+      url: server.url.replace(/^http/, 'ws'),
+      webSocketImpl: WebSocket,
+      connectionParams: { token },
+      retryWait: () => Promise.resolve(),
+    });
+    const closed = new Promise<unknown>((resolve) =>
+      client.on('closed', resolve)
+    );
+    const code = 'reset-for-grace-000000' as ResetCode;
+    await app.deps.repositories.passwordResets.save(
+      newPasswordReset(code, grace.id, app.deps.clock())
+    );
+
+    try {
+      const subscribed = nextSubscription();
+      const next = client
+        .iterate({ query: 'subscription { messageReceived { content } }' })
+        .next();
+      await subscribed;
+      await app
+        .services()
+        .passwordResets.redeem({ code, password: 'nanoseconds' });
+
+      expect(await closed).toMatchObject({ code: 4403 });
+      // It came back by itself, with the session that ended.
+      expect((await next).value).toMatchObject({
+        errors: [{ extensions: { code: 'UNAUTHENTICATED' } }],
+      });
+    } finally {
+      await client.dispose();
+    }
+  });
+
   it('refuses WebSockets opened by any other site', async () => {
     const client = createClient({
       url: server.url.replace(/^http/, 'ws'),
@@ -575,7 +612,7 @@ describe('server', () => {
     );
 
     // No session, someone else's, a part it hasn't: all missing, kept by nobody.
-    const graceCookie = `token=${await app.deps.tokens.issue(grace.id)}`;
+    const graceCookie = `token=${await app.tokenFor(grace)}`;
     for (const [path, as] of [
       [`/media/${sent.value.id}/picture`, undefined],
       [`/media/${sent.value.id}/picture`, graceCookie],
@@ -869,7 +906,7 @@ describe("a defect's own words", () => {
       giphyKey: null,
     });
     try {
-      const token = await app.deps.tokens.issue(ada.id);
+      const token = await app.tokenFor(ada);
       const ask = (query: string) =>
         fetch(server.url, {
           method: 'POST',
@@ -936,7 +973,11 @@ describe("a defect's own words", () => {
     try {
       const response = await fetch(
         server.url.replace(/\/graphql$/, `/media/${sent.value.id}/picture`),
-        { headers: { cookie: `token=${await app.deps.tokens.issue(ada.id)}` } }
+        {
+          headers: {
+            cookie: `token=${await app.tokenFor(ada)}`,
+          },
+        }
       );
       expect(response.status).toBe(500);
       expect(response.headers.get('cache-control')).toBe('no-store');
@@ -966,7 +1007,7 @@ describe('GIPHY’s files', () => {
 
   beforeAll(async () => {
     const ada = await app.fixtures.user({ name: 'Ada' });
-    cookie = `token=${await app.deps.tokens.issue(ada.id)}`;
+    cookie = `token=${await app.tokenFor(ada)}`;
     server = await startServer(app.deps, {
       ...testConfig,
       staticDir: builtApp(),

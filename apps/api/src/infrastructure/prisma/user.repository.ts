@@ -30,11 +30,23 @@ export function prismaUserRepository(db: PrismaClient): UserRepository {
     async findCredentials(email) {
       const row = await db.user.findUnique({
         where: { email },
-        select: { ...userFields, password: true },
+        select: { ...userFields, password: true, sessionVersion: true },
       });
       return (
-        row && { user: toUser(row), passwordHash: row.password as PasswordHash }
+        row && {
+          user: toUser(row),
+          sessionVersion: row.sessionVersion,
+          passwordHash: row.password as PasswordHash,
+        }
       );
+    },
+
+    async findBySession({ userId, sessionVersion }) {
+      const row = await db.user.findUnique({
+        where: { id: userId, sessionVersion },
+        select: userFields,
+      });
+      return row && toUser(row);
     },
 
     async saveProfile(id, { name, avatar }) {

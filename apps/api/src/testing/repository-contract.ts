@@ -14,6 +14,7 @@ import {
   type MessageContent,
   type NewMessage,
 } from '../domain/message.js';
+import { newPasswordReset, type ResetCode } from '../domain/password-reset.js';
 import type { PushSubscription } from '../domain/push.js';
 import type { Upload } from '../domain/upload.js';
 import { UNREAD_LIMIT, type Read, type UnreadTotal } from '../domain/read.js';
@@ -88,6 +89,13 @@ export function repositoryContract(
     return pair.value;
   };
 
+  const browser = (name: string, key = 'a') =>
+    ({
+      endpoint: `https://fcm.googleapis.com/fcm/send/${name}`,
+      p256dh: key.repeat(87),
+      auth: key.repeat(22),
+    } as PushSubscription);
+
   describe('users', () => {
     it('finds users by id and skips unknown ids', async () => {
       const ada = await fixtures.user({ name: 'Ada' });
@@ -106,7 +114,7 @@ export function repositoryContract(
 
       expect(
         await repositories.users.findCredentials(email('ada@example.com'))
-      ).toEqual({ user: ada, passwordHash: 'digest' });
+      ).toEqual({ user: ada, sessionVersion: 0, passwordHash: 'digest' });
       expect(
         await repositories.users.findCredentials(email('nobody@example.com'))
       ).toBeNull();
@@ -345,6 +353,117 @@ export function repositoryContract(
     });
   });
 
+  describe('password resets', () => {
+    const now = new Date('2030-01-01T00:00:00.000Z');
+    const later = (hours: number) =>
+      new Date(now.getTime() + hours * 60 * 60 * 1000);
+    const code = (n: number) => `reset-code-${n}`.padEnd(22, '0') as ResetCode;
+    const digest = (name: string) => `hash-of-${name}` as PasswordHash;
+    const passwordOf = async (user: User) =>
+      (await repositories.users.findCredentials(user.email))?.passwordHash;
+
+    it('spend a code once, on a new password for its user alone', async () => {
+      const { passwordResets } = repositories;
+      const ada = await fixtures.user({
+        name: 'Ada',
+        passwordHash: digest('old'),
+      });
+      const grace = await fixtures.user({
+        name: 'Grace',
+        passwordHash: digest('hers'),
+      });
+      await passwordResets.save(newPasswordReset(code(1), ada.id, now));
+      await passwordResets.save(newPasswordReset(code(2), grace.id, now));
+
+      expect(await passwordResets.findUser(code(1), later(1))).toEqual(ada);
+      expect(
+        await passwordResets.redeem(code(1), digest('new'), later(1))
+      ).toEqual({ user: ada, sessionVersion: 1 });
+      expect(
+        await passwordResets.redeem(code(1), digest('newer'), later(1))
+      ).toBeNull();
+
+      expect(await passwordResets.findUser(code(1), later(1))).toBeNull();
+      expect(await passwordOf(ada)).toBe('hash-of-new');
+      expect(await passwordOf(grace)).toBe('hash-of-hers');
+      expect(await passwordResets.findUser(code(2), later(1))).toEqual(grace);
+    });
+
+    it('end the sessions their user had, and what those notified', async () => {
+      const { users, passwordResets, pushSubscriptions } = repositories;
+      const ada = await fixtures.user({ name: 'Ada' });
+      const grace = await fixtures.user({ name: 'Grace' });
+      const session = (user: User, sessionVersion: number) =>
+        users.findBySession({ userId: user.id, sessionVersion });
+      await pushSubscriptions.save(ada.id, browser('ada-phone'));
+      await pushSubscriptions.save(grace.id, browser('grace-phone'));
+      await passwordResets.save(newPasswordReset(code(1), ada.id, now));
+      expect(await session(ada, 0)).toEqual(ada);
+
+      await passwordResets.redeem(code(1), digest('new'), later(1));
+
+      expect(await session(ada, 0)).toBeNull();
+      expect(await session(ada, 1)).toEqual(ada);
+      expect(await users.findCredentials(ada.email)).toMatchObject({
+        sessionVersion: 1,
+      });
+      expect(await session(grace, 0)).toEqual(grace);
+      expect(
+        await pushSubscriptions.findByUserIds([ada.id, grace.id])
+      ).toMatchObject([{ userId: grace.id }]);
+    });
+
+    it('let in only one of two at once', async () => {
+      const ada = await fixtures.user({ name: 'Ada' });
+      await repositories.passwordResets.save(
+        newPasswordReset(code(1), ada.id, now)
+      );
+
+      const both = await Promise.all(
+        ['one', 'two'].map((name) =>
+          repositories.passwordResets.redeem(code(1), digest(name), later(1))
+        )
+      );
+
+      expect(both.filter((account) => account !== null)).toEqual([
+        { user: ada, sessionVersion: 1 },
+      ]);
+      expect(await passwordOf(ada)).toBe(
+        both[0] ? 'hash-of-one' : 'hash-of-two'
+      );
+    });
+
+    it('keep only the newest for each person', async () => {
+      const { passwordResets } = repositories;
+      const ada = await fixtures.user({ name: 'Ada' });
+      await passwordResets.save(newPasswordReset(code(1), ada.id, now));
+      await passwordResets.save(newPasswordReset(code(2), ada.id, now));
+
+      expect(await passwordResets.findUser(code(1), later(1))).toBeNull();
+      expect(await passwordResets.findUser(code(2), later(1))).toEqual(ada);
+    });
+
+    it('are nothing once expired, or unknown', async () => {
+      const { passwordResets } = repositories;
+      const ada = await fixtures.user({
+        name: 'Ada',
+        passwordHash: digest('old'),
+      });
+      await passwordResets.save(newPasswordReset(code(1), ada.id, now));
+
+      for (const [tried, at] of [
+        [code(1), later(24)],
+        [code(9), later(1)],
+      ] as const) {
+        expect(await passwordResets.findUser(tried, at)).toBeNull();
+        expect(
+          await passwordResets.redeem(tried, digest('new'), at)
+        ).toBeNull();
+      }
+      expect(await passwordOf(ada)).toBe('hash-of-old');
+    });
+  });
+
   describe('invites', () => {
     const now = new Date('2030-01-01T00:00:00.000Z');
     const later = (days: number) =>
@@ -360,6 +479,9 @@ export function repositoryContract(
     it('spends an invite once, on the user it creates', async () => {
       const ada = await fixtures.user({ name: 'Ada' });
       await repositories.invites.create(newInvite(code(1), ada.id, now));
+      expect(
+        await repositories.invites.findRedeemable(code(1), later(1))
+      ).toEqual({ invitedBy: ada.id });
 
       const grace = await repositories.invites.redeem(
         code(1),
@@ -380,18 +502,23 @@ export function repositoryContract(
           name: 'Grace',
           avatar: null,
         },
+        sessionVersion: 0,
         invitedBy: ada.id,
       });
       expect(
         await repositories.users.findCredentials(email('grace@example.com'))
-      ).toEqual({ user: grace.value.user, passwordHash: 'hash-of-Grace' });
+      ).toEqual({
+        user: grace.value.user,
+        sessionVersion: 0,
+        passwordHash: 'hash-of-Grace',
+      });
       expect(again).toEqual({ ok: false, error: 'InviteUnavailable' });
       expect(
         await repositories.users.findCredentials(email('linus@example.com'))
       ).toBeNull();
-      expect(await repositories.invites.isRedeemable(code(1), later(1))).toBe(
-        false
-      );
+      expect(
+        await repositories.invites.findRedeemable(code(1), later(1))
+      ).toEqual(null);
     });
 
     it('says nobody sent an invite made from the command line', async () => {
@@ -409,12 +536,12 @@ export function repositoryContract(
     it('refuses an expired or unknown invite', async () => {
       await repositories.invites.create(newInvite(code(2), null, now));
 
-      expect(await repositories.invites.isRedeemable(code(2), later(6))).toBe(
-        true
-      );
-      expect(await repositories.invites.isRedeemable(code(2), later(8))).toBe(
-        false
-      );
+      expect(
+        await repositories.invites.findRedeemable(code(2), later(6))
+      ).toEqual({ invitedBy: null });
+      expect(
+        await repositories.invites.findRedeemable(code(2), later(8))
+      ).toEqual(null);
       expect(
         await repositories.invites.redeem(code(2), newcomer('Ada'), later(8))
       ).toEqual({ ok: false, error: 'InviteUnavailable' });
@@ -430,9 +557,9 @@ export function repositoryContract(
       expect(
         await repositories.invites.redeem(code(4), newcomer('Ada'), later(1))
       ).toEqual({ ok: false, error: 'EmailTaken' });
-      expect(await repositories.invites.isRedeemable(code(4), later(1))).toBe(
-        true
-      );
+      expect(
+        await repositories.invites.findRedeemable(code(4), later(1))
+      ).toEqual({ invitedBy: null });
     });
   });
 
@@ -1249,12 +1376,6 @@ export function repositoryContract(
   });
 
   describe('push subscriptions', () => {
-    const browser = (name: string, key = 'a') =>
-      ({
-        endpoint: `https://fcm.googleapis.com/fcm/send/${name}`,
-        p256dh: key.repeat(87),
-        auth: key.repeat(22),
-      } as PushSubscription);
     const byEndpoint = <T extends { readonly subscription: PushSubscription }>(
       found: readonly T[]
     ) =>

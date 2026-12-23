@@ -1,15 +1,13 @@
-import { createHash } from 'node:crypto';
 import type { InviteRepository } from '../../application/ports.js';
-import type { InviteCode } from '../../domain/invite.js';
 import { err, ok } from '../../domain/result.js';
 import { UserId } from '../../domain/user.js';
 import { toUser, userFields } from './user.repository.js';
 import type { PrismaClient } from './client.js';
+import { codeHash as hashOf } from './code-hash.js';
 import { isUniqueViolation } from './unique-violation.js';
 
-/** Rows hold a hash of the code, so a leaked database cannot sign anyone up. */
-const hashOf = (code: InviteCode) =>
-  createHash('sha256').update(code).digest('hex');
+const sentBy = ({ invitedById }: { invitedById: string | null }) =>
+  invitedById === null ? null : UserId(invitedById);
 
 /** Thrown inside the transaction to roll it back. */
 class Abort extends Error {
@@ -26,11 +24,12 @@ export function prismaInviteRepository(db: PrismaClient): InviteRepository {
       });
     },
 
-    async isRedeemable(code, at) {
-      const count = await db.invite.count({
+    async findRedeemable(code, at) {
+      const row = await db.invite.findUnique({
         where: { codeHash: hashOf(code), usedAt: null, expiresAt: { gt: at } },
+        select: { invitedById: true },
       });
-      return count > 0;
+      return row && { invitedBy: sentBy(row) };
     },
 
     async redeem(code, { email, name, passwordHash }, at) {
@@ -45,10 +44,10 @@ export function prismaInviteRepository(db: PrismaClient): InviteRepository {
           });
           if (claimed.count === 0) throw new Abort('InviteUnavailable');
 
-          const user = await tx.user
+          const { sessionVersion, ...user } = await tx.user
             .create({
               data: { email, name, password: passwordHash },
-              select: userFields,
+              select: { ...userFields, sessionVersion: true },
             })
             .catch((error: unknown) => {
               throw isUniqueViolation(error) ? new Abort('EmailTaken') : error;
@@ -58,11 +57,12 @@ export function prismaInviteRepository(db: PrismaClient): InviteRepository {
             data: { usedById: user.id },
             select: { invitedById: true },
           });
-          return { user, invitedById };
+          return { user, sessionVersion, invitedById };
         });
         return ok({
           user: toUser(row.user),
-          invitedBy: row.invitedById === null ? null : UserId(row.invitedById),
+          sessionVersion: row.sessionVersion,
+          invitedBy: sentBy(row),
         });
       } catch (error) {
         if (error instanceof Abort) return err(error.reason);

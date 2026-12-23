@@ -23,9 +23,13 @@ export const chatWindow = (page: Page, title: string) =>
   page.getByRole('region', { name: title, exact: true });
 
 /** Fills the login form and presses Return, as a person would. */
-export async function signIn(page: Page, email: string) {
+export async function signIn(
+  page: Page,
+  email: string,
+  password = SEEDED_PASSWORD
+) {
   await page.getByLabel('Email').fill(email);
-  await page.getByLabel('Password').fill(SEEDED_PASSWORD);
+  await page.getByLabel('Password').fill(password);
   await page.getByLabel('Password').press('Enter');
   await expect(chatsWindow(page)).toBeVisible();
 }

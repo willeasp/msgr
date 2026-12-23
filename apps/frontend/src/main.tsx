@@ -14,8 +14,9 @@ registerServiceWorker();
 followVisualViewport();
 
 const client = createApolloClient();
-// Signing in and signing up are the only views for someone signed out.
-if (!/^\/(login|invite)(\/|$)/.test(window.location.pathname)) {
+// Signing in, signing up and choosing a new password are the only views for
+// someone signed out.
+if (!/^\/(login|invite|reset)(\/|$)/.test(window.location.pathname)) {
   preloadSignedIn(client);
 }
 

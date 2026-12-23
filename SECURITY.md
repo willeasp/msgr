@@ -17,7 +17,11 @@ that lasts a week, holding 128 random bits; the database stores only its
 SHA-256 hash. Redeeming is one transaction, so an invite can't be spent twice.
 Used, expired and made-up invites all look the same. Anyone can ask whether a
 code still works (`inviteRedeemable`), so the invite page can say so before the
-form; that tells a guesser nothing a sign-up attempt wouldn't.
+form; that tells a guesser nothing a sign-up attempt wouldn't. Signing up
+doesn't prove an email is yours, so an admin's (`ADMIN_EMAILS`) takes an invite
+from the command line: nobody else invited can claim it first. It answers any
+other as a taken email does, rather than say it's an admin's; someone who
+compares that with the people search, which doesn't find them, can still tell.
 
 **Passwords.** Hashed with bcrypt (cost 10). New passwords need at least 8
 characters and at most 72 bytes, bcrypt's limit, so nothing is silently cut
@@ -25,11 +29,21 @@ off. Logins with an unknown email still check a password against a decoy hash,
 so timing doesn't reveal which emails have accounts, and every login failure
 reads the same.
 
+**Forgotten passwords.** Only an admin (`ADMIN_EMAILS`) can make a password
+reset: a single-use link that lasts a day, for one person, holding 128 random
+bits, of which the database stores only a SHA-256 hash. The admin sends it
+however they like, so Msgr sends no email. A new one replaces the one before.
+Whoever opens it is told whose it is, chooses a new password and is signed in,
+in one transaction, so it can't be spent twice; the admin never learns the
+password. That ends every session the person had, closes their live feeds and
+stops notifying their browsers, so whoever knew the old password is out. Used, replaced, expired and made-up links all look the same.
+
 **Guessing.** Each email gets 10 login attempts per 15 minutes.
 
 **Sessions.** A signed JWT in an httpOnly, `SameSite=Lax` cookie, `Secure` in
 production, valid for 30 days. Browsers never hold it anywhere JavaScript can
-read. The same cookie authenticates the live WebSocket, and WebSockets opened
+read. It carries its user's session version, which a password reset raises: one
+from before is nobody's. The same cookie authenticates the live WebSocket, and WebSockets opened
 by any other site are refused.
 
 **The page.** The app and API share one origin. Responses carry a
@@ -138,7 +152,8 @@ time: logging out removes it, and signing in moves it to whoever signed in.
 ## Known limits
 
 - **No server-side logout.** Logging out clears the cookie, but a copied
-  session token stays valid until it expires. Rotating `JWT_SECRET` signs
+  session token stays valid until it expires, or its user's password is reset.
+  Rotating `JWT_SECRET` signs
   everyone out.
 - **Lockout by throttle.** Someone who knows your email can lock it out of
   logging in for 15 minutes. The throttle lives in memory and resets when the
@@ -161,7 +176,11 @@ time: logging out removes it, and signing in moves it to whoever signed in.
 - **Read receipts can't be turned off.** Having a chat open on a visible page
   marks it read, and everyone in the chat can see when, a channel's members
   included. Typing is told to them as it happens, though never stored.
-- **No account recovery or deletion** yet.
+- **Admins can take over accounts.** A password reset link signs in whoever
+  opens it, so an admin, or anyone who gets into an admin's session, could use
+  one meant for someone else. Msgr doesn't tell the person why; they find
+  themselves signed out, and their old password no longer works.
+- **No account deletion** yet.
 
 ## Running it safely
 

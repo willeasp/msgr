@@ -1,4 +1,10 @@
-import { devices, expect, test, type Page } from '@playwright/test';
+import {
+  devices,
+  expect,
+  test,
+  type Page,
+  type Request,
+} from '@playwright/test';
 import {
   anotherPerson,
   attach,
@@ -59,7 +65,7 @@ test('what you send while the connection is down still shows in the chat list', 
   ).toContainText('sent asleep');
 });
 
-test('what arrived while the connection was down shows once it is back', async ({
+test('what arrived while the connection was down shows once it is back, the chat list staying up meanwhile', async ({
   browser,
 }) => {
   const page = await (
@@ -79,10 +85,24 @@ test('what arrived while the connection was down shows once it is back', async (
   await chat.getByRole('button', { name: 'Send', exact: true }).click();
   await expect(chat.getByRole('textbox', { name: 'Message' })).toHaveValue('');
 
+  // The list is asked for again; its answer waits until it's been looked at.
+  let answer: () => void = () => undefined;
+  const looked = new Promise<void>((resolve) => (answer = resolve));
+  const isChats = (request: Request) =>
+    request.postDataJSON()?.operationName === 'GetChats';
+  await page.route('**/graphql', async (route) => {
+    if (isChats(route.request())) await looked;
+    await route.continue();
+  });
+  const asked = page.waitForRequest(isChats);
   connection.restore();
-  await expect(
-    chatsWindow(page).getByRole('link', { name: /#general/ })
-  ).toContainText('while you slept', { timeout: 15_000 });
+  await asked;
+  const row = chatsWindow(page).getByRole('link', { name: /#general/ });
+  await expect(row).toBeVisible();
+  await expect(page.getByText('Loading')).toHaveCount(0);
+
+  answer();
+  await expect(row).toContainText('while you slept');
 });
 
 test('on waking, the clock and every "ago" catch up at once', async ({

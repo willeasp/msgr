@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import type { Clock } from './ports.js';
-import { UserId } from '../domain/user.js';
+import { UserId, type Email } from '../domain/user.js';
 import { createJwtTokenService } from '../infrastructure/token-service.js';
 import { newInvite, type InviteCode } from '../domain/invite.js';
 import {
@@ -233,6 +233,28 @@ describe('signUp', () => {
     expect(hash).not.toHaveBeenCalled();
   });
 
+  it("keeps an admin's email for an invite from the command line, which nobody sent", async () => {
+    const { deps, signUp } = await invited({
+      admins: ['ada@example.com' as Email, 'grace@example.com' as Email],
+    });
+
+    // Not even an admin's own invite: it's whoever holds it who signs up. The
+    // same answer as for a taken email, so it tells nobody who the admins are.
+    expect(await signUp({ email: 'Grace@Example.com' })).toEqual(
+      await signUp({ email: 'ada@example.com' })
+    );
+    expect(await signUp({ email: 'Grace@Example.com' })).toMatchObject({
+      ok: false,
+      error: { type: 'InvalidInput', field: 'email' },
+    });
+
+    const inviteCode = 'terminal00000000000000' as InviteCode;
+    await deps.repositories.invites.create(
+      newInvite(inviteCode, null, deps.clock())
+    );
+    expectOk(await signUp({ inviteCode }));
+  });
+
   it('says so when the email already has an account, and keeps the invite', async () => {
     const { signUp, fixtures } = await invited();
     await fixtures.user({ name: 'Grace', email: 'grace@example.com' });
@@ -264,7 +286,7 @@ describe('signUp', () => {
 
 describe('authenticate', () => {
   it('treats a missing, malformed, foreign or orphaned token as anonymous', async () => {
-    const { services, deps } = await appWithAda();
+    const { services, deps, ada } = await appWithAda();
     const foreign = createJwtTokenService({
       secret: 'someone-elses-secret-of-32-characters',
       ttlSeconds: 60,
@@ -274,10 +296,17 @@ describe('authenticate', () => {
     expect(await auth.authenticate(undefined)).toBeNull();
     expect(await auth.authenticate('not.a.token')).toBeNull();
     expect(
-      await auth.authenticate(await foreign.issue(UserId('id-000001')))
+      await auth.authenticate(
+        await foreign.issue({ user: ada, sessionVersion: 0 })
+      )
     ).toBeNull();
     expect(
-      await auth.authenticate(await deps.tokens.issue(UserId('deleted')))
+      await auth.authenticate(
+        await deps.tokens.issue({
+          user: { ...ada, id: UserId('deleted') },
+          sessionVersion: 0,
+        })
+      )
     ).toBeNull();
   });
 });

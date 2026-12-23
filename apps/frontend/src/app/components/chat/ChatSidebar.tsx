@@ -21,16 +21,17 @@ export function ChatSidebar({
   onNewChannel,
   onJoinChannel,
 }: ChatSidebarProps) {
-  const { data: chatsData, loading: chatsLoading } = useQuery(GET_CHATS);
-
-  const chats = chatsData?.chats ?? [];
+  const { data, loading } = useQuery(GET_CHATS);
+  // Only the first time: asked for again after being away, the list stays up.
+  const isLoading = loading && !data;
+  const chats = data?.chats ?? [];
 
   return (
     <MacWindow
       title="Chats"
       info={
         <span>
-          {chatsLoading
+          {isLoading
             ? 'Loading…'
             : `${chats.length} ${chats.length === 1 ? 'chat' : 'chats'}`}
         </span>
@@ -50,7 +51,7 @@ export function ChatSidebar({
       fill
     >
       <nav className={styles.list} aria-label="Chats">
-        {chatsLoading ? (
+        {isLoading ? (
           <LoadingState label="Loading chats" />
         ) : chats.length > 0 ? (
           chats.map((chat) => (

@@ -21,6 +21,7 @@ import {
 import type { PushSubscription } from '../domain/push.js';
 import { UNREAD_LIMIT, type Read } from '../domain/read.js';
 import type { Upload } from '../domain/upload.js';
+import type { PasswordReset } from '../domain/password-reset.js';
 import { err, ok } from '../domain/result.js';
 import {
   Email,
@@ -51,8 +52,15 @@ export function createInMemoryRepositories(): {
   const invites = new Map<InviteCode, { invite: Invite; used: boolean }>();
   const redeemable = (code: InviteCode, at: Date) => {
     const record = invites.get(code);
-    return !!record && !record.used && at < record.invite.expiresAt;
+    return record && !record.used && at < record.invite.expiresAt
+      ? record.invite
+      : null;
   };
+  const resets = new Map<UserId, PasswordReset>();
+  const liveReset = (code: string, at: Date) =>
+    [...resets.values()].find(
+      (reset) => reset.code === code && at < reset.expiresAt
+    );
   const messages: Message[] = [];
   // Each message's picture, movie or sound bytes, kept apart as in Postgres.
   const media = new Map<MessageId, MessageMedia>();
@@ -109,6 +117,11 @@ export function createInMemoryRepositories(): {
 
       findCredentials: async (email) =>
         [...users.values()].find(({ user }) => user.email === email) ?? null,
+
+      findBySession: async ({ userId, sessionVersion }) => {
+        const account = users.get(userId);
+        return account?.sessionVersion === sessionVersion ? account.user : null;
+      },
 
       search: async (term, { limit }) => {
         const needle = term.toLowerCase();
@@ -222,18 +235,48 @@ export function createInMemoryRepositories(): {
         invites.set(invite.code, { invite, used: false });
       },
 
-      isRedeemable: async (code, at) => redeemable(code, at),
+      findRedeemable: async (code, at) => {
+        const invite = redeemable(code, at);
+        return invite && { invitedBy: invite.invitedBy };
+      },
 
       redeem: async (code, { email, name, passwordHash }, at) => {
-        const record = invites.get(code);
-        if (!record || !redeemable(code, at)) return err('InviteUnavailable');
+        const invite = redeemable(code, at);
+        if (!invite) return err('InviteUnavailable');
         if ([...users.values()].some(({ user }) => user.email === email)) {
           return err('EmailTaken');
         }
         const user: User = { id: UserId(nextId()), email, name, avatar: null };
-        users.set(user.id, { user, passwordHash });
-        invites.set(code, { ...record, used: true });
-        return ok({ user, invitedBy: record.invite.invitedBy });
+        const account = { user, sessionVersion: 0 };
+        users.set(user.id, { ...account, passwordHash });
+        invites.set(code, { invite, used: true });
+        return ok({ ...account, invitedBy: invite.invitedBy });
+      },
+    },
+
+    passwordResets: {
+      save: async (reset) => {
+        requireUser(reset.userId);
+        resets.set(reset.userId, reset);
+      },
+
+      findUser: async (code, at) => {
+        const reset = liveReset(code, at);
+        return (reset && users.get(reset.userId)?.user) ?? null;
+      },
+
+      redeem: async (code, passwordHash, at) => {
+        const reset = liveReset(code, at);
+        const account = reset && users.get(reset.userId);
+        if (!account) return null;
+        const { user } = account;
+        const sessionVersion = account.sessionVersion + 1;
+        resets.delete(user.id);
+        users.set(user.id, { user, passwordHash, sessionVersion });
+        for (const [endpoint, { userId }] of pushSubscriptions) {
+          if (userId === user.id) pushSubscriptions.delete(endpoint);
+        }
+        return { user, sessionVersion };
       },
     },
 
@@ -393,7 +436,7 @@ export function createInMemoryRepositories(): {
         name,
         avatar: null,
       };
-      users.set(user.id, { user, passwordHash });
+      users.set(user.id, { user, passwordHash, sessionVersion: 0 });
       return user;
     },
 

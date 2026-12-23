@@ -29,7 +29,7 @@ const ActionListItem: React.FC<ActionListItemProps> = (props) => {
   //NOTE(jimmylee): When role="menuitem", the parent menu container handles keyboard activation.
   const handleKeyDown = role === 'menuitem' ? undefined : (e: React.KeyboardEvent<HTMLDivElement>) => {
     if (e.key === 'Enter' || e.key === ' ') {
-      if (e.key === ' ') e.preventDefault();
+      e.preventDefault();
       e.currentTarget.click();
     }
   };

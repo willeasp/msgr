@@ -108,6 +108,9 @@ const LoginPage: React.FC = () => {
               )}
             </DialogButtons>
             <Muted>New here? Ask a friend for an invite link.</Muted>
+            <Muted>
+              Forgot your password? Ask whoever runs Msgr for a new one.
+            </Muted>
           </form>
         </MacDialog>
       </main>

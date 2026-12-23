@@ -74,8 +74,9 @@ export default defineConfig({
       VAPID_PUBLIC_KEY:
         'BHdgRT9dGCZv-REtiHJtRv-vcQMexFE3rhRYq5_8EIqBR2zDLtUJ2SVOz2LBEq8Lone3iCmqO_W-uHT5C6eDLJ8',
       VAPID_PRIVATE_KEY: 'Sy7TpkdTQnDIi_pqCnRTZegtIR265nJb2gFLqGF16kw',
-      // The seed's Erin, whom no other spec signs in as.
-      ADMIN_EMAILS: 'erin@example.com',
+      // The seed's Erin, for the storage page, and Grace, for resetting a
+      // password: Erin's logins are all but spent (the throttle's ten).
+      ADMIN_EMAILS: 'erin@example.com,grace@example.com',
       STORAGE_LIMIT_MB: '512',
       // So GIFs are on; GIPHY is never reached (support.ts's fakeGiphy).
       GIPHY_API_KEY: 'e2eNotARealKey',

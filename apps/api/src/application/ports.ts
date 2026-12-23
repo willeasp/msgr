@@ -25,6 +25,7 @@ import type {
   NewMessage,
 } from '../domain/message.js';
 import type { Page } from '../domain/page.js';
+import type { PasswordReset, ResetCode } from '../domain/password-reset.js';
 import type { Push, PushSubscription } from '../domain/push.js';
 import type { Read, Unread, UnreadTotal } from '../domain/read.js';
 import type { Result } from '../domain/result.js';
@@ -33,6 +34,7 @@ import type { PictureCodec } from '../domain/picture.js';
 import type { Typing } from '../domain/typing.js';
 import type { Upload } from '../domain/upload.js';
 import type {
+  Account,
   Credentials,
   Email,
   NewPassword,
@@ -55,6 +57,8 @@ import type {
 export interface UserRepository {
   findByIds(ids: readonly UserId[]): Promise<User[]>;
   findCredentials(email: Email): Promise<Credentials | null>;
+  /** Whoever a session is for; null once a password reset has ended it. */
+  findBySession(claim: SessionClaim): Promise<User | null>;
   /** Replaces the user's name and picture; the user as they are now. */
   saveProfile(id: UserId, profile: Profile): Promise<User>;
   /** Name or email contains `term` (case-insensitive), ordered by name. */
@@ -163,8 +167,11 @@ export interface ReadRepository {
 
 export interface InviteRepository {
   create(invite: Invite): Promise<void>;
-  /** Unused, and not yet expired at `at`. */
-  isRedeemable(code: InviteCode, at: Date): Promise<boolean>;
+  /** Who sent the invite, while it's unused and, at `at`, not yet expired; else null. */
+  findRedeemable(
+    code: InviteCode,
+    at: Date
+  ): Promise<Pick<Invite, 'invitedBy'> | null>;
   /**
    * Spends the invite on a new user, atomically: if anything fails, nothing
    * changes. A used, expired or unknown invite is `InviteUnavailable`.
@@ -175,10 +182,28 @@ export interface InviteRepository {
     at: Date
   ): Promise<
     Result<
-      { readonly user: User; readonly invitedBy: UserId | null },
+      Account & Pick<Invite, 'invitedBy'>,
       'InviteUnavailable' | 'EmailTaken'
     >
   >;
+}
+
+/** Ways back in for people who forgot their passwords, at most one each. */
+export interface PasswordResetRepository {
+  /** Keeps the reset, in place of any its user had. */
+  save(reset: PasswordReset): Promise<void>;
+  /** Whose reset the code is; null once it's used, replaced or, at `at`, expired. */
+  findUser(code: ResetCode, at: Date): Promise<User | null>;
+  /**
+   * Spends the reset on a new password for its user, atomically, ending every
+   * session they had and letting go of the browsers those notified. Null, and
+   * nothing changed, for a used, replaced, expired or unknown one.
+   */
+  redeem(
+    code: ResetCode,
+    passwordHash: PasswordHash,
+    at: Date
+  ): Promise<Account | null>;
 }
 
 /** A browser's push subscription, and the user it notifies. */
@@ -203,6 +228,7 @@ export interface Repositories {
   readonly uploads: UploadRepository;
   readonly reads: ReadRepository;
   readonly invites: InviteRepository;
+  readonly passwordResets: PasswordResetRepository;
   readonly pushSubscriptions: PushSubscriptionRepository;
 }
 
@@ -215,10 +241,24 @@ export interface PasswordHasher {
   verify(password: string, hash: PasswordHash | null): Promise<boolean>;
 }
 
+/** What a session's token says: who it's for, and the number it was issued under. */
+export interface SessionClaim {
+  readonly userId: UserId;
+  readonly sessionVersion: number;
+}
+
 export interface TokenService {
-  issue(userId: UserId): Promise<SessionToken>;
-  /** The token's user, or `null` for anything forged, expired or malformed. */
-  verify(token: string): Promise<UserId | null>;
+  issue(account: Account): Promise<SessionToken>;
+  /** What the token says, or `null` for anything forged, expired or malformed. */
+  verify(token: string): Promise<SessionClaim | null>;
+}
+
+/** What people's sessions hold open in this process, which mustn't outlast them: their live feeds. */
+export interface LiveSessions {
+  /** Has `close` called if `userId`'s sessions end, until the returned function is called. */
+  hold(userId: UserId, close: () => void): () => void;
+  /** Closes everything `userId`'s sessions hold. */
+  end(userId: UserId): void;
 }
 
 export interface MessageEvents {
@@ -289,6 +329,9 @@ export interface GiphyFile {
 /** A fresh, unguessable invite code. */
 export type InviteCodes = () => InviteCode;
 
+/** A fresh, unguessable password reset code. */
+export type ResetCodes = () => ResetCode;
+
 /** Counts attempts per key and refuses a key that has had too many lately. */
 export interface Throttle {
   /** Records an attempt; `false` if `key` is already over its limit. */
@@ -311,6 +354,7 @@ export interface Dependencies {
   readonly typingEvents: TypingEvents;
   readonly clock: Clock;
   readonly inviteCodes: InviteCodes;
+  readonly resetCodes: ResetCodes;
   readonly throttle: Throttle;
   readonly linkPreviewer: LinkPreviewer;
   /** Null while GIFs are off: the server has no GIPHY_API_KEY. */
@@ -320,7 +364,8 @@ export interface Dependencies {
   /** The VAPID public key browsers subscribe with; null while push is off. */
   readonly pushKey: string | null;
   readonly watching: Watching;
-  /** Whoever may see the admin page. */
+  readonly liveSessions: LiveSessions;
+  /** Whoever may see the admin page and reset passwords. */
   readonly admins: readonly Email[];
   readonly storageGauge: StorageGauge;
   /** The database plan's allowance, in bytes; null when none is set. */
