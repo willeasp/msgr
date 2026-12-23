@@ -1,11 +1,6 @@
 import { getIntrospectionQuery, parse, validate } from 'graphql';
 import { describe, expect, it } from 'vitest';
-import {
-  boundedQueries,
-  MAX_BITS,
-  MAX_DEPTH,
-  MAX_FIELDS,
-} from './bounded-queries.js';
+import { boundedQueries, MAX_DEPTH, MAX_FIELDS } from './bounded-queries.js';
 import { schema } from './server.js';
 
 const errorsOf = (query: string) =>
@@ -69,29 +64,18 @@ describe('a query asks for bounded work', () => {
     const aliases = (count: number, field: string) =>
       Array.from({ length: count }, (_, i) => `a${i}: ${field}`).join(' ');
 
-    // A whole movie each time.
-    expect(
-      errorsOf(
-        `{ message(id: "m") { movie { ${aliases(MAX_BITS, 'bits')} } } }`
-      )
-    ).toEqual([]);
-    expect(
-      errorsOf(
-        `{ message(id: "m") { movie { ${aliases(MAX_BITS + 1, 'bits')} } } }`
-      )
-    ).toEqual([`A query may select bits at most ${MAX_BITS} times.`]);
-    // The same, spread from fragments.
-    expect(
-      errorsOf(
-        `{ message(id: "m") { movie { ...A ...B ...A } } }
-         fragment A on Movie { ${aliases(3, 'bits')} }
-         fragment B on Movie { ${aliases(3, 'bits')} }`
-      )
-    ).toEqual([`A query may select bits at most ${MAX_BITS} times.`]);
     // A page of history each time.
     expect(
       errorsOf(
         `{ chat(id: "c") { ${aliases(2, 'messages(limit: 100) { id }')} } }`
+      )
+    ).toEqual(['A query may read one history (messages) at most.']);
+    // The same, spread from fragments.
+    expect(
+      errorsOf(
+        `{ chat(id: "c") { ...A ...B } }
+         fragment A on Chat { a: messages(limit: 100) { id } }
+         fragment B on Chat { b: messages(limit: 100) { id } }`
       )
     ).toEqual(['A query may read one history (messages) at most.']);
     // Cheap fields, but thousands of them.
@@ -113,7 +97,7 @@ describe('a query asks for bounded work', () => {
     ]) {
       expect(
         errorsOf(
-          `subscription ($n: Int) { messageReceived { chat { ${page} { movie { bits } } } } }`
+          `subscription ($n: Int) { messageReceived { chat { ${page} { movie { url } } } } }`
         )
       ).toEqual(['A subscription may read only messages(limit: 1).']);
     }

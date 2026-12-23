@@ -63,7 +63,7 @@ export function pictureVersion({ width, height, deflated }: Picture): string {
   return hash.toString(36);
 }
 
-/** A picture as a browser sends it: its bits raw-DEFLATEd, in base64. */
+/** A picture as a profile sends it, inside the JSON: its bits raw-DEFLATEd, in base64. */
 export interface RawPicture {
   readonly width: number;
   readonly height: number;

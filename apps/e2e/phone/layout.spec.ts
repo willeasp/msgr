@@ -16,6 +16,7 @@ import {
   joinChannel,
   liveConnection,
   newcomer,
+  sendMedia,
   signIn,
   sessionCookies,
 } from '../tests/support';
@@ -307,11 +308,7 @@ test('a tap on a picture opens it full screen, the desktop’s pattern around it
   await page.goto('/');
   const name = `phone-${test.info().project.name}-${Date.now().toString(36)}`;
   const chatId = await joinChannel(page, name);
-  await graphql(
-    page.request,
-    'mutation ($input: SendMessageInput!) { sendMessage(input: $input) { id } }',
-    { input: { chatId, picture: halfInkPicture() } }
-  );
+  await sendMedia(page.request, halfInkPicture(), { chatId });
   await page.goto(`/${chatId}`);
   const inChat = chatWindow(page, `#${name}`)
     .getByRole('log')

@@ -1,4 +1,3 @@
-import { toBase64 } from '@msgr/media';
 import { loadExisting } from '../application/loaders.js';
 import { counterpart } from '../domain/chat.js';
 import type { Message } from '../domain/message.js';
@@ -14,7 +13,7 @@ import type {
 import { requireViewer, startSession, type Context } from './context.js';
 import { unwrap } from './errors.js';
 import { giphyAddress } from './gifs.js';
-import { mediaBytes, mediaUrl, servedAvatar, servedParts } from './media.js';
+import { mediaUrl, servedAvatar, servedParts } from './media.js';
 import { DateTime } from './scalars.js';
 
 /** The viewer as an admin; null for everyone else. */
@@ -251,20 +250,14 @@ export const resolvers: Resolvers = {
   MediaPart: { PICTURE: 'picture', MOVIE: 'movie', SOUND: 'sound' },
   Picture: {
     url: ({ source }) => mediaUrl(source),
-    bits: async ({ source }, _, { loaders }) =>
-      toBase64(await mediaBytes(source, loaders)),
   },
 
   Movie: {
     url: ({ source }) => mediaUrl(source),
-    bits: async ({ source }, _, { loaders }) =>
-      toBase64(await mediaBytes(source, loaders)),
   },
 
   Sound: {
     url: ({ source }) => mediaUrl(source),
-    bits: async ({ source }, _, { loaders }) =>
-      toBase64(await mediaBytes(source, loaders)),
   },
 
   Message: {

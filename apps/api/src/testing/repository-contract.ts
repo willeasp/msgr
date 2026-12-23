@@ -62,9 +62,8 @@ export function repositoryContract(
     ({ repositories, fixtures } = await setup());
   });
 
-  /** The newest `limit` of a history, `offset` back. */
-  const newest = (limit: number, offset = 0) =>
-    ({ limit, kind: 'newest', offset } as const);
+  /** The newest `limit` of a history. */
+  const newest = (limit: number) => ({ limit, kind: 'newest' } as const);
 
   /** What `append` stored: a test that expects it stored fails here if it wasn't. */
   const stored = (message: Message | null): Message => {
@@ -679,13 +678,12 @@ export function repositoryContract(
           )
         );
       }
-      const page = (limit: number, offset: number) =>
-        repositories.messages.findPages([chat.id], newest(limit, offset));
+      const page = (limit: number) =>
+        repositories.messages.findPages([chat.id], newest(limit));
 
-      expect(await page(2, 0)).toEqual(sent.slice(3, 5));
-      expect(await page(2, 2)).toEqual(sent.slice(1, 3));
-      expect(await page(2, 4)).toEqual(sent.slice(0, 1));
-      expect(await page(2, 6)).toEqual([]);
+      expect(await page(2)).toEqual(sent.slice(3));
+      expect(await page(5)).toEqual(sent);
+      expect(await page(6)).toEqual(sent);
     });
 
     it('stores a message under the id its sender chose, or one of its own', async () => {

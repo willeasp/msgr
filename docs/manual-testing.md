@@ -5,9 +5,10 @@ says what to do and what you should see.
 
 The rules underneath have automated tests: the API's invites, throttling,
 channels, sessions and security headers, and the app's pure logic in
-`apps/frontend/src/lib`. On screen, only signing in has browser tests so far
-(`apps/e2e`, run with `npm run e2e`). The rest (forms, dialogs, menus,
-keyboard, notifications, layout) is checked here.
+`apps/frontend/src/lib`. Browser tests (`apps/e2e`, run with `npm run e2e`)
+check many of these flows on screen too. This is the whole walk, by hand,
+including what they can't show: real phones, delivered notifications and how it
+all feels.
 
 ## Setup
 
@@ -104,10 +105,19 @@ keyboard, notifications, layout) is checked here.
       link.
 - [ ] **Sign-in link:** with `ADMIN_EMAILS=test@example.com` in `apps/api/.env`,
       sign in as Test User and pick Special → Send a Sign-In Link…. Find Bob and
-      copy the link (on a phone, Share… opens the phone's own sheet). In a
-      private window it greets Bob; press Sign In and you're in as him, and
+      copy the link, then do it again: only the newer link works, and the first
+      says it "has been used or has expired". In a private window the newer one
+      greets Bob; press Sign In and you're in as him, and
       signed out wherever he was signed in before. Opened again, the link has
       been used. Nobody but an admin has the item.
+- [ ] **Sharing the link from a phone (iPhone and Android):** on the phone, open
+      the deployed address (Share… needs `https`), signed in as one of its
+      admins, and make a sign-in link for yourself. Tap Share…: the phone's own
+      sheet opens with the link. Close it without sending: the dialog is still
+      there, with no error. Tap Share… again, send the link to yourself and
+      open it from there: it greets you by name. Don't press Sign In. Whoever
+      has that link can enter your account, so finish by making yourself one
+      more, unsent, which ends it.
 - [ ] **Change an email:** as Test User, pick Special → Change an Email…, find
       Charlie and type `charlie.brown@example.com`. Signing in with it works, and
       with `charlie@example.com` no mail is sent. An email someone else has is
@@ -118,12 +128,15 @@ keyboard, notifications, layout) is checked here.
 ## 4. Direct chats
 
 - [ ] **New chat:** Control+K or File → New Chat…. Type 2+ letters of a name or
-      email, press ↓ to reach the results and Return to open the chat. You
-      never appear in your own results.
+      email, press ↓ to reach the results and Return to open the chat.
+- [ ] **Self chat:** in New Chat…, search for your own name. You're in the
+      results, marked "(You)"; choose yourself and a chat for your own notes
+      opens. Write in it: it's never unread and never notifies, and Get Info on
+      the message says "Your notes".
 - [ ] **Closing the dialog:** Esc, Cancel and clicking outside all close it; the
       page behind is dimmed with a dot pattern while it's open.
-- [ ] **Existing chat:** starting a chat with someone you already have reopens
-      that chat; it doesn't create a second one.
+- [ ] **Existing chat:** starting a chat with someone you already have, or with
+      yourself again, reopens that chat; it doesn't create a second one.
 - [ ] **Shortcut while typing:** Control+K also works from inside the message
       box.
 
