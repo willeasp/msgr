@@ -5,9 +5,9 @@ says what to do and what you should see.
 
 The rules underneath have automated tests: the API's invites, throttling,
 channels, sessions and security headers, and the app's pure logic in
-`apps/frontend/src/lib`. On screen, only signing in has browser tests so far
-(`apps/e2e`, run with `npm run e2e`). The rest (forms, dialogs, menus,
-keyboard, notifications, layout) is checked here.
+`apps/frontend/src/lib`. Browser tests (`apps/e2e`, run with `npm run e2e`)
+cover much of what's on screen. What they can't show, such as real phones and
+delivered notifications, is checked here, along with how it all feels.
 
 ## Setup
 
@@ -92,19 +92,29 @@ keyboard, notifications, layout) is checked here.
       link.
 - [ ] **Forgotten password:** with `ADMIN_EMAILS=test@example.com` in
       `apps/api/.env`, sign in as Test User and pick Special → Reset a
-      Password…. Find Bob and copy the link (on a phone, Share… opens the
-      phone's own sheet). In a private window it greets Bob; choose a password
-      and you're in as him, and signed out wherever he was signed in before.
-      Opened again, the link has been used, and `password123` no longer signs
-      him in. Nobody but an admin has the item.
+      Password…. Find Bob and copy the link. In a private window it greets
+      Bob; choose a password and you're in as him, and signed out wherever he
+      was signed in before. Opened again, the link has been used, and
+      `password123` no longer signs him in. Nobody but an admin has the item.
+- [ ] **Sharing the link from a phone (iPhone and Android):** open the deployed
+      address on the phone (Share… needs `https`), signed in as an admin.
+      Special → Reset a Password…, find yourself and choose your name. Tap
+      Share…: the phone's own sheet opens with the link. Close it without
+      sending: the dialog is still there, with no error. Tap Share… again and
+      send the link to yourself. Open it from there: it greets you by name.
+      Stop there and your password stays as it was; the link expires in a day.
 - [ ] **From the command line:** `npm run reset-password -- bob@example.com`
       prints a working link.
 
 ## 4. Direct chats
 
 - [ ] **New chat:** Control+K or File → New Chat…. Type 2+ letters of a name or
-      email, press ↓ to reach the results and Return to open the chat. You
-      never appear in your own results.
+      email, press ↓ to reach the results and Return to open the chat.
+- [ ] **A chat with yourself:** in New Chat…, search for your own name. You're
+      in the results, marked "(You)"; choose yourself and a chat for your own
+      notes opens. Write in it: it's never unread and never notifies, and Get
+      Info on the message says "Your notes". Choosing yourself again reopens
+      the same chat.
 - [ ] **Closing the dialog:** Esc, Cancel and clicking outside all close it; the
       page behind is dimmed with a dot pattern while it's open.
 - [ ] **Existing chat:** starting a chat with someone you already have reopens
