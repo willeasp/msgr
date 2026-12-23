@@ -25,6 +25,14 @@ off. Logins with an unknown email still check a password against a decoy hash,
 so timing doesn't reveal which emails have accounts, and every login failure
 reads the same.
 
+**Forgotten passwords.** Only an admin (`ADMIN_EMAILS`) can make a password
+reset: a single-use link that lasts a day, for one person, holding 128 random
+bits, of which the database stores only a SHA-256 hash. The admin sends it
+however they like, so Msgr sends no email. A new one replaces the one before.
+Whoever opens it is told whose it is, chooses a new password and is signed in,
+in one transaction, so it can't be spent twice; the admin never learns the
+password. Used, replaced, expired and made-up links all look the same.
+
 **Guessing.** Each email gets 10 login attempts per 15 minutes.
 
 **Sessions.** A signed JWT in an httpOnly, `SameSite=Lax` cookie, `Secure` in
@@ -161,9 +169,13 @@ time: logging out removes it, and signing in moves it to whoever signed in.
 - **Read receipts can't be turned off.** Having a chat open on a visible page
   marks it read, and everyone in the chat can see when, a channel's members
   included. Typing is told to them as it happens, though never stored.
-- **No account recovery in the app**, and no deletion yet. Whoever holds the
-  database can give someone a new, random password (`npm run reset-password`)
-  and so knows it. Sessions they already had stay signed in.
+- **Admins can take over accounts.** A password reset link signs in whoever
+  opens it, so an admin, or anyone who gets into an admin's session, could use
+  one meant for someone else. Msgr doesn't tell the person; they find out the
+  next time they sign in, when their old password no longer works.
+- **A new password signs nobody out.** Sessions someone already had last until
+  they expire, as after logging out.
+- **No account deletion** yet.
 
 ## Running it safely
 

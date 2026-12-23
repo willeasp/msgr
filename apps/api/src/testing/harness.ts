@@ -6,6 +6,7 @@ import type {
   LinkPreviewer,
   PasswordHasher,
   PushSender,
+  ResetCodes,
   StorageGauge,
 } from '../application/ports.js';
 import type { StorageUsage } from '../domain/storage.js';
@@ -14,6 +15,7 @@ import type { LinkPreview } from '../domain/link-preview.js';
 import type { Notification, PushSubscription } from '../domain/push.js';
 import { createScope } from '../application/scope.js';
 import type { InviteCode } from '../domain/invite.js';
+import type { ResetCode } from '../domain/password-reset.js';
 import { ok, type Result } from '../domain/result.js';
 import type { PasswordHash } from '../domain/user.js';
 import { createPubSubChatEvents } from '../infrastructure/chat-events.js';
@@ -108,6 +110,12 @@ export function sequentialInviteCodes(): InviteCodes {
   return () => `invite${String(++issued).padStart(16, '0')}` as InviteCode;
 }
 
+/** Valid, predictable password reset codes: `reset00000000000000001`, then `…02`. */
+export function sequentialResetCodes(): ResetCodes {
+  let issued = 0;
+  return () => `reset${String(++issued).padStart(17, '0')}` as ResetCode;
+}
+
 /** Starts at `start` and advances one second per reading, so ordering is deterministic. */
 export function tickingClock(
   start = new Date('2030-01-01T00:00:00.000Z')
@@ -157,6 +165,7 @@ export function createTestApp(overrides: Partial<Dependencies> = {}) {
     typingEvents: createPubSubTypingEvents(),
     clock,
     inviteCodes: sequentialInviteCodes(),
+    resetCodes: sequentialResetCodes(),
     throttle: createMemoryThrottle({ limit: 10, windowMs: 60_000, clock }),
     linkPreviewer: fakeLinkPreviewer(),
     giphy: fakeGiphy(),

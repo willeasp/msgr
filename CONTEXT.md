@@ -33,6 +33,10 @@ _Avoid_: Auth, JWT (that's the encoding)
 A single-use way in for someone new: a secret code, shared as a link, that lasts a week. Users make them; the very first comes from the `npm run invite` command. Signing up with one starts a direct chat between the newcomer and whoever made it. Used, expired and unknown invites are indistinguishable.
 _Avoid_: Invitation code, referral, token
 
+**Password reset**:
+A single-use way back in for someone who forgot their password: a secret code, shared as a link, that lasts a day. Only an admin makes them (or the `npm run reset-password` command), one at a time per person. Using one sets a new password and signs its user in. Used, replaced, expired and unknown ones are indistinguishable.
+_Avoid_: Recovery, reset token, magic link
+
 ### Conversations
 
 **Chat**:

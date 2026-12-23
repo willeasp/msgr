@@ -12,6 +12,7 @@ import styles from './app.module.css';
 const AdminPage = lazy(() => import('./pages/admin'));
 const LoginPage = lazy(() => import('./pages/login'));
 const NotFound = lazy(() => import('./pages/not-found'));
+const ResetPasswordPage = lazy(() => import('./pages/reset-password'));
 const SignUpPage = lazy(() => import('./pages/sign-up'));
 
 /** Dims the page behind Sacred's modal stack, which draws no backdrop itself. */
@@ -53,6 +54,14 @@ export function App() {
           element={
             <Later>
               <SignUpPage />
+            </Later>
+          }
+        />
+        <Route
+          path="/reset/:code"
+          element={
+            <Later>
+              <ResetPasswordPage />
             </Later>
           }
         />

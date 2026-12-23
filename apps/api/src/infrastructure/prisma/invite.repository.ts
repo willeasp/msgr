@@ -1,15 +1,10 @@
-import { createHash } from 'node:crypto';
 import type { InviteRepository } from '../../application/ports.js';
-import type { InviteCode } from '../../domain/invite.js';
 import { err, ok } from '../../domain/result.js';
 import { UserId } from '../../domain/user.js';
 import { toUser, userFields } from './user.repository.js';
 import type { PrismaClient } from './client.js';
+import { codeHash as hashOf } from './code-hash.js';
 import { isUniqueViolation } from './unique-violation.js';
-
-/** Rows hold a hash of the code, so a leaked database cannot sign anyone up. */
-const hashOf = (code: InviteCode) =>
-  createHash('sha256').update(code).digest('hex');
 
 /** Thrown inside the transaction to roll it back. */
 class Abort extends Error {

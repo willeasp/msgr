@@ -46,15 +46,6 @@ export function prismaUserRepository(db: PrismaClient): UserRepository {
       return toUser(row);
     },
 
-    async savePassword(email, passwordHash) {
-      const [row] = await db.user.updateManyAndReturn({
-        where: { email },
-        data: { password: passwordHash },
-        select: userFields,
-      });
-      return row ? toUser(row) : null;
-    },
-
     async search(term, { limit }) {
       // Prisma hands `contains` to LIKE as-is; escape so "%" and "_" match literally.
       const literal = term.replace(/[\\%_]/g, '\\$&');

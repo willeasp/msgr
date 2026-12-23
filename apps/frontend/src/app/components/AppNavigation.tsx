@@ -9,6 +9,7 @@ import {
   JoinChannelDialog,
   NewChatModal,
   ProfileDialog,
+  ResetPasswordDialog,
 } from './dialogs';
 import { Menu, MenuBar } from './MenuBar';
 import { ThemeMenu } from './ThemeMenu';
@@ -90,7 +91,13 @@ export function AppNavigation({
                 ? [{ label: 'Install Msgr…', onClick: install }]
                 : []),
               ...(isAdmin
-                ? [{ label: 'Storage…', onClick: () => navigate('/admin') }]
+                ? [
+                    { label: 'Storage…', onClick: () => navigate('/admin') },
+                    {
+                      label: 'Reset a Password…',
+                      onClick: () => open(ResetPasswordDialog, {}),
+                    },
+                  ]
                 : []),
               ...(restartToUpdate
                 ? [{ label: 'Restart to Update', onClick: restartToUpdate }]

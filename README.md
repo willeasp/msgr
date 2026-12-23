@@ -104,7 +104,7 @@ npm run dev               # API on :4000, app on http://localhost:4200
 
 The app proxies `/graphql` to the API, the same single-address setup production uses. Run `npm run db:migrate` whenever you pull a new migration.
 
-The seed creates six people, all with the password `password123`, and five chats: three direct, the "Project Team" group and `#general`. Erin is in none of them; the e2e makes her its admin.
+The seed creates six people, all with the password `password123`, and five chats: three direct, the "Project Team" group and `#general`. Erin is in none of them; the e2e makes her an admin.
 
 | Email               | Name          |
 | ------------------- | ------------- |
@@ -121,6 +121,8 @@ Signed in, use **File → Invite a Friend…** and send the link. With nobody si
 ```bash
 npm run invite
 ```
+
+Someone forgot their password? An admin (`ADMIN_EMAILS`) picks **Special → Reset a Password…** and sends them the link, which lets them choose a new one.
 
 ## How it's built
 
@@ -167,7 +169,7 @@ Read more:
 | `npm run db:seed`                   | Reset chats and seed test data                                            |
 | `npm run db:setup`                  | migrate + generate + seed                                                 |
 | `npm run invite`                    | Print a single-use sign-up link                                           |
-| `npm run reset-password -- <email>` | Give someone who forgot theirs a new, random password                     |
+| `npm run reset-password -- <email>` | Print a link for someone who forgot their password to choose a new one    |
 
 </details>
 

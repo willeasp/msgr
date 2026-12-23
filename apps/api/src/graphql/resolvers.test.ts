@@ -222,6 +222,61 @@ describe('invites', () => {
   });
 });
 
+describe('password resets', () => {
+  const CREATE = `mutation ($userId: ID!) {
+    createPasswordReset(userId: $userId) { code expiresAt }
+  }`;
+  const RESET = `mutation ($code: String!, $password: String!) {
+    resetPassword(code: $code, password: $password) { token user { name } }
+  }`;
+  const adaRuns = () => world({ admins: ['ada@example.com' as Email] });
+
+  it('let an admin send someone a link that signs them in with a new password', async () => {
+    const { app, ada, grace } = await adaRuns();
+
+    const made = await execute(app, CREATE, {
+      as: ada,
+      variables: { userId: grace.id },
+    });
+    const { code } = made.data?.['createPasswordReset'] as { code: string };
+    const whose = await execute(
+      app,
+      'query ($code: String!) { passwordResetUser(code: $code) { name email } }',
+      { variables: { code } }
+    );
+    const reset = await execute(app, RESET, {
+      variables: { code, password: 'nanoseconds' },
+    });
+
+    expect(whose.data?.['passwordResetUser']).toEqual({
+      name: grace.name,
+      email: grace.email,
+    });
+    const session = reset.data?.['resetPassword'] as { token: string };
+    expect(session).toMatchObject({ user: { name: grace.name } });
+    expect(reset.cookie.set).toHaveBeenCalledWith(session.token);
+    const again = await execute(app, RESET, {
+      variables: { code, password: 'nanoseconds' },
+    });
+    expect(codeOf(again)).toBe('NOT_FOUND');
+    expect(again.cookie.set).not.toHaveBeenCalled();
+  });
+
+  it('are made by nobody but an admin, signed in or not', async () => {
+    const { app, ada, grace } = await adaRuns();
+    const save = vi.spyOn(app.deps.repositories.passwordResets, 'save');
+
+    for (const as of [grace, undefined]) {
+      const made = await execute(app, CREATE, {
+        as,
+        variables: { userId: ada.id },
+      });
+      expect(made.data).toEqual({ createPasswordReset: null });
+    }
+    expect(save).not.toHaveBeenCalled();
+  });
+});
+
 describe('channels', () => {
   it('joins by name, titled with a #, and leaves again', async () => {
     const { app, ada } = await world();

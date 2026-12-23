@@ -13,7 +13,7 @@ npm run lint                # includes the API's layer rule (see below)
 npm run codegen             # after any change to apps/api/src/graphql/schema.ts
 npm run db:migrate          # after any change to apps/api/prisma/schema.prisma
 npm run invite              # print a single-use sign-up link (the first account starts here)
-npm run reset-password -- <email>   # a new random password for someone who forgot theirs
+npm run reset-password -- <email>   # print a link for them to choose a new password (admins make one in the app)
 npm run e2e                 # build, then Playwright against the production build (needs the test Postgres below)
 npm run screenshots         # the same, remaking the README's pictures in docs/screenshots
 npm run measure             # the same, printing what using a chat costs: renders, main-thread time, layouts, memory
@@ -97,7 +97,7 @@ sendMessage: async (_, { input }, ctx) =>
 ```
 apps/frontend/src/
   main.tsx, app/app.tsx  boot and routes: the composition root
-  app/pages/       routes: chat (the desktop), admin (/admin, storage), login, sign-up (/invite/:code), not-found
+  app/pages/       routes: chat (the desktop), admin (/admin, storage), login, sign-up (/invite/:code), reset-password (/reset/:code), not-found
   app/components/  what's on screen: Mac chrome (MenuBar, MacWindow, MacDialog, PixelIcon, SignedIn: the layout of every signed-in route), chat/ windows and dialogs
   app/hooks/       React state and effects: useSignedIn / useChatOnScreen / useAwayFromNewest (what every signed-in view shares), useOutbox (what was sent and isn't in its history yet), useReconnecting, useChatFeed (the live subscriptions), useAlerts, useNotifications, useWatching, useTypists / useSayTyping, useReading, useJoinChannel, useSessionChange, useInstallPrompt, useRestartToUpdate, useOnline, useMedia / useMediaRetry (pictures, movies and sounds by address), useClock (the one clock), useMovie (the movies' one timer), useSoundPlayer (the page's one sound playing), useLongPress (Get Info's gesture), useAppBadge (the app icon's number), usePhone / useMediaQuery
   app/data/        the Apollo client (client.ts), and GraphQL several modules share: the chat list, a chat's header and history, the viewer (me, and whether they're an admin); the only cache writes, recordMessage, recordChat and recordRead; the outbox of messages sent and not yet in their history (outbox.ts); and media fetched from their addresses (media.ts)
@@ -156,6 +156,7 @@ Keep these true; [SECURITY.md](SECURITY.md) explains the model.
 - **Invites are secrets.** Store only their SHA-256 hash; redeem atomically (claim the invite, create the user and link them in one transaction). Reject a bad code before paying for bcrypt.
 - **Throttle guessing.** `login` counts attempts per email through the `Throttle` port.
 - **The admin page is for `ADMIN_EMAILS` only.** `Query.admin` is null for anyone else, and `/admin` then shows the not-found page. Only `Admin.admit` (`domain/admin.ts`) mints an `Admin`, and everything an admin sees hangs off the `Admin` type, so never expose it anywhere else.
+- **Only an admin makes a password reset** ([ADR 0019](docs/adr/0019-admins-reset-passwords.md)). Whoever holds its link can take over the account, so `PasswordResetService.create` takes an `Admin`, and `createPasswordReset` is null for anyone else. Store only the code's hash, one reset per person, for a day; redeem atomically, and reject a bad code before paying for bcrypt. `passwordResetUser` tells only whoever holds a live link whose it is.
 - **A sender's message id is a version 4 UUID, nothing else** (`MessageId.parseChosen`), so no one can claim an id shaped like the server's own. Sending under a stored id answers with that message only its own sender, in its own chat (`MessageService.send`); anyone else hears only that it's taken, never what it holds. Never widen what it accepts.
 - **An upload is its uploader's alone** ([ADR 0018](docs/adr/0018-media-goes-up-before-its-message.md)). Only its uploader's message can take it, nobody can fetch it before that (its address is 404), and a put is checked as a message's media is, read only up to `MAX_UPLOAD_BYTES`, taken only from someone signed in and never from another site's page (a browser's `Origin` must be `CORS_ORIGIN` or the address it asked), and nobody has more than `UPLOADS_KEPT_EACH` waiting. Never serve an upload, nor let a send take another's.
 - **GIPHY only through the server.** The browser asks this server, never GIPHY, and the key never leaves it. `/giphy/media?url=…` (`graphql/gifs.ts`) serves only someone signed in, fetches only from GIPHY's own media hosts over https, every redirect included (`GiphyMedia.parse`, `domain/gif.ts`), and passes on only stills and MP4s, up to 8 MB. Never loosen it.

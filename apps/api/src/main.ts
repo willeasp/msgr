@@ -19,6 +19,7 @@ import { PrismaClient } from './infrastructure/prisma/client.js';
 import { migrate } from './infrastructure/prisma/migrations.js';
 import { prismaRepositories } from './infrastructure/prisma/repositories.js';
 import { prismaStorageGauge } from './infrastructure/prisma/storage-gauge.js';
+import { randomResetCodes } from './infrastructure/reset-codes.js';
 import { createMemoryThrottle } from './infrastructure/throttle.js';
 import { createJwtTokenService } from './infrastructure/token-service.js';
 import { createMemoryWatching } from './infrastructure/watching.js';
@@ -87,6 +88,7 @@ const server = await startServer(
     typingEvents: createPubSubTypingEvents(),
     clock,
     inviteCodes: randomInviteCodes,
+    resetCodes: randomResetCodes,
     // Ten tries per email every fifteen minutes is plenty for a person and
     // hopeless for someone guessing passwords.
     throttle: createMemoryThrottle({

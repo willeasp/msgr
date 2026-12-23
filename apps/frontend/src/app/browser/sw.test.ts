@@ -145,7 +145,14 @@ describe('the shell (public/sw.js)', () => {
     const ask = await deploy(env, 'v1', build(network, 'v1'));
     network.down = new Set(['/index.html', '/assets/index-v1.js']);
 
-    for (const route of ['/', '/c123', '/invite/abc', '/login', '/admin']) {
+    for (const route of [
+      '/',
+      '/c123',
+      '/invite/abc',
+      '/reset/abc',
+      '/login',
+      '/admin',
+    ]) {
       expect(await ask(route, { mode: 'navigate' })).toContain('index-v1.js');
     }
     expect(await ask('/assets/index-v1.js')).toBe('app v1');

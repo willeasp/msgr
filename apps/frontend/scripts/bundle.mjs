@@ -8,8 +8,9 @@ import { join, relative } from 'node:path';
 import { brotliCompressSync, gzipSync, constants } from 'node:zlib';
 
 /**
- * The first load's JavaScript, gzipped, in kB: measured at 167.3, of which
- * React, Apollo and the router are 118 (165.4 before messages showed the
+ * The first load's JavaScript, gzipped, in kB: measured at 168.3, of which
+ * React, Apollo and the router are 118 (168.0 before an admin could reset a
+ * password, ADR 0019: its route, menu item and operations; 165.4 before messages showed the
  * moment they were sent, with Not Sent. and Try Again, and a chat said
  * Reconnecting…, ADR 0016; 162.7 before a history kept its
  * place, named its days and fetched earlier pages, ADR 0015; 159.7 before a
@@ -18,7 +19,7 @@ import { brotliCompressSync, gzipSync, constants } from 'node:zlib';
  * once (rather than through app/components/dialogs.tsx or a lazy route) is a
  * kilobyte or more, and fails here.
  */
-const BUDGET_KB = 168;
+const BUDGET_KB = 169;
 
 const dist = new URL('../dist/', import.meta.url).pathname;
 const html = readFileSync(join(dist, 'index.html'), 'utf8');

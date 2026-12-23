@@ -56,6 +56,8 @@ export const resolvers: Resolvers = {
       ),
     inviteRedeemable: (_, { code }, ctx) =>
       ctx.services.invites.isRedeemable(code),
+    passwordResetUser: (_, { code }, ctx) =>
+      ctx.services.passwordResets.userOf(code),
     admin: (_, __, ctx) => ctx.viewer && ctx.services.admin.admit(ctx.viewer),
   },
 
@@ -76,6 +78,17 @@ export const resolvers: Resolvers = {
     },
     createInvite: (_, __, ctx) =>
       ctx.services.invites.create(requireViewer(ctx)),
+    createPasswordReset: async (_, { userId }, ctx) => {
+      const admin = ctx.viewer && ctx.services.admin.admit(ctx.viewer);
+      return (
+        admin && unwrap(await ctx.services.passwordResets.create(admin, userId))
+      );
+    },
+    resetPassword: async (_, input, ctx) => {
+      const session = unwrap(await ctx.services.passwordResets.redeem(input));
+      startSession(ctx, session);
+      return session;
+    },
     findOrCreateChat: async (_, { participantId }, ctx) =>
       unwrap(
         await ctx.services.chats.openDirect(requireViewer(ctx), participantId)

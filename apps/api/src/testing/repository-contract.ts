@@ -14,6 +14,7 @@ import {
   type MessageContent,
   type NewMessage,
 } from '../domain/message.js';
+import { newPasswordReset, type ResetCode } from '../domain/password-reset.js';
 import type { PushSubscription } from '../domain/push.js';
 import type { Upload } from '../domain/upload.js';
 import { UNREAD_LIMIT, type Read, type UnreadTotal } from '../domain/read.js';
@@ -152,35 +153,6 @@ export function repositoryContract(
           avatar: null,
         })
       ).toEqual({ ...ada, name: 'Countess', avatar: null });
-    });
-
-    it('saves a password for one email alone, and for nobody unknown', async () => {
-      const ada = await fixtures.user({
-        name: 'Ada',
-        email: 'ada@example.com',
-        passwordHash: 'old' as PasswordHash,
-      });
-      const grace = await fixtures.user({
-        name: 'Grace',
-        email: 'grace@navy.mil',
-        passwordHash: 'hers' as PasswordHash,
-      });
-      const { users } = repositories;
-      const digest = 'new' as PasswordHash;
-
-      expect(await users.savePassword(ada.email, digest)).toEqual(ada);
-      expect(
-        await users.savePassword(email('nobody@example.com'), digest)
-      ).toBeNull();
-
-      expect(await users.findCredentials(ada.email)).toEqual({
-        user: ada,
-        passwordHash: 'new',
-      });
-      expect(await users.findCredentials(grace.email)).toEqual({
-        user: grace,
-        passwordHash: 'hers',
-      });
     });
 
     it('matches % and _ literally', async () => {
@@ -371,6 +343,91 @@ export function repositoryContract(
       expect(
         (await repositories.chats.findByParticipant(ada.id)).map(({ id }) => id)
       ).toEqual([group.id, general.id]);
+    });
+  });
+
+  describe('password resets', () => {
+    const now = new Date('2030-01-01T00:00:00.000Z');
+    const later = (hours: number) =>
+      new Date(now.getTime() + hours * 60 * 60 * 1000);
+    const code = (n: number) => `reset-code-${n}`.padEnd(22, '0') as ResetCode;
+    const digest = (name: string) => `hash-of-${name}` as PasswordHash;
+    const passwordOf = async (user: User) =>
+      (await repositories.users.findCredentials(user.email))?.passwordHash;
+
+    it('spend a code once, on a new password for its user alone', async () => {
+      const { passwordResets } = repositories;
+      const ada = await fixtures.user({
+        name: 'Ada',
+        passwordHash: digest('old'),
+      });
+      const grace = await fixtures.user({
+        name: 'Grace',
+        passwordHash: digest('hers'),
+      });
+      await passwordResets.save(newPasswordReset(code(1), ada.id, now));
+      await passwordResets.save(newPasswordReset(code(2), grace.id, now));
+
+      expect(await passwordResets.findUser(code(1), later(1))).toEqual(ada);
+      expect(
+        await passwordResets.redeem(code(1), digest('new'), later(1))
+      ).toEqual(ada);
+      expect(
+        await passwordResets.redeem(code(1), digest('newer'), later(1))
+      ).toBeNull();
+
+      expect(await passwordResets.findUser(code(1), later(1))).toBeNull();
+      expect(await passwordOf(ada)).toBe('hash-of-new');
+      expect(await passwordOf(grace)).toBe('hash-of-hers');
+      expect(await passwordResets.findUser(code(2), later(1))).toEqual(grace);
+    });
+
+    it('let in only one of two at once', async () => {
+      const ada = await fixtures.user({ name: 'Ada' });
+      await repositories.passwordResets.save(
+        newPasswordReset(code(1), ada.id, now)
+      );
+
+      const both = await Promise.all(
+        ['one', 'two'].map((name) =>
+          repositories.passwordResets.redeem(code(1), digest(name), later(1))
+        )
+      );
+
+      expect(both.filter((user) => user !== null)).toEqual([ada]);
+      expect(await passwordOf(ada)).toBe(
+        both[0] ? 'hash-of-one' : 'hash-of-two'
+      );
+    });
+
+    it('keep only the newest for each person', async () => {
+      const { passwordResets } = repositories;
+      const ada = await fixtures.user({ name: 'Ada' });
+      await passwordResets.save(newPasswordReset(code(1), ada.id, now));
+      await passwordResets.save(newPasswordReset(code(2), ada.id, now));
+
+      expect(await passwordResets.findUser(code(1), later(1))).toBeNull();
+      expect(await passwordResets.findUser(code(2), later(1))).toEqual(ada);
+    });
+
+    it('are nothing once expired, or unknown', async () => {
+      const { passwordResets } = repositories;
+      const ada = await fixtures.user({
+        name: 'Ada',
+        passwordHash: digest('old'),
+      });
+      await passwordResets.save(newPasswordReset(code(1), ada.id, now));
+
+      for (const [tried, at] of [
+        [code(1), later(24)],
+        [code(9), later(1)],
+      ] as const) {
+        expect(await passwordResets.findUser(tried, at)).toBeNull();
+        expect(
+          await passwordResets.redeem(tried, digest('new'), at)
+        ).toBeNull();
+      }
+      expect(await passwordOf(ada)).toBe('hash-of-old');
     });
   });
 

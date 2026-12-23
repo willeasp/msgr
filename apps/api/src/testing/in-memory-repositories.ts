@@ -21,6 +21,7 @@ import {
 import type { PushSubscription } from '../domain/push.js';
 import { UNREAD_LIMIT, type Read } from '../domain/read.js';
 import type { Upload } from '../domain/upload.js';
+import type { PasswordReset } from '../domain/password-reset.js';
 import { err, ok } from '../domain/result.js';
 import {
   Email,
@@ -53,6 +54,11 @@ export function createInMemoryRepositories(): {
     const record = invites.get(code);
     return !!record && !record.used && at < record.invite.expiresAt;
   };
+  const resets = new Map<UserId, PasswordReset>();
+  const liveReset = (code: string, at: Date) =>
+    [...resets.values()].find(
+      (reset) => reset.code === code && at < reset.expiresAt
+    );
   const messages: Message[] = [];
   // Each message's picture, movie or sound bytes, kept apart as in Postgres.
   const media = new Map<MessageId, MessageMedia>();
@@ -128,15 +134,6 @@ export function createInMemoryRepositories(): {
         if (!record) throw new Error(`Unknown user ${id}`);
         const user = { ...record.user, name, avatar };
         users.set(id, { ...record, user });
-        return user;
-      },
-
-      savePassword: async (email, passwordHash) => {
-        const user = [...users.values()].find(
-          (u) => u.user.email === email
-        )?.user;
-        if (!user) return null;
-        users.set(user.id, { user, passwordHash });
         return user;
       },
     },
@@ -243,6 +240,27 @@ export function createInMemoryRepositories(): {
         users.set(user.id, { user, passwordHash });
         invites.set(code, { ...record, used: true });
         return ok({ user, invitedBy: record.invite.invitedBy });
+      },
+    },
+
+    passwordResets: {
+      save: async (reset) => {
+        requireUser(reset.userId);
+        resets.set(reset.userId, reset);
+      },
+
+      findUser: async (code, at) => {
+        const reset = liveReset(code, at);
+        return (reset && users.get(reset.userId)?.user) ?? null;
+      },
+
+      redeem: async (code, passwordHash, at) => {
+        const reset = liveReset(code, at);
+        const user = reset && users.get(reset.userId)?.user;
+        if (!user) return null;
+        resets.delete(user.id);
+        users.set(user.id, { user, passwordHash });
+        return user;
       },
     },
 

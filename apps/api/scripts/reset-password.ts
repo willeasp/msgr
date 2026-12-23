@@ -1,11 +1,13 @@
-// Gives someone who forgot their password a new, random one, and prints it to
-// pass on to them: `npm run reset-password -- ada@example.com`.
-import { randomBytes } from 'node:crypto';
+// Prints a single-use link for someone who forgot their password to choose a
+// new one: `npm run reset-password -- ada@example.com`. Admins make the same
+// link in the app; this one is for an admin who forgot their own.
 import { existsSync } from 'node:fs';
-import { Email, NewPassword } from '../src/domain/user.js';
-import { hashPassword } from '../src/infrastructure/password-hasher.js';
+import { newPasswordReset } from '../src/domain/password-reset.js';
+import { Email } from '../src/domain/user.js';
 import { PrismaClient } from '../src/infrastructure/prisma/client.js';
+import { prismaPasswordResetRepository } from '../src/infrastructure/prisma/password-reset.repository.js';
 import { prismaUserRepository } from '../src/infrastructure/prisma/user.repository.js';
+import { randomResetCodes } from '../src/infrastructure/reset-codes.js';
 
 const envFile = new URL('../.env', import.meta.url);
 if (existsSync(envFile)) process.loadEnvFile(envFile);
@@ -18,19 +20,18 @@ function fail(reason: string): never {
 const email = Email.parse(process.argv[2] ?? '');
 if (!email.ok) fail('Usage: npm run reset-password -- <their email>');
 
-// 80 random bits as five groups of hex: easy to read out and to type.
-const groups = randomBytes(10).toString('hex').match(/.{4}/g) ?? [];
-const password = NewPassword.parse(groups.join('-'));
-if (!password.ok) throw new Error(password.error.reason);
-
 const db = new PrismaClient();
-const user = await prismaUserRepository(db).savePassword(
-  email.value,
-  await hashPassword(password.value)
-);
+const found = await prismaUserRepository(db).findCredentials(email.value);
+if (!found) fail(`Nobody has signed up with ${email.value}.`);
+const { user } = found;
+const reset = newPasswordReset(randomResetCodes(), user.id, new Date());
+await prismaPasswordResetRepository(db).save(reset);
 await db.$disconnect();
 
-if (!user) fail(`Nobody has signed up with ${email.value}.`);
+const site = process.env['CORS_ORIGIN'] ?? 'http://localhost:4200';
 console.log(
-  `🔑 New password for ${user.name} (${user.email}):\n   ${password.value}`
+  `🔑 New password link for ${
+    user.name
+  }, single use, valid until ${reset.expiresAt.toUTCString()}:\n` +
+    `   ${site}/reset/${reset.code}`
 );

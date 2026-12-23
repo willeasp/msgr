@@ -25,6 +25,7 @@ import type {
   NewMessage,
 } from '../domain/message.js';
 import type { Page } from '../domain/page.js';
+import type { PasswordReset, ResetCode } from '../domain/password-reset.js';
 import type { Push, PushSubscription } from '../domain/push.js';
 import type { Read, Unread, UnreadTotal } from '../domain/read.js';
 import type { Result } from '../domain/result.js';
@@ -57,8 +58,6 @@ export interface UserRepository {
   findCredentials(email: Email): Promise<Credentials | null>;
   /** Replaces the user's name and picture; the user as they are now. */
   saveProfile(id: UserId, profile: Profile): Promise<User>;
-  /** Replaces the password of whoever has this email; null if nobody does. */
-  savePassword(email: Email, passwordHash: PasswordHash): Promise<User | null>;
   /** Name or email contains `term` (case-insensitive), ordered by name. */
   search(
     term: SearchTerm,
@@ -183,6 +182,23 @@ export interface InviteRepository {
   >;
 }
 
+/** Ways back in for people who forgot their passwords, at most one each. */
+export interface PasswordResetRepository {
+  /** Keeps the reset, in place of any its user had. */
+  save(reset: PasswordReset): Promise<void>;
+  /** Whose reset the code is; null once it's used, replaced or, at `at`, expired. */
+  findUser(code: ResetCode, at: Date): Promise<User | null>;
+  /**
+   * Spends the reset on a new password for its user, atomically; null, and
+   * nothing changed, for a used, replaced, expired or unknown one.
+   */
+  redeem(
+    code: ResetCode,
+    passwordHash: PasswordHash,
+    at: Date
+  ): Promise<User | null>;
+}
+
 /** A browser's push subscription, and the user it notifies. */
 export interface OwnedPushSubscription {
   readonly userId: UserId;
@@ -205,6 +221,7 @@ export interface Repositories {
   readonly uploads: UploadRepository;
   readonly reads: ReadRepository;
   readonly invites: InviteRepository;
+  readonly passwordResets: PasswordResetRepository;
   readonly pushSubscriptions: PushSubscriptionRepository;
 }
 
@@ -291,6 +308,9 @@ export interface GiphyFile {
 /** A fresh, unguessable invite code. */
 export type InviteCodes = () => InviteCode;
 
+/** A fresh, unguessable password reset code. */
+export type ResetCodes = () => ResetCode;
+
 /** Counts attempts per key and refuses a key that has had too many lately. */
 export interface Throttle {
   /** Records an attempt; `false` if `key` is already over its limit. */
@@ -313,6 +333,7 @@ export interface Dependencies {
   readonly typingEvents: TypingEvents;
   readonly clock: Clock;
   readonly inviteCodes: InviteCodes;
+  readonly resetCodes: ResetCodes;
   readonly throttle: Throttle;
   readonly linkPreviewer: LinkPreviewer;
   /** Null while GIFs are off: the server has no GIPHY_API_KEY. */

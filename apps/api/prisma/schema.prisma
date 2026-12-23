@@ -23,6 +23,7 @@ model User {
   uploads           Upload[]
   readMarks         ReadMark[]
   readPoints        ReadPoint[]
+  passwordReset     PasswordReset?
   createdAt         DateTime           @default(now())
   updatedAt         DateTime           @updatedAt
 }
@@ -146,6 +147,17 @@ model Invite {
   usedById    String?   @unique
   usedBy      User?     @relation("InviteUsed", fields: [usedById], references: [id], onDelete: SetNull)
   createdAt   DateTime  @default(now())
+}
+
+/// A single-use way back in for someone who forgot their password (ADR 0019),
+/// one each: a new one replaces it, and using it deletes it. Stores a hash of
+/// the code, never the code itself.
+model PasswordReset {
+  userId    String   @id
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  /// SHA-256 of the code, hex.
+  codeHash  String   @unique
+  expiresAt DateTime
 }
 
 /// One browser's Web Push subscription, and the user it notifies.
