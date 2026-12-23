@@ -11,6 +11,7 @@ import { AsyncLocalStorageContextManager } from '@opentelemetry/context-async-ho
 import { OTLPLogExporter } from '@opentelemetry/exporter-logs-otlp-proto';
 import { OTLPMetricExporter } from '@opentelemetry/exporter-metrics-otlp-proto';
 import { OTLPTraceExporter } from '@opentelemetry/exporter-trace-otlp-proto';
+import { CompressionAlgorithm } from '@opentelemetry/otlp-exporter-base';
 import { resourceFromAttributes } from '@opentelemetry/resources';
 import {
   BatchLogRecordProcessor,
@@ -76,6 +77,8 @@ function otlpExporters({ endpoint, headers }: TelemetryDestination): Exporters {
   const to = (signal: string) => ({
     url: `${endpoint}/v1/${signal}`,
     headers: { ...headers },
+    // Every series goes again each minute, and the host counts what's sent.
+    compression: CompressionAlgorithm.GZIP,
   });
   return {
     spans: new OTLPTraceExporter(to('traces')),

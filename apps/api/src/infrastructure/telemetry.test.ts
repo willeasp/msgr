@@ -161,12 +161,13 @@ describe('telemetry', () => {
     expect(console.error).toBe(written);
   });
 
-  it('posts each signal to its own path with the headers it was given', async () => {
-    const asked: { path?: string; authorization?: string }[] = [];
+  it('posts each signal to its own path, squeezed, with the headers it was given', async () => {
+    const asked: Record<string, string | undefined>[] = [];
     const grafana = createServer((req, res) => {
       asked.push({
         path: req.url,
         authorization: req.headers.authorization,
+        encoding: req.headers['content-encoding'],
       });
       req.resume().on('end', () => res.end());
     });
@@ -190,6 +191,7 @@ describe('telemetry', () => {
         ['traces', 'metrics', 'logs'].map((signal) => ({
           path: `/otlp/v1/${signal}`,
           authorization: 'Basic abc',
+          encoding: 'gzip',
         }))
       )
     );
