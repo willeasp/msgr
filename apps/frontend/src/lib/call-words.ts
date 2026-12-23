@@ -1,4 +1,5 @@
 import type { CallState, Over } from './call';
+import type { Size } from './full-size';
 
 /*
  * What a call says of itself on screen, and how its pictures are laid out.
@@ -80,10 +81,18 @@ export const layoutFor = (people: number): Layout =>
     ? { across: 2, side: 128 }
     : { across: 3, side: 128 };
 
+/** What `people` side by side take at twice their size, for a window that has room for it. */
+export function doubled(people: number, gap: number): Size {
+  const { across, side } = layoutFor(people);
+  const down = Math.ceil(Math.max(1, people) / across);
+  const taken = (count: number) => count * side * 2 + (count - 1) * gap;
+  return { width: taken(across), height: taken(down) };
+}
+
 /** The largest layout for `people` in a room, on a phone: as many across as makes them largest. */
 export function fitting(
   people: number,
-  room: { readonly width: number; readonly height: number },
+  room: Size,
   gap: number
 ): { readonly across: number; readonly size: number } {
   let best = { across: 1, size: 0 };

@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   costWords,
+  doubled,
   fitting,
   layoutFor,
   overWords,
@@ -77,6 +78,12 @@ describe('how the others’ pictures are laid out', () => {
     expect(layoutFor(1)).toEqual({ across: 1, side: 256 });
     expect(layoutFor(4)).toEqual({ across: 2, side: 128 });
     expect(layoutFor(7)).toEqual({ across: 3, side: 128 });
+  });
+
+  it('says what they take at twice the size', () => {
+    expect(doubled(1, 9)).toEqual({ width: 512, height: 512 });
+    expect(doubled(3, 9)).toEqual({ width: 521, height: 521 });
+    expect(doubled(5, 9)).toEqual({ width: 786, height: 521 });
   });
 
   it('makes them as large as a phone’s screen has room for', () => {

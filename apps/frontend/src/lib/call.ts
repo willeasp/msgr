@@ -34,7 +34,7 @@ import { createPeer, KEPT, type Brought, type Moment } from './call-peer';
  * server until then or whenever it's gone. Nothing is ever sent again.
  */
 
-/** Our line to the server (data/call-line.ts). */
+/** Our line to the server (data/call.ts). */
 export interface Line {
   say(said: CallSaid): void;
   /** A packet, for the page in `seat`. */

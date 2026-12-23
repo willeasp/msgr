@@ -19,7 +19,14 @@ const ACTIVE = ['msgr-active', '/msgr-active.json'];
 /** Links people are sent that not every shell has known. */
 const LINKS = ['/reset/'];
 /** Answered by the server alone, never from the shell: media included. */
-const SERVER = ['/graphql', '/healthz', '/media/', '/avatars/', '/giphy/'];
+const SERVER = [
+  '/graphql',
+  '/healthz',
+  '/media/',
+  '/avatars/',
+  '/giphy/',
+  '/calls/',
+];
 
 self.addEventListener('install', (event) => {
   event.waitUntil(

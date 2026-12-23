@@ -53,7 +53,7 @@
     display: none;
   }
 
-  .status {
+  .status:has([role='status']) {
     grid-column: 2;
     justify-self: center;
     margin-right: 0;

@@ -1,4 +1,5 @@
 import { useApolloClient } from '@apollo/client/react';
+import { useEffect } from 'react';
 import Button from '../../../sacred/components/Button';
 import { showCall, useCall } from '../../hooks/use-call';
 import { useCallCamera } from '../../hooks/use-call-camera';
@@ -20,6 +21,8 @@ export function CallStrip({
   const client = useApolloClient();
   const current = useCall();
   const { camera } = useCallCamera();
+  // Here before it's pressed: phones let a page make sound only from the press itself.
+  useEffect(() => void goingOn().catch(() => undefined), []);
   const ours = current?.callId === call.id && !current.over;
   if (ours && current.shown) return null;
   const count = call.people.length;

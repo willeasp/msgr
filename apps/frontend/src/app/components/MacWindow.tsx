@@ -7,6 +7,8 @@ import { PixelText } from './PixelText';
 
 interface MacWindowProps {
   title: string;
+  /** What it's called aloud, where its title alone is another window's too. */
+  label?: string;
   /** Puts a close box in the title bar; on a phone, a back button. */
   onClose?: () => void;
   /** At the right of the title bar, across the stripes from the close box; on a phone, in the info line. */
@@ -17,7 +19,7 @@ interface MacWindowProps {
   action?: React.ReactNode;
   /** Stretch to the height of the space it sits in. */
   fill?: boolean;
-  /** Opened over everything, through Sacred's modal stack, rather than placed on a page. */
+  /** Over everything, and all there is to use until it goes, rather than placed on a page. */
   modal?: boolean;
   children: React.ReactNode;
 }
@@ -29,6 +31,7 @@ interface MacWindowProps {
  */
 export function MacWindow({
   title,
+  label = title,
   onClose,
   status,
   info,
@@ -43,7 +46,7 @@ export function MacWindow({
     <Window
       role={modal ? 'dialog' : 'region'}
       aria-modal={modal || undefined}
-      aria-label={title}
+      aria-label={label}
       style={fill ? { height: '100%' } : undefined}
     >
       <header className={styles.titleBar}>
@@ -64,7 +67,7 @@ export function MacWindow({
               type="button"
               className={styles.closeBox}
               onClick={onClose}
-              aria-label={`Close ${title}`}
+              aria-label={`Close ${label}`}
             />
           ))}
         <h2 className={styles.title}>

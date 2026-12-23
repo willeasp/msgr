@@ -3,6 +3,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import type { CallState, OnCall, Person } from '../../../lib/call';
 import {
   costWords,
+  doubled,
   fitting,
   layoutFor,
   needsReading,
@@ -22,7 +23,8 @@ import {
   type CurrentCall,
 } from '../../hooks/use-call';
 import { useDragged } from '../../hooks/use-dragged';
-import { useElapsed } from '../../hooks/use-elapsed';
+import { useEachSecond } from '../../hooks/use-each-second';
+import { useMediaQuery } from '../../hooks/use-media-query';
 import { usePhone } from '../../hooks/use-phone';
 import { useSignedIn } from '../../hooks/use-signed-in';
 import { TELEPHONE } from '../dialog-icons';
@@ -34,6 +36,8 @@ import styles from './CallWindow.module.css';
 
 /** Pixels between two pictures. */
 const GAP = 9;
+/** What the window has around the others' pictures, and above it: our own, its bars, the menu bar. */
+const AROUND = { width: 180, height: 180 };
 /** How long a call that's over says why, when there's nothing to do about it. */
 const SAID_MS = 3000;
 
@@ -49,7 +53,15 @@ export function CallWindow({ call }: { call: CurrentCall }) {
   const isPhone = usePhone();
   const { data } = useQuery(GET_CHAT_DATA, { variables: { chatId } });
   const state = useCallState(engine);
-  const [zoomed, setZoomed] = useState(false);
+  const [zooming, setZoomed] = useState(false);
+  // Twice as large wherever there's room for all of it.
+  const large = doubled(state?.people.length ?? 1, GAP);
+  const roomy = useMediaQuery(
+    `(min-width: ${large.width + AROUND.width}px) and (min-height: ${
+      large.height + AROUND.height
+    }px)`
+  );
+  const zoomed = zooming && roomy;
   const frame = useRef<HTMLDivElement>(null);
   useDragged(frame, !isPhone);
   // Whoever pressed Call or Answer goes on from here.
@@ -61,14 +73,15 @@ export function CallWindow({ call }: { call: CurrentCall }) {
       ref={frame}
       tabIndex={-1}
       className={isPhone ? styles.phone : styles.desktop}
-      data-zoomed={zoomed || undefined}
     >
       <MacWindow
         title={title}
+        label={`Call: ${title}`}
         onClose={() => (isPhone && !over ? showCall(false) : leaveCall())}
         status={
           !isPhone &&
-          !over && (
+          !over &&
+          roomy && (
             <button
               type="button"
               className={styles.zoom}
@@ -77,8 +90,9 @@ export function CallWindow({ call }: { call: CurrentCall }) {
             />
           )
         }
-        info={<CallInfo engine={engine} state={state} over={over} />}
+        info={!over && <CallInfo engine={engine} state={state} />}
         fill={isPhone}
+        modal={isPhone}
       >
         {over ? (
           <CallOver chatId={chatId} over={over} camera={call.camera} />
@@ -98,19 +112,21 @@ export function CallWindow({ call }: { call: CurrentCall }) {
   );
 }
 
-/** Under the title: what the call waits for, or how long it has been; and what it costs. */
+/** Under the title: what the call waits for, how long it has been, and what it costs. */
 function CallInfo({
   engine,
   state,
-  over,
 }: {
   engine: OnCall | null;
   state: CallState | null;
-  over: Ending | null;
 }) {
-  // Each second, with what it costs.
-  const elapsed = useElapsed(over ? null : state?.since ?? null);
-  const waiting = over ? null : waitingWords(state);
+  const since = state?.since ?? null;
+  const figures = useEachSecond(
+    since === null || !engine
+      ? null
+      : () => ({ elapsed: performance.now() - since, cost: engine.cost() })
+  );
+  const waiting = waitingWords(state);
   return (
     <>
       <span role="status" className={styles.waiting}>
@@ -120,12 +136,11 @@ function CallInfo({
             {waiting}
           </>
         )}
-        {over && 'Call over'}
       </span>
-      {elapsed !== null && (
+      {figures && (
         <span className={styles.figures}>
-          <span>{lasted(elapsed)}</span>
-          {engine && <span>{costWords(engine.cost())}</span>}
+          <span>{lasted(figures.elapsed)}</span>
+          <span>{costWords(figures.cost)}</span>
         </span>
       )}
     </>
@@ -155,11 +170,9 @@ function Others({
   const layout = layoutFor(count);
   const fit = fitting(count, space, GAP);
   const across = isPhone ? fit.across : layout.across;
-  const size = isPhone
-    ? fullSize(SQUARE, { width: fit.size, height: fit.size }, pixelRatio())
-        .width
-    : layout.side * (zoomed ? 2 : 1);
-  const dots = size > 160 ? 256 : 128;
+  const side = isPhone ? fit.size : layout.side * (zoomed ? 2 : 1);
+  const dots = side > 160 ? 256 : 128;
+  const size = isPhone ? wholeDots(dots, side) : side;
   const theirs = (id: string): Known =>
     known.find((person) => person.id === id) ?? { id, name: 'Someone' };
   const awaited = known.filter(({ id }) => id !== viewer.id);
@@ -211,8 +224,13 @@ function Others({
   );
 }
 
-const SQUARE = { width: 256, height: 256 };
-const pixelRatio = () => window.devicePixelRatio || 1;
+/** The most of `side` that `dots` fill in whole screen pixels each, when that loses little. */
+const wholeDots = (dots: number, side: number) =>
+  fullSize(
+    { width: dots, height: dots },
+    { width: side, height: side },
+    window.devicePixelRatio || 1
+  ).width;
 
 /** An element's size, as it changes, while `active`. */
 function useRoom(
@@ -259,7 +277,7 @@ function Ours({ call }: { call: CurrentCall }) {
           theme="SECONDARY"
           aria-pressed={muted}
           onClick={() => mute(!muted)}
-          disabled={unheard}
+          isDisabled={unheard}
         >
           Mute
         </Button>

@@ -1,6 +1,6 @@
 import { lasted } from '../../lib/time';
 import { showCall, useCall, useCallState } from '../hooks/use-call';
-import { useElapsed } from '../hooks/use-elapsed';
+import { useEachSecond } from '../hooks/use-each-second';
 import styles from './CallStatus.module.css';
 import { PHONE } from './icons';
 import { PixelIcon } from './PixelIcon';
@@ -12,7 +12,10 @@ import { PixelIcon } from './PixelIcon';
 export function CallStatus() {
   const call = useCall();
   const state = useCallState(call?.engine ?? null);
-  const elapsed = useElapsed(state?.since ?? null);
+  const since = state?.since ?? null;
+  const elapsed = useEachSecond(
+    since === null ? null : () => performance.now() - since
+  );
   if (!call || call.over) return null;
   return (
     <button

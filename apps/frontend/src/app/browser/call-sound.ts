@@ -5,7 +5,8 @@ import soundUrl from './call-sound.worklet?worker&url';
 
 /*
  * A call's speaker and microphone, for the page's audio alone, which holds
- * them while it's calling (lib/audio.ts): both on one worklet, whose moments keep the call's time.
+ * them while it's calling (lib/audio.ts): both on one worklet, whose moments
+ * keep the call's time.
  */
 
 /** Without a moment for so long the audio thread stands still, and a timer keeps the time. */

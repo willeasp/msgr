@@ -8,7 +8,7 @@
 
 /* Where a desk accessory opens, clear of the menu bar; then wherever it's dragged. */
 .desktop {
-  top: calc(var(--line) * 3);
+  top: calc(var(--line) * 5);
   right: 4ch;
   max-width: calc(100vw - 4ch);
 
@@ -119,7 +119,8 @@
   flex-direction: column;
   flex-shrink: 0;
   gap: var(--line);
-  width: 128px;
+  /* Our own picture's 128, its frame and the room around it. */
+  width: 147px;
   padding: 9px;
   border-left: 1px solid var(--ink);
 }
@@ -140,9 +141,8 @@
     color: var(--paper);
   }
 
-  & button:disabled {
-    opacity: 0.45;
-    cursor: default;
+  & button {
+    white-space: nowrap;
   }
 }
 
@@ -167,7 +167,17 @@
     display: grid;
     flex: 1;
     grid-template-columns: 1fr 1fr;
-    align-content: end;
+    align-content: center;
+
+    & button {
+      min-width: 0;
+      padding: 0 1ch;
+    }
+
+    /* Always under the thumb, whatever is beside it. */
+    & > :last-child {
+      grid-column: 2;
+    }
   }
 }
 
