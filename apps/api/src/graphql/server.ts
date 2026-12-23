@@ -28,12 +28,17 @@ import {
   type SessionCookie,
 } from './context.js';
 import { boundedQueries } from './bounded-queries.js';
-import { maskDefect, maskDefects } from './errors.js';
+import { answerFailure, maskDefect, maskDefects } from './errors.js';
 import { serveGiphy } from './gifs.js';
 import { serveMedia } from './media.js';
 import { oneThingPerMutation } from './one-thing-per-mutation.js';
 import { resolvers } from './resolvers.js';
 import { typeDefs } from './schema.js';
+import {
+  measureOperations,
+  measureRequests,
+  measureSockets,
+} from './telemetry.js';
 
 export const schema = makeExecutableSchema({ typeDefs, resolvers });
 
@@ -79,6 +84,7 @@ export async function startServer(
   const app = express();
   const httpServer = createServer(app);
   app.disable('x-powered-by');
+  app.use(measureRequests());
 
   app.use((_, res, next) => {
     res.set({
@@ -104,6 +110,13 @@ export async function startServer(
     res.set('Cache-Control', 'no-store').status(204).end();
   });
 
+  // Sockets carry subscriptions, a few hundred bytes; messages go over HTTP.
+  const sockets = new WebSocketServer({
+    server: httpServer,
+    path: PATH,
+    maxPayload: 64 * 1024,
+  });
+  measureSockets(() => sockets.clients.size);
   const subscriptions = useServer(
     {
       schema,
@@ -166,12 +179,7 @@ export async function startServer(
           cache: false,
         }),
     },
-    // Sockets carry subscriptions, a few hundred bytes; messages go over HTTP.
-    new WebSocketServer({
-      server: httpServer,
-      path: PATH,
-      maxPayload: 64 * 1024,
-    })
+    sockets
   );
 
   const apollo = new ApolloServer<Context>({
@@ -181,6 +189,7 @@ export async function startServer(
     // main.ts stops the server itself, after any migration under way.
     stopOnTerminationSignals: false,
     plugins: [
+      measureOperations(schema),
       ApolloServerPluginDrainHttpServer({ httpServer }),
       {
         async serverWillStart() {
@@ -216,6 +225,7 @@ export async function startServer(
         }),
     })
   );
+  app.use(PATH, answerFailure);
 
   // Pictures', movies' and sounds' bytes, at addresses of their own, and
   // GIPHY's, fetched for whoever is signed in; and a message's, put there

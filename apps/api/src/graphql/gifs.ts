@@ -1,15 +1,10 @@
-import {
-  Router,
-  type ErrorRequestHandler,
-  type Express,
-  type Request,
-  type Response,
-} from 'express';
+import { Router, type Express, type Request, type Response } from 'express';
 import { Readable } from 'node:stream';
 import { pipeline } from 'node:stream/promises';
 import type { Dependencies } from '../application/ports.js';
 import type { GiphyMedia } from '../domain/gif.js';
 import { createContext, noCookie } from './context.js';
+import { answerFailure } from './errors.js';
 
 /*
  * GIPHY's stills and movies, fetched by this server for whoever is signed in,
@@ -60,11 +55,7 @@ export function serveGiphy(
   });
   app.use(routes);
   app.use('/giphy', (_req: Request, res: Response) => missing(res));
-  // A defect's own words never reach a client: see graphql/errors.ts.
-  app.use('/giphy', ((error, _req, res, _next) => {
-    console.error(error);
-    res.set('Cache-Control', 'no-store').status(500).end();
-  }) satisfies ErrorRequestHandler);
+  app.use('/giphy', answerFailure);
 }
 
 function missing(res: Response): void {

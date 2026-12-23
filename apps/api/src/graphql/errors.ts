@@ -1,4 +1,5 @@
 import { unwrapResolverError } from '@apollo/server/errors';
+import type { ErrorRequestHandler } from 'express';
 import { GraphQLError, type GraphQLFormattedError } from 'graphql';
 import type { DomainError } from '../domain/errors.js';
 import type { Result } from '../domain/result.js';
@@ -75,4 +76,29 @@ export function maskDefect(error: GraphQLError): GraphQLError {
     path: error.path,
     extensions: { code: 'INTERNAL_SERVER_ERROR' },
   });
+}
+
+/**
+ * The same for whatever fails outside an operation. A body the client got
+ * wrong (too long, cut short, not JSON) is answered with its status and not
+ * logged: it's no defect of ours.
+ */
+export const answerFailure: ErrorRequestHandler = (error, _req, res, _next) => {
+  const status = clientErrorStatus(error);
+  if (status === null) console.error(error);
+  res
+    .set('Cache-Control', 'no-store')
+    .status(status ?? 500)
+    .end();
+};
+
+/** The 4xx status of what a client got wrong (Express's and body-parser's errors say), if it is that. */
+function clientErrorStatus(error: unknown): number | null {
+  const status =
+    typeof error === 'object' && error !== null && 'status' in error
+      ? error.status
+      : null;
+  return typeof status === 'number' && status >= 400 && status < 500
+    ? status
+    : null;
 }

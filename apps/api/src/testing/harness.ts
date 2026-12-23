@@ -9,6 +9,7 @@ import type {
   ResetCodes,
   StorageGauge,
 } from '../application/ports.js';
+import type { Config } from '../config.js';
 import type { StorageUsage } from '../domain/storage.js';
 import { GIF_PAGE, type Gif, type GifOffset } from '../domain/gif.js';
 import type { LinkPreview } from '../domain/link-preview.js';
@@ -30,6 +31,21 @@ import { zlibPictureCodec } from '../infrastructure/zlib-picture-codec.js';
 import { createInMemoryRepositories } from './in-memory-repositories.js';
 
 export const TEST_JWT_SECRET = 'test-secret-that-is-at-least-32-characters';
+
+/** What `startServer` needs to know, for a server of a test's own. */
+export const testConfig: Config = {
+  port: 0,
+  corsOrigin: 'http://localhost:4200',
+  jwtSecret: TEST_JWT_SECRET,
+  sessionTtlSeconds: 60,
+  secureCookies: false,
+  staticDir: null,
+  push: null,
+  admins: [],
+  storageLimit: null,
+  giphyKey: null,
+  telemetry: null,
+};
 
 /** A hasher without bcrypt's cost: the "digest" is just a prefixed password. */
 export const fakeHash = (password: string) =>

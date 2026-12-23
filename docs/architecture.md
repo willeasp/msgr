@@ -138,6 +138,17 @@ channel (`#name`, anyone may join) ([ADR 0004](adr/0004-channels-are-chats.md)).
 Only participants can read a chat; to everyone else it doesn't exist. The
 vocabulary is in [CONTEXT.md](../CONTEXT.md).
 
+## How it's doing
+
+With `OTEL_EXPORTER_OTLP_ENDPOINT` set, the server sends metrics, traces and
+logs to Grafana Cloud over OpenTelemetry's protocol
+([ADR 0020](adr/0020-telemetry-says-what-happened-never-to-whom.md)): every
+request by its route, every operation by its first field, every call to the
+database or another service by its port and method, and what's written to the
+console. `main.ts` wraps the ports to time them (`traced`), so services and
+rules know nothing of it. [observability.md](observability.md) says how to set
+it up and read it.
+
 ## Decisions
 
 The [ADRs](adr/) record why things are the way they are.

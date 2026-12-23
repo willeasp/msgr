@@ -13,6 +13,7 @@ npm run lint                # includes the API's layer rule (see below)
 npm run codegen             # after any change to apps/api/src/graphql/schema.ts
 npm run db:migrate          # after any change to apps/api/prisma/schema.prisma
 npm run invite              # print a single-use sign-up link (the first account starts here)
+npm run grafana             # put the dashboard and alerts (grafana/) in Grafana; docs/observability.md has its settings
 npm run reset-password -- <email>   # print a link for them to choose a new password (admins make one in the app)
 npm run e2e                 # build, then Playwright against the production build (needs the test Postgres below)
 npm run screenshots         # the same, remaking the README's pictures in docs/screenshots
@@ -40,7 +41,7 @@ The e2e suite (`apps/e2e`) uses the same server but its own database: every run 
 apps/api/src/
   domain/          pure types + rules. No I/O, no frameworks, no async.
   application/     use cases (services), ports, request-scoped DataLoaders
-  infrastructure/  adapters for the ports: Prisma, bcrypt, jose, PubSub, GIPHY
+  infrastructure/  adapters for the ports: Prisma, bcrypt, jose, PubSub, GIPHY; and OpenTelemetry
   graphql/         transport: schema, resolvers, context, error mapping, server
   testing/         in-memory adapters, repository contract, test harness
   main.ts          composition root: the only file that picks adapters
@@ -91,6 +92,8 @@ sendMessage: async (_, { input }, ctx) =>
 **Bytes travel once** ([ADR 0012](docs/adr/0012-media-has-its-own-address.md)). A kept `Message` holds its picture's, movie's or sound's size; their bytes come only from `findMedia` (the `media` loader). The schema gives each its `url` (`graphql/media.ts`: `/media/:messageId/:part`, `/avatars/:userId/:version`), served raw to whoever may see it and kept by the browser a year, for that session alone (`Vary: Cookie`; logging out clears the cache); `bits` is deprecated. Sending is the same the other way ([ADR 0018](docs/adr/0018-media-goes-up-before-its-message.md)): the client `PUT`s the bytes raw to that address under the message's chosen id (`MessageService.upload`, checked by `Upload.parse` as any message's), kept as an `Upload` its uploader alone can send, and `sendMessage` names it (`uploaded`); `append` stores the message with the upload's bytes and forgets the upload in one transaction. `SendMessageInput.picture`, `movie` and `sound` are deprecated. Pages take a `before` or `after` cursor rather than an offset.
 
 **Privacy by indistinguishability.** A chat you're not in answers exactly like a missing one (`visibleTo`). Login failures are all `InvalidCredentials`, and unknown emails still pay for a hash check.
+
+**Everything is measured, never what it held** ([ADR 0020](docs/adr/0020-telemetry-says-what-happened-never-to-whom.md)). With `OTEL_EXPORTER_OTLP_ENDPOINT` set, metrics, traces and logs go to Grafana Cloud. A new root field, route behind `TRACED_ROUTES` (`graphql/telemetry.ts`) or repository method is measured by itself; a new port to the outside is wrapped in `traced` in `main.ts`. `domain/` and `application/` never import OpenTelemetry. Log with `console`, in words of ours: what's written there is sent too. To find out what happened in production, ask Grafana ([docs/observability.md](docs/observability.md) has the queries).
 
 ## Frontend architecture
 
@@ -160,6 +163,7 @@ Keep these true; [SECURITY.md](SECURITY.md) explains the model.
 - **A sender's message id is a version 4 UUID, nothing else** (`MessageId.parseChosen`), so no one can claim an id shaped like the server's own. Sending under a stored id answers with that message only its own sender, in its own chat (`MessageService.send`); anyone else hears only that it's taken, never what it holds. Never widen what it accepts.
 - **An upload is its uploader's alone** ([ADR 0018](docs/adr/0018-media-goes-up-before-its-message.md)). Only its uploader's message can take it, nobody can fetch it before that (its address is 404), and a put is checked as a message's media is, read only up to `MAX_UPLOAD_BYTES`, taken only from someone signed in and never from another site's page (a browser's `Origin` must be `CORS_ORIGIN` or the address it asked), and nobody has more than `UPLOADS_KEPT_EACH` waiting. Never serve an upload, nor let a send take another's.
 - **GIPHY only through the server.** The browser asks this server, never GIPHY, and the key never leaves it. `/giphy/media?url=…` (`graphql/gifs.ts`) serves only someone signed in, fetches only from GIPHY's own media hosts over https, every redirect included (`GiphyMedia.parse`, `domain/gif.ts`), and passes on only stills and MP4s, up to 8 MB. Never loosen it.
+- **Telemetry names nobody.** No name, email, id, address, content or anything else a client sent goes into a metric, a span or a log line; reset and invite codes are in addresses, so a request is named by its route alone. Never add OpenTelemetry's automatic instrumentation, which records addresses and queries. `graphql/telemetry.test.ts` looks for what mustn't be there.
 - **Push only to push services.** The server POSTs wherever a push endpoint points, so `PushSubscription.parse` (`domain/push.ts`) accepts only the browser vendors' push hosts. Never loosen it.
 - **A browser notifies one user at a time.** Logging out removes it (`disablePush`, while still signed in), and every visit re-registers it for whoever is signed in.
 
@@ -181,6 +185,7 @@ Test through interfaces, not internals: assert on what a service, operation or r
 
 - `graphql/bounded-queries.ts` refuses a query more than 10 fields deep, or selecting more than 200 fields, 8 `bits` or one history (`messages`), or reading `messages` inside `messages` (`Message.chat` leads back to them), counting a fragment each time it's spread, over HTTP and the socket alike; a subscription reads at most `messages(limit: 1)`, and a socket holds at most 20. The app's largest operation selects 37 fields: a new one must fit. A defect's own message never reaches a client: `maskDefects`/`maskDefect` (`graphql/errors.ts`) log it and send "Something went wrong"; anything a client must read carries a code.
 - The React Compiler (`vite.config.ts`) memoizes every component and hook, and `src/compiled.test.ts` fails if one stops compiling: it skips one it can't, silently (`try`/`finally`, `??=`, `||=` and a `throw` inside `try` are among what it can't yet), and one it doesn't take for a component, such as one returning a string or an array rather than elements (wrap them in `<>…</>`, as `PixelText` does). It assumes a module's `let` never changes inside a component or hook, and once read one after a call that reassigned it, so components and hooks never touch one: they call a plain function outside them that does (`use-install-prompt.ts`, `useClock`'s snapshot). Write no `useMemo`/`useCallback` of your own.
+- OpenTelemetry's instruments made before `startTelemetry` measure nothing, ever: create them inside a function `main.ts` or `startServer` calls (`traced`, `measureRequests`), never at the top of a module. A counter is added to with 0 as it's made (`measureOperations`), or the first of its kind after each start doesn't show. Tests that measure use `recordTelemetry` (`testing/telemetry.ts`), once per file.
 - Generated code is git-ignored: `apps/*/src/**/__generated__` (GraphQL codegen) and `apps/api/generated/prisma` (`npm run db:generate`). Never edit it.
 - The frontend's codegen reads the API schema straight from `apps/api/src/graphql/schema.ts`.
 - The frontend UI is built from Sacred Computer components vendored in `apps/frontend/src/sacred` (read its README before adding one), dressed as a black-and-white Macintosh by `apps/frontend/src/skin.css`. Style with CSS Modules and the skin's `--ink` / `--paper` / `--line` tokens; inversion is the only highlight. There is no Tailwind. Its `Input` and `TextArea` draw their text, block cursor and selection over a transparent real field: the browser owns the caret and the selection, the drawn copy follows every `selectionchange`, and nothing reads layout while typing (`sacred/components/fields.test.ts`, `apps/e2e/tests/fields.spec.ts`). Never set their caret from an effect; an email field is `type="text" inputMode="email"`, whose caret `Input` can read.

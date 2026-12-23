@@ -149,6 +149,7 @@ Read more:
 - [CONTEXT.md](CONTEXT.md): the vocabulary: chat, channel, participant, invite.
 - [docs/manual-testing.md](docs/manual-testing.md): a checklist for trying every feature by hand.
 - [docs/deploying.md](docs/deploying.md): running it on a server.
+- [docs/observability.md](docs/observability.md): seeing how it's doing, on a phone, for free.
 
 <details>
 <summary><b>Scripts</b></summary>
@@ -197,6 +198,7 @@ apps/
 │       └── skin.css         # the Macintosh skin
 └── e2e/                     # Playwright: browser tests and the README's screenshots
 docs/                        # architecture, decision records, deploying, screenshots
+grafana/                     # the dashboard and the alerts (npm run grafana)
 Dockerfile, render.yaml      # the production container, and its Render service
 ```
 

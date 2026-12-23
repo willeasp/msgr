@@ -23,6 +23,7 @@ import { prismaStorageGauge } from './infrastructure/prisma/storage-gauge.js';
 import { randomResetCodes } from './infrastructure/reset-codes.js';
 import { createMemoryThrottle } from './infrastructure/throttle.js';
 import { createJwtTokenService } from './infrastructure/token-service.js';
+import { traced, tracedRepositories } from './infrastructure/traced.js';
 import { createMemoryWatching } from './infrastructure/watching.js';
 import { zlibPictureCodec } from './infrastructure/zlib-picture-codec.js';
 
@@ -35,6 +36,26 @@ const config = parseConfig(process.env);
 if (!config.ok) {
   console.error(`Invalid configuration:\n  - ${config.error.join('\n  - ')}`);
   process.exit(1);
+}
+
+// Before anything that measures itself, and loaded only when there's somewhere
+// to send: loading it takes the free instance over a second (ADR 0020).
+const telemetry = config.value.telemetry
+  ? (await import('./infrastructure/telemetry.js')).startTelemetry(
+      config.value.telemetry
+    )
+  : null;
+/** Ends the process once what it measured and logged last has been sent. */
+const exit = async (code: number) => {
+  await telemetry?.stop();
+  process.exit(code);
+};
+if (telemetry) {
+  // Node would end at once, and nobody but its own log would hear why.
+  process.once('uncaughtException', (error) => {
+    console.error('Crashed:', error);
+    void exit(1);
+  });
 }
 
 const push = config.value.push;
@@ -70,15 +91,15 @@ ready.then(
     ),
   (error: unknown) => {
     console.error('Could not bring the database up to date:', error);
-    process.exit(1);
+    return exit(1);
   }
 );
 
 const clock = () => new Date();
 const server = await startServer(
   {
-    repositories: prismaRepositories(db),
-    passwords: createBcryptPasswordHasher(),
+    repositories: tracedRepositories(prismaRepositories(db)),
+    passwords: traced('passwords', createBcryptPasswordHasher()),
     tokens: createJwtTokenService({
       secret: config.value.jwtSecret,
       ttlSeconds: config.value.sessionTtlSeconds,
@@ -97,21 +118,26 @@ const server = await startServer(
       windowMs: 15 * 60 * 1000,
       clock,
     }),
-    linkPreviewer: cachedLinkPreviewer(createLinkPreviewer(), clock),
-    giphy: giphyKey ? createGiphy({ apiKey: giphyKey }) : null,
+    linkPreviewer: cachedLinkPreviewer(
+      traced('links', createLinkPreviewer()),
+      clock
+    ),
+    giphy: giphyKey ? traced('giphy', createGiphy({ apiKey: giphyKey })) : null,
     pictures: zlibPictureCodec,
-    pushSender: push ? createWebPushSender(push) : noPushSender,
+    pushSender: push ? traced('push', createWebPushSender(push)) : noPushSender,
     pushKey: push?.publicKey ?? null,
     watching: createMemoryWatching(),
     liveSessions: createMemoryLiveSessions(),
     admins: config.value.admins,
-    storageGauge: prismaStorageGauge(db),
+    storageGauge: traced('storage', prismaStorageGauge(db)),
     storageLimit: config.value.storageLimit,
   },
   config.value,
   ready
 );
 console.log(`🚀 Listening at ${server.url} (${since()})`);
+// Every count is seen at zero before anyone's request can raise it.
+void telemetry?.flush();
 
 for (const signal of ['SIGINT', 'SIGTERM'] as const) {
   process.once(signal, async () => {
@@ -120,6 +146,6 @@ for (const signal of ['SIGINT', 'SIGTERM'] as const) {
     await ready.catch(() => undefined);
     await server.stop();
     await db.$disconnect();
-    process.exit(0);
+    await exit(0);
   });
 }

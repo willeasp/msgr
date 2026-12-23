@@ -25,7 +25,7 @@ import {
   createTestApp,
   fakeGiphy,
   fakeHash,
-  TEST_JWT_SECRET,
+  testConfig,
 } from '../testing/harness.js';
 import { MAX_SUBSCRIPTIONS, startServer, type Server } from './server.js';
 
@@ -75,20 +75,6 @@ function builtApp() {
   writeFileSync(`${asset}.gz`, gzipSync(SCRIPT));
   return dir;
 }
-
-/** What `startServer` needs to know, for a server of a test's own. */
-const testConfig = {
-  port: 0,
-  corsOrigin: 'http://localhost:4200',
-  jwtSecret: TEST_JWT_SECRET,
-  sessionTtlSeconds: 60,
-  secureCookies: false,
-  staticDir: null,
-  push: null,
-  admins: [],
-  storageLimit: null,
-  giphyKey: null,
-};
 
 describe('server', () => {
   const events = createPubSubMessageEvents();
@@ -893,18 +879,7 @@ describe("a defect's own words", () => {
     const logged = vi
       .spyOn(console, 'error')
       .mockImplementation(() => undefined);
-    const server = await startServer(app.deps, {
-      port: 0,
-      corsOrigin: APP_ORIGIN,
-      jwtSecret: TEST_JWT_SECRET,
-      sessionTtlSeconds: 60,
-      secureCookies: false,
-      staticDir: null,
-      push: null,
-      admins: [],
-      storageLimit: null,
-      giphyKey: null,
-    });
+    const server = await startServer(app.deps, testConfig);
     try {
       const token = await app.tokenFor(ada);
       const ask = (query: string) =>
@@ -958,18 +933,7 @@ describe("a defect's own words", () => {
     const logged = vi
       .spyOn(console, 'error')
       .mockImplementation(() => undefined);
-    const server = await startServer(app.deps, {
-      port: 0,
-      corsOrigin: APP_ORIGIN,
-      jwtSecret: TEST_JWT_SECRET,
-      sessionTtlSeconds: 60,
-      secureCookies: false,
-      staticDir: null,
-      push: null,
-      admins: [],
-      storageLimit: null,
-      giphyKey: null,
-    });
+    const server = await startServer(app.deps, testConfig);
     try {
       const response = await fetch(
         server.url.replace(/\/graphql$/, `/media/${sent.value.id}/picture`),

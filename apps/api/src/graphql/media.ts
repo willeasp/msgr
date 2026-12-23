@@ -1,7 +1,6 @@
 import {
   raw,
   Router,
-  type ErrorRequestHandler,
   type Express,
   type Request,
   type Response,
@@ -21,6 +20,7 @@ import type { SoundLength } from '../domain/sound.js';
 import { MAX_UPLOAD_BYTES, type RawUpload } from '../domain/upload.js';
 import type { User, UserId } from '../domain/user.js';
 import { createContext, noCookie } from './context.js';
+import { answerFailure } from './errors.js';
 
 /*
  * A picture, movie or sound has an address of its own, on this server and
@@ -174,14 +174,7 @@ export function serveMedia(
   app.use(['/media', '/avatars'], (_req: Request, res: Response) =>
     missing(res)
   );
-  // A defect's own words never reach a client: see graphql/errors.ts.
-  app.use(['/media', '/avatars'], ((error, _req, res, _next) => {
-    // A body too long, or cut short, is the client's: said, not logged.
-    const status = statusOf(error);
-    if (status) return empty(res, status);
-    console.error(error);
-    res.set('Cache-Control', 'no-store').status(500).end();
-  }) satisfies ErrorRequestHandler);
+  app.use(['/media', '/avatars'], answerFailure);
 }
 
 /**
@@ -219,17 +212,6 @@ function rawUpload(part: MediaPart, query: Request['query']): RawUpload {
     case 'sound':
       return { part, frames: number('frames') };
   }
-}
-
-/** The 4xx status of a body the client got wrong (body-parser's errors say), if it is one. */
-function statusOf(error: unknown): number | null {
-  const status =
-    typeof error === 'object' && error !== null && 'status' in error
-      ? error.status
-      : null;
-  return typeof status === 'number' && status >= 400 && status < 500
-    ? status
-    : null;
 }
 
 /** What an id looks like here; anything else can't name a thing. */

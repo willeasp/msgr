@@ -29,3 +29,9 @@ services:
       # GIPHY's API key, for Attach → GIF…; without it GIFs are off.
       - key: GIPHY_API_KEY
         sync: false
+      # Where metrics, traces and logs go, and the token for it, as Grafana
+      # Cloud shows them; without them nothing is sent (docs/observability.md).
+      - key: OTEL_EXPORTER_OTLP_ENDPOINT
+        sync: false
+      - key: OTEL_EXPORTER_OTLP_HEADERS
+        sync: false

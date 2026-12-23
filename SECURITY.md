@@ -149,6 +149,17 @@ before it's stored, so Msgr can't be made to call an internal address. Each
 payload is encrypted for its one browser. A browser notifies one user at a
 time: logging out removes it, and signing in moves it to whoever signed in.
 
+**Telemetry.** With `OTEL_EXPORTER_OTLP_ENDPOINT` set, metrics, traces and logs
+go to Grafana Cloud ([ADR 20](docs/adr/0020-telemetry-says-what-happened-never-to-whom.md)).
+They say which kind of request ran, how long it took and how it went, never who
+made it, what it held or its address, since addresses hold reset and invite
+codes. No name, email, id, message or IP address is recorded, nothing a client
+sends becomes a metric's or a trace's name, and a trace never joins one a client
+claims to be in. Logs carry what the server writes to its console: words and
+stacks, never an error's other properties, with email addresses taken out. They
+go only over https, and the token for it is never logged. A test looks for what
+mustn't be in any of it (`graphql/telemetry.test.ts`).
+
 ## Known limits
 
 - **No server-side logout.** Logging out clears the cookie, but a copied
@@ -180,6 +191,9 @@ time: logging out removes it, and signing in moves it to whoever signed in.
   opens it, so an admin, or anyone who gets into an admin's session, could use
   one meant for someone else. Msgr doesn't tell the person why; they find
   themselves signed out, and their old password no longer works.
+- **Grafana sees how busy Msgr is**, when telemetry is on: how many requests of
+  each kind and when, how many have the app open, and the words of errors, which
+  may name an id.
 - **No account deletion** yet.
 
 ## Running it safely

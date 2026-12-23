@@ -1,0 +1,188 @@
+import { SpanStatusCode } from '@opentelemetry/api';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
+import type { User } from '../domain/user.js';
+import { tracedRepositories } from '../infrastructure/traced.js';
+import { createTestApp, testConfig } from '../testing/harness.js';
+import { recordTelemetry } from '../testing/telemetry.js';
+import { startServer, type Server } from './server.js';
+
+describe('what the server measures', () => {
+  // Before the server, which measures from the moment it starts.
+  const telemetry = recordTelemetry();
+  const app = createTestApp();
+  let server: Server;
+  let ada: User;
+  let cookie: string;
+
+  const post = (body: unknown) =>
+    fetch(server.url, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', cookie },
+      body: typeof body === 'string' ? body : JSON.stringify(body),
+    });
+  const operations = async () =>
+    (await telemetry.metric('msgr.operations')).filter(
+      ({ value }) => value > 0
+    );
+  /** The last span to end that isn't part of another: a request's. */
+  const lastRequest = () =>
+    vi.waitFor(async () => {
+      const spans = await telemetry.spans();
+      const request = spans.filter((span) => !span.parentSpanContext).at(-1);
+      expect(request).toBeDefined();
+      return { request, spans };
+    });
+
+  beforeAll(async () => {
+    ada = await app.fixtures.user({ name: 'Ada', email: 'ada@example.com' });
+    cookie = `token=${await app.tokenFor(ada)}`;
+    const { repositories } = app.deps;
+    server = await startServer(
+      {
+        ...app.deps,
+        repositories: tracedRepositories({
+          ...repositories,
+          chats: {
+            ...repositories.chats,
+            findChannels: async () => {
+              throw new Error('Lost db.example:5432');
+            },
+          },
+        }),
+      },
+      testConfig
+    );
+  });
+  afterAll(async () => {
+    await server.stop();
+    await telemetry.stop();
+  });
+
+  it('counts every operation from zero, so the first of a kind shows', async () => {
+    const counted = await telemetry.metric('msgr.operations');
+    expect(counted).toContainEqual({
+      attributes: { operation: 'mutation sendMessage', outcome: 'ok' },
+      value: 0,
+    });
+    expect(await operations()).toEqual([]);
+  });
+
+  it('names a request after what it asked for, with what it looked up inside it', async () => {
+    const chat = await app.fixtures.groupChat('Surprise party', [ada]);
+    const sent = await post({
+      operationName: 'NamedByWhoeverSentIt',
+      query: `mutation NamedByWhoeverSentIt($input: SendMessageInput!) {
+        aliased: sendMessage(input: $input) { id }
+      }`,
+      variables: { input: { chatId: chat.id, content: 'It is at eight' } },
+    });
+    const { data } = (await sent.json()) as {
+      data: { aliased: { id: string } };
+    };
+
+    const { request, spans } = await lastRequest();
+    expect(request?.name).toBe('mutation sendMessage');
+    expect(request?.attributes).toEqual({
+      'http.request.method': 'POST',
+      'http.route': '/graphql',
+      'http.response.status_code': 200,
+      outcome: 'ok',
+    });
+    // Its body was read by then, which mustn't lose whose it is.
+    const lookups = spans.filter(
+      ({ parentSpanContext }) =>
+        parentSpanContext?.spanId === request?.spanContext().spanId
+    );
+    expect(lookups.map(({ name }) => name)).toEqual(
+      expect.arrayContaining(['db.users.findBySession', 'db.messages.append'])
+    );
+    expect(await operations()).toEqual([
+      {
+        attributes: { operation: 'mutation sendMessage', outcome: 'ok' },
+        value: 1,
+      },
+    ]);
+
+    const everything = await telemetry.everything();
+    for (const secret of [
+      'It is at eight',
+      'Surprise party',
+      'Ada',
+      'ada@example.com',
+      'NamedByWhoeverSentIt',
+      'aliased',
+      ada.id,
+      chat.id,
+      data.aliased.id,
+      cookie,
+    ]) {
+      expect(everything).not.toContain(secret);
+    }
+  });
+
+  it('tells apart what a client got wrong and what we did', async () => {
+    const logged = vi
+      .spyOn(console, 'error')
+      .mockImplementation(() => undefined);
+    await post({
+      query:
+        'mutation { login(email: "a@b.c", password: "hunter2") { user { id } } }',
+    });
+    await post({ query: '{ nothingLikeThis }' });
+    // Not JSON: the client's own doing, so nothing to log.
+    expect((await post('{"password": hunter2')).status).toBe(400);
+    expect(logged).not.toHaveBeenCalled();
+    await post({ query: '{ channels { name } }' });
+    expect(logged).toHaveBeenCalledOnce();
+    logged.mockRestore();
+
+    const failed = (await operations())
+      .map(({ attributes }) => attributes)
+      .filter(({ outcome }) => outcome !== 'ok');
+    expect(failed).toEqual(
+      expect.arrayContaining([
+        { operation: 'mutation login', outcome: 'UNAUTHENTICATED' },
+        { operation: 'invalid', outcome: 'GRAPHQL_VALIDATION_FAILED' },
+        { operation: 'query channels', outcome: 'INTERNAL_SERVER_ERROR' },
+      ])
+    );
+    const { request, spans } = await lastRequest();
+    expect(request?.name).toBe('query channels');
+    // Red where it went wrong, and all the way up.
+    const red = spans.filter(
+      ({ status }) => status.code === SpanStatusCode.ERROR
+    );
+    expect(red.map(({ name }) => name)).toEqual([
+      'db.chats.findChannels',
+      'query channels',
+    ]);
+    expect(await telemetry.everything()).not.toContain('hunter2');
+  });
+
+  it("names an address by its route, never by what's in it", async () => {
+    const site = server.url.replace(/\/graphql$/, '');
+    await fetch(`${site}/media/3f0e1c2a/movie`, { headers: { cookie } });
+    await fetch(`${site}/reset/a-secret-code`);
+    await fetch(`${site}/healthz`);
+
+    await vi.waitFor(async () =>
+      expect(
+        (
+          await telemetry.metric('http.server.request.duration')
+        ).map(({ attributes }) => [
+          attributes['http.route'],
+          attributes['http.response.status_code'],
+        ])
+      ).toEqual(
+        expect.arrayContaining([
+          ['/media/:messageId/:part', 404],
+          ['/*', 404],
+        ])
+      )
+    );
+    const everything = await telemetry.everything();
+    expect(everything).not.toContain('3f0e1c2a');
+    expect(everything).not.toContain('a-secret-code');
+    expect(everything).not.toContain('healthz');
+  });
+});

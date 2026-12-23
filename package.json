@@ -10,6 +10,7 @@
     "db:setup": "npm run db:migrate && npm run db:generate && npm run db:seed",
     "invite": "npm --workspace=@msgr/api exec tsx scripts/create-invite.ts",
     "reset-password": "npm --workspace=@msgr/api exec tsx scripts/reset-password.ts",
+    "grafana": "node grafana/apply.mjs",
     "e2e": "npx nx run-many -t build --projects=@msgr/api,@msgr/frontend && npm --workspace=@msgr/e2e run e2e --",
     "screenshots": "npx nx run-many -t build --projects=@msgr/api,@msgr/frontend && npm --workspace=@msgr/e2e run screenshots --",
     "measure": "npx nx run-many -t build --projects=@msgr/api,@msgr/frontend && npm --workspace=@msgr/e2e run measure --",
