@@ -11,11 +11,19 @@ import type {
   ContentKind,
   Resolvers,
 } from './__generated__/resolvers.js';
-import { requireViewer, startSession } from './context.js';
+import { requireViewer, startSession, type Context } from './context.js';
 import { unwrap } from './errors.js';
 import { giphyAddress } from './gifs.js';
 import { mediaBytes, mediaUrl, servedAvatar, servedParts } from './media.js';
 import { DateTime } from './scalars.js';
+
+async function createSignInLink(ctx: Context, userId: string) {
+  const admin = ctx.viewer && ctx.services.admin.admit(ctx.viewer);
+  return admin && unwrap(await ctx.services.signInLinks.create(admin, userId));
+}
+
+const useSignInLink = async (ctx: Context, code: string) =>
+  startSession(ctx, unwrap(await ctx.services.signInLinks.redeem(code)));
 
 /*
  * Root fields authorize and delegate to a service. Nested fields only walk
@@ -56,12 +64,19 @@ export const resolvers: Resolvers = {
       ),
     inviteRedeemable: (_, { code }, ctx) =>
       ctx.services.invites.isRedeemable(code),
+    signInLinkUser: (_, { code }, ctx) => ctx.services.signInLinks.userOf(code),
     passwordResetUser: (_, { code }, ctx) =>
-      ctx.services.passwordResets.userOf(code),
+      ctx.services.signInLinks.userOf(code),
     admin: (_, __, ctx) => ctx.viewer && ctx.services.admin.admit(ctx.viewer),
   },
 
   Mutation: {
+    sendCode: async (_, { input }, ctx) =>
+      unwrap(await ctx.services.auth.sendCode(input)),
+    signIn: async (_, { input }, ctx) =>
+      startSession(ctx, unwrap(await ctx.services.auth.signIn(input))),
+    join: async (_, { input }, ctx) =>
+      startSession(ctx, unwrap(await ctx.services.auth.join(input))),
     login: async (_, credentials, ctx) =>
       startSession(ctx, unwrap(await ctx.services.auth.login(credentials))),
     logout: (_, __, ctx) => {
@@ -72,17 +87,10 @@ export const resolvers: Resolvers = {
       startSession(ctx, unwrap(await ctx.services.auth.signUp(input))),
     createInvite: (_, __, ctx) =>
       ctx.services.invites.create(requireViewer(ctx)),
-    createPasswordReset: async (_, { userId }, ctx) => {
-      const admin = ctx.viewer && ctx.services.admin.admit(ctx.viewer);
-      return (
-        admin && unwrap(await ctx.services.passwordResets.create(admin, userId))
-      );
-    },
-    resetPassword: async (_, input, ctx) =>
-      startSession(
-        ctx,
-        unwrap(await ctx.services.passwordResets.redeem(input))
-      ),
+    createSignInLink: (_, { userId }, ctx) => createSignInLink(ctx, userId),
+    useSignInLink: (_, { code }, ctx) => useSignInLink(ctx, code),
+    createPasswordReset: (_, { userId }, ctx) => createSignInLink(ctx, userId),
+    resetPassword: (_, { code }, ctx) => useSignInLink(ctx, code),
     findOrCreateChat: async (_, { participantId }, ctx) =>
       unwrap(
         await ctx.services.chats.openDirect(requireViewer(ctx), participantId)

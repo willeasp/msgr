@@ -4,6 +4,7 @@ import {
   chatWindow,
   chatsWindow,
   chooseMenu,
+  joinByEmail,
   signIn,
 } from './support';
 
@@ -42,11 +43,8 @@ test('messages sent while the socket was frozen show once the page does, in the 
     });
   });
 
-  // A newcomer Frank invites, leaving the seeded accounts' logins, which the
-  // throttle counts, to the other specs: signing up isn't counted, and Frank
-  // has logins to spare.
+  // A newcomer Frank invites.
   const writer = await anotherPerson(browser);
-  await writer.goto('/login');
   await signIn(writer, 'frank@example.com');
   await chooseMenu(writer, 'File', 'Invite a Friend…');
   const link = await writer.getByText('/invite/').textContent();
@@ -54,10 +52,7 @@ test('messages sent while the socket was frozen show once the page does, in the 
 
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto(link ?? '');
-  await page.getByLabel('Name').fill('Frida Frozen');
-  await page.getByLabel('Email').fill(`frida-${Date.now()}@example.com`);
-  await page.getByLabel('Password').fill('password123');
-  await page.getByRole('button', { name: 'Join' }).click();
+  await joinByEmail(page, 'Frida Frozen', `frida-${Date.now()}@example.com`);
   const chat = chatWindow(page, 'Frank Moss');
   await expect(chat.getByRole('textbox', { name: 'Message' })).toBeVisible();
   // To the chat list and back (a phone's close box is Back, ADR 0013), so

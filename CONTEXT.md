@@ -26,16 +26,20 @@ The signed-in user a request is made on behalf of. Every rule is phrased from th
 _Avoid_: Current user, me, actor
 
 **Session**:
-Proof, as a signed and expiring token, that the bearer is a given user. It is issued at login, sign-up or a password reset, which ends every one its user had before, and travels as an httpOnly cookie, over HTTP and WebSocket alike. Clients without cookies may pass it as a WebSocket connection parameter.
+Proof, as a signed and expiring token, that the bearer is a given user. It is issued for a code or a sign-in link, which ends every one its user had before, and travels as an httpOnly cookie, over HTTP and WebSocket alike. Clients without cookies may pass it as a WebSocket connection parameter.
 _Avoid_: Auth, JWT (that's the encoding)
 
 **Invite**:
-A single-use way in for someone new: a secret code, shared as a link, that lasts a week. Users make them; the very first, and any for an admin's email, comes from the `npm run invite` command. Signing up with one starts a direct chat between the newcomer and whoever made it. Used, expired and unknown invites are indistinguishable.
+A single-use way in for someone new: a secret code, shared as a link, that lasts a week. Users make them; the very first comes from the `npm run invite` command. Joining with one, by a code sent to the newcomer's email, starts a direct chat between the newcomer and whoever made it. Used, expired and unknown invites are indistinguishable.
 _Avoid_: Invitation code, referral, token
 
-**Password reset**:
-A single-use way back in for someone who forgot their password: a secret code, shared as a link, that lasts a day. Only an admin makes them (or the `npm run reset-password` command), one at a time per person. Using one sets a new password and signs its user in, and out everywhere else. Used, replaced, expired and unknown ones are indistinguishable.
-_Avoid_: Recovery, reset token, magic link
+**Code**:
+Eight digits emailed to someone to prove an address is theirs, which signs them in or lets them join. It works once, for 15 minutes and five tries, and only with the id of the **code request** it answers, which the browser that asked alone has. Wrong, used, expired and unknown ones are indistinguishable.
+_Avoid_: Password, one-time password, OTP, magic link, token
+
+**Sign-in link**:
+A single-use way back in for someone who can't get at their email: a secret code, shared as a link, that lasts a day. Only an admin makes them (or the `npm run sign-in-link` command), one at a time per person. Using one signs its user in, and out everywhere else. Used, replaced, expired and unknown ones are indistinguishable.
+_Avoid_: Password reset, recovery, magic link
 
 ### Conversations
 

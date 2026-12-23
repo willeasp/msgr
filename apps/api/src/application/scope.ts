@@ -13,9 +13,9 @@ import {
   type MessageService,
 } from './message.service.js';
 import {
-  createPasswordResetService,
-  type PasswordResetService,
-} from './password-reset.service.js';
+  createSignInLinkService,
+  type SignInLinkService,
+} from './sign-in-link.service.js';
 import type { Dependencies } from './ports.js';
 import { createPushService, type PushService } from './push.service.js';
 import { createUserService, type UserService } from './user.service.js';
@@ -26,7 +26,7 @@ export interface Services {
   readonly chats: ChatService;
   readonly messages: MessageService;
   readonly invites: InviteService;
-  readonly passwordResets: PasswordResetService;
+  readonly signInLinks: SignInLinkService;
   readonly linkPreviews: LinkPreviewService;
   readonly gifs: GifService;
   readonly push: PushService;
@@ -49,7 +49,7 @@ export function createScope(deps: Dependencies, options: LoaderOptions): Scope {
       chats: createChatService(deps, loaders),
       messages: createMessageService(deps, loaders),
       invites: createInviteService(deps),
-      passwordResets: createPasswordResetService(deps, loaders),
+      signInLinks: createSignInLinkService(deps, loaders),
       linkPreviews: createLinkPreviewService(deps, loaders),
       gifs: createGifService(deps),
       push: createPushService(deps),

@@ -1,6 +1,6 @@
 # 3. Invite-only accounts
 
-Date: 2026-10-09 · Status: accepted
+Date: 2026-10-09 · Status: accepted, amended by [20](0020-people-sign-in-with-a-code-by-email.md): no passwords, and emails are proved
 
 ## Context
 

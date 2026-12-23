@@ -25,7 +25,6 @@ test('Msgr offers notifications once on a new device, and remembers Not Now', as
   browser,
 }) => {
   const page = await newDevice(browser);
-  await page.goto('/');
   await signIn(page, 'alice@example.com');
 
   const offer = page.getByRole('dialog', { name: 'Notifications' });
@@ -58,7 +57,6 @@ test('on an iPhone in Safari, the offer says how to install Msgr first', async (
       get: () => false,
     });
   });
-  await page.goto('/');
   await signIn(page, 'bob@example.com');
 
   const offer = page.getByRole('dialog', { name: 'Notifications' });
@@ -80,7 +78,6 @@ test('Log Out works where the service worker cannot install', async ({
       Promise.reject(new Error('Service workers are off'));
   });
   const page = await context.newPage();
-  await page.goto('/');
   await signIn(page, 'bob@example.com');
 
   await chooseMenu(page, 'File', 'Log Out');
@@ -93,7 +90,6 @@ test('on a phone, going back from a chat a notification opened shows the chats',
 }) => {
   const phone = await browser.newContext({ ...devices['Pixel 7'] });
   const page = await phone.newPage();
-  await page.goto('/');
   await signIn(page, 'charlie@example.com');
   await chatsWindow(page).getByText('#general').click();
   const chat = page.url();

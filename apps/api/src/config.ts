@@ -19,7 +19,16 @@ export interface Config {
     readonly privateKey: string;
     readonly subject: string;
   } | null;
-  /** Whoever may see the admin page and reset passwords: `ADMIN_EMAILS`, comma-separated. */
+  /**
+   * How sign-in codes are emailed: Resend's key, who they come from and its
+   * API. Null, only in development, prints them instead.
+   */
+  readonly mail: {
+    readonly apiKey: string;
+    readonly from: string;
+    readonly api: string;
+  } | null;
+  /** Whoever may see the admin page and make sign-in links: `ADMIN_EMAILS`, comma-separated. */
   readonly admins: readonly Email[];
   /** The database plan's allowance in bytes, from `STORAGE_LIMIT_MB`; null when unset. */
   readonly storageLimit: number | null;
@@ -38,6 +47,16 @@ const DEVELOPMENT_VAPID = {
 };
 const VAPID_PUBLIC = /^[A-Za-z0-9_-]{87}$/;
 const VAPID_PRIVATE = /^[A-Za-z0-9_-]{43}$/;
+
+/** `MAIL_FROM` with a name to show, "Msgr" unless it says; null if it's no address. */
+function mailFrom(raw: string): string | null {
+  const [, name = '', address = raw] =
+    /^([^<>"\r\n]*)<([^<>]*)>$/.exec(raw.trim()) ?? [];
+  const email = Email.parse(address);
+  return email.ok && !/[<>"]/.test(email.value)
+    ? `${name.trim() || 'Msgr'} <${email.value}>`
+    : null;
+}
 
 /** Reads the environment once, at boot. Every problem is reported, not just the first. */
 export function parseConfig(
@@ -88,6 +107,28 @@ export function parseConfig(
     );
   }
 
+  const mailKey = env['RESEND_API_KEY']?.trim() ?? '';
+  const from = mailFrom(env['MAIL_FROM'] ?? '');
+  if (production || mailKey) {
+    // Without mail nobody could sign in, so better not to start.
+    if (!/^re_\w+$/.test(mailKey)) {
+      problems.push(
+        'RESEND_API_KEY, which starts with "re_", is required in production, to email people the codes they sign in with'
+      );
+    }
+    if (!from) {
+      problems.push(
+        'MAIL_FROM must be the address codes come from, at a domain Resend has verified: msgr@example.com, or Msgr <msgr@example.com>'
+      );
+    }
+  }
+  const mailApi = env['RESEND_BASE_URL'] || 'https://api.resend.com';
+  if (!URL.canParse(mailApi)) {
+    problems.push(
+      'RESEND_BASE_URL must be the address of an API like Resend’s'
+    );
+  }
+
   const admins: Email[] = [];
   for (const raw of (env['ADMIN_EMAILS'] ?? '').split(',')) {
     if (!raw.trim()) continue;
@@ -131,6 +172,7 @@ export function parseConfig(
               : 'mailto:msgr@localhost',
           }
         : null,
+    mail: mailKey && from ? { apiKey: mailKey, from, api: mailApi } : null,
     admins,
     storageLimit: limitMb === null ? null : Math.round(limitMb * 1024 * 1024),
     giphyKey,

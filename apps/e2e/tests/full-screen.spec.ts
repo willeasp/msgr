@@ -13,23 +13,20 @@ import {
   halfInkPicture,
   joinChannel,
   newcomer,
-  signInAs,
+  requestAs,
 } from './support';
 
 /*
  * A picture or movie in a message opens full screen when it's clicked: in a
  * window of its own on the desktop's pattern, as large as fits. A click
  * anywhere, its close box or Escape closes it. Everyone here but the
- * inviter is new, so the specs cost the login throttle one sign-in in all.
+ * inviter is new.
  */
 
 let inviter: APIRequestContext;
 const people: APIRequestContext[] = [];
 test.beforeAll(async ({ playwright }) => {
-  inviter = await playwright.request.newContext({
-    baseURL: test.info().project.use.baseURL,
-  });
-  await signInAs(inviter, 'grace@example.com');
+  inviter = await requestAs(playwright, 'grace@example.com');
 });
 test.afterEach(async () => {
   await Promise.all(people.splice(0).map((person) => person.dispose()));

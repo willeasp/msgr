@@ -7,6 +7,11 @@ import {
   type Chat,
   type GroupChat,
 } from '../domain/chat.js';
+import {
+  newCodeRequest,
+  type CodeRequestId,
+  type EmailCode,
+} from '../domain/email-code.js';
 import { newInvite, type InviteCode } from '../domain/invite.js';
 import {
   MessageId,
@@ -14,7 +19,7 @@ import {
   type MessageContent,
   type NewMessage,
 } from '../domain/message.js';
-import { newPasswordReset, type ResetCode } from '../domain/password-reset.js';
+import { newSignInLink, type SignInLinkCode } from '../domain/sign-in-link.js';
 import type { PushSubscription } from '../domain/push.js';
 import type { Upload } from '../domain/upload.js';
 import { UNREAD_LIMIT, type Read, type UnreadTotal } from '../domain/read.js';
@@ -35,7 +40,7 @@ export interface Fixtures {
   user(input: {
     readonly name: string;
     readonly email?: string;
-    readonly passwordHash?: PasswordHash;
+    readonly passwordHash?: PasswordHash | null;
   }): Promise<User>;
   groupChat(title: string, members: readonly User[]): Promise<GroupChat>;
 }
@@ -353,54 +358,125 @@ export function repositoryContract(
     });
   });
 
-  describe('password resets', () => {
+  describe('email codes', () => {
+    const now = new Date('2030-01-01T00:00:00.000Z');
+    const later = (minutes: number) =>
+      new Date(now.getTime() + minutes * 60 * 1000);
+    const ADA = email('ada@example.com');
+    const right = '01234567' as EmailCode;
+    const wrong = '76543210' as EmailCode;
+    const id = (n: number) => `request-${n}`.padEnd(22, '0') as CodeRequestId;
+    const ask = (n: number, code = right, at = now) =>
+      repositories.emailCodes.save(
+        newCodeRequest({ id: id(n), code }, ADA, at),
+        at
+      );
+
+    it('prove their email once', async () => {
+      const { emailCodes } = repositories;
+      await ask(1);
+
+      expect(await emailCodes.redeem(id(1), right, later(14))).toBe(ADA);
+      expect(await emailCodes.redeem(id(1), right, later(14))).toBeNull();
+    });
+
+    it('prove nothing without the request they were sent for', async () => {
+      const { emailCodes } = repositories;
+      await ask(1);
+      await ask(2, wrong);
+
+      expect(await emailCodes.redeem(id(2), right, now)).toBeNull();
+      expect(await emailCodes.redeem(id(3), right, now)).toBeNull();
+      expect(await emailCodes.redeem(id(1), right, now)).toBe(ADA);
+      expect(await emailCodes.redeem(id(2), wrong, now)).toBe(ADA);
+    });
+
+    it('take five tries, the right one included, even all at once', async () => {
+      const { emailCodes } = repositories;
+      const guess = (n: number, times: number) =>
+        Promise.all(
+          Array.from({ length: times }, () =>
+            emailCodes.redeem(id(n), wrong, now)
+          )
+        );
+      await ask(1);
+      await ask(2);
+
+      expect(await guess(1, 4)).toEqual([null, null, null, null]);
+      expect(await emailCodes.redeem(id(1), right, now)).toBe(ADA);
+      await guess(2, 5);
+      expect(await emailCodes.redeem(id(2), right, now)).toBeNull();
+    });
+
+    it('let in only one of two at once', async () => {
+      await ask(1);
+
+      const both = await Promise.all(
+        [1, 2].map(() => repositories.emailCodes.redeem(id(1), right, now))
+      );
+
+      expect(both.filter((proved) => proved !== null)).toEqual([ADA]);
+    });
+
+    it('are nothing after a quarter of an hour, and are cleared away for the next', async () => {
+      const { emailCodes } = repositories;
+      await ask(1);
+
+      expect(await emailCodes.redeem(id(1), right, later(15))).toBeNull();
+      await ask(2, right, later(15));
+      expect(await emailCodes.redeem(id(1), right, now)).toBeNull();
+      expect(await emailCodes.redeem(id(2), right, later(16))).toBe(ADA);
+    });
+  });
+
+  describe('sign-in links', () => {
     const now = new Date('2030-01-01T00:00:00.000Z');
     const later = (hours: number) =>
       new Date(now.getTime() + hours * 60 * 60 * 1000);
-    const code = (n: number) => `reset-code-${n}`.padEnd(22, '0') as ResetCode;
+    const code = (n: number) =>
+      `link-code-${n}`.padEnd(22, '0') as SignInLinkCode;
     const digest = (name: string) => `hash-of-${name}` as PasswordHash;
     const passwordOf = async (user: User) =>
       (await repositories.users.findCredentials(user.email))?.passwordHash;
 
-    it('spend a code once, on a new password for its user alone', async () => {
-      const { passwordResets } = repositories;
+    it('let their user alone in, once, whose password goes', async () => {
+      const { signInLinks } = repositories;
       const ada = await fixtures.user({
         name: 'Ada',
-        passwordHash: digest('old'),
+        passwordHash: digest('ada'),
       });
       const grace = await fixtures.user({
         name: 'Grace',
-        passwordHash: digest('hers'),
+        passwordHash: digest('grace'),
       });
-      await passwordResets.save(newPasswordReset(code(1), ada.id, now));
-      await passwordResets.save(newPasswordReset(code(2), grace.id, now));
+      await signInLinks.save(newSignInLink(code(1), ada.id, now));
+      await signInLinks.save(newSignInLink(code(2), grace.id, now));
 
-      expect(await passwordResets.findUser(code(1), later(1))).toEqual(ada);
-      expect(
-        await passwordResets.redeem(code(1), digest('new'), later(1))
-      ).toEqual({ user: ada, sessionVersion: 1 });
-      expect(
-        await passwordResets.redeem(code(1), digest('newer'), later(1))
-      ).toBeNull();
+      expect(await signInLinks.findUser(code(1), later(1))).toEqual(ada);
+      expect(await signInLinks.redeem(code(1), later(1))).toEqual({
+        user: ada,
+        sessionVersion: 1,
+      });
+      expect(await signInLinks.redeem(code(1), later(1))).toBeNull();
 
-      expect(await passwordResets.findUser(code(1), later(1))).toBeNull();
-      expect(await passwordOf(ada)).toBe('hash-of-new');
-      expect(await passwordOf(grace)).toBe('hash-of-hers');
-      expect(await passwordResets.findUser(code(2), later(1))).toEqual(grace);
+      expect(await signInLinks.findUser(code(1), later(1))).toBeNull();
+      expect(await passwordOf(ada)).toBeNull();
+      expect(await passwordOf(grace)).toBe('hash-of-grace');
+      expect(await signInLinks.findUser(code(2), later(1))).toEqual(grace);
     });
 
     it('end the sessions their user had, and what those notified', async () => {
-      const { users, passwordResets, pushSubscriptions } = repositories;
+      const { users, signInLinks, pushSubscriptions } = repositories;
       const ada = await fixtures.user({ name: 'Ada' });
       const grace = await fixtures.user({ name: 'Grace' });
       const session = (user: User, sessionVersion: number) =>
         users.findBySession({ userId: user.id, sessionVersion });
       await pushSubscriptions.save(ada.id, browser('ada-phone'));
       await pushSubscriptions.save(grace.id, browser('grace-phone'));
-      await passwordResets.save(newPasswordReset(code(1), ada.id, now));
+      await signInLinks.save(newSignInLink(code(1), ada.id, now));
       expect(await session(ada, 0)).toEqual(ada);
 
-      await passwordResets.redeem(code(1), digest('new'), later(1));
+      await signInLinks.redeem(code(1), later(1));
 
       expect(await session(ada, 0)).toBeNull();
       expect(await session(ada, 1)).toEqual(ada);
@@ -415,52 +491,43 @@ export function repositoryContract(
 
     it('let in only one of two at once', async () => {
       const ada = await fixtures.user({ name: 'Ada' });
-      await repositories.passwordResets.save(
-        newPasswordReset(code(1), ada.id, now)
-      );
+      await repositories.signInLinks.save(newSignInLink(code(1), ada.id, now));
 
       const both = await Promise.all(
-        ['one', 'two'].map((name) =>
-          repositories.passwordResets.redeem(code(1), digest(name), later(1))
-        )
+        [1, 2].map(() => repositories.signInLinks.redeem(code(1), later(1)))
       );
 
       expect(both.filter((account) => account !== null)).toEqual([
         { user: ada, sessionVersion: 1 },
       ]);
-      expect(await passwordOf(ada)).toBe(
-        both[0] ? 'hash-of-one' : 'hash-of-two'
-      );
     });
 
     it('keep only the newest for each person', async () => {
-      const { passwordResets } = repositories;
+      const { signInLinks } = repositories;
       const ada = await fixtures.user({ name: 'Ada' });
-      await passwordResets.save(newPasswordReset(code(1), ada.id, now));
-      await passwordResets.save(newPasswordReset(code(2), ada.id, now));
+      await signInLinks.save(newSignInLink(code(1), ada.id, now));
+      await signInLinks.save(newSignInLink(code(2), ada.id, now));
 
-      expect(await passwordResets.findUser(code(1), later(1))).toBeNull();
-      expect(await passwordResets.findUser(code(2), later(1))).toEqual(ada);
+      expect(await signInLinks.findUser(code(1), later(1))).toBeNull();
+      expect(await signInLinks.findUser(code(2), later(1))).toEqual(ada);
     });
 
     it('are nothing once expired, or unknown', async () => {
-      const { passwordResets } = repositories;
+      const { signInLinks } = repositories;
       const ada = await fixtures.user({
         name: 'Ada',
-        passwordHash: digest('old'),
+        passwordHash: digest('ada'),
       });
-      await passwordResets.save(newPasswordReset(code(1), ada.id, now));
+      await signInLinks.save(newSignInLink(code(1), ada.id, now));
 
       for (const [tried, at] of [
         [code(1), later(24)],
         [code(9), later(1)],
       ] as const) {
-        expect(await passwordResets.findUser(tried, at)).toBeNull();
-        expect(
-          await passwordResets.redeem(tried, digest('new'), at)
-        ).toBeNull();
+        expect(await signInLinks.findUser(tried, at)).toBeNull();
+        expect(await signInLinks.redeem(tried, at)).toBeNull();
       }
-      expect(await passwordOf(ada)).toBe('hash-of-old');
+      expect(await passwordOf(ada)).toBe('hash-of-ada');
     });
   });
 
@@ -519,6 +586,21 @@ export function repositoryContract(
       expect(
         await repositories.invites.findRedeemable(code(1), later(1))
       ).toEqual(null);
+    });
+
+    it('makes an account without a password for whoever has none', async () => {
+      await repositories.invites.create(newInvite(code(6), null, now));
+
+      const ada = await repositories.invites.redeem(
+        code(6),
+        { ...newcomer('Ada'), passwordHash: null },
+        later(1)
+      );
+
+      expect(ada.ok).toBe(true);
+      expect(
+        await repositories.users.findCredentials(email('ada@example.com'))
+      ).toMatchObject({ passwordHash: null });
     });
 
     it('says nobody sent an invite made from the command line', async () => {

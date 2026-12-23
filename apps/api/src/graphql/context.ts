@@ -37,7 +37,7 @@ export async function createContext(
   return { ...scope, viewer, cookie: request.cookie };
 }
 
-/** A login, sign-up or password reset succeeded: keep the session, and act as its user from here on. */
+/** Someone signed in or joined, by a code or a link: keep the session, and act as its user from here on. */
 export function startSession<S extends Session>(ctx: Context, session: S): S {
   ctx.cookie.set(session.token);
   ctx.viewer = session.user;

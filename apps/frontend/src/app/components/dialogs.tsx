@@ -173,8 +173,8 @@ export const PictureWindow = dialog(() =>
 export const ProfileDialog = dialog(() =>
   import('./ProfileDialog').then((m) => m.ProfileDialog)
 );
-export const ResetPasswordDialog = dialog(() =>
-  import('./ResetPasswordDialog').then((m) => m.ResetPasswordDialog)
+export const SignInLinkDialog = dialog(() =>
+  import('./SignInLinkDialog').then((m) => m.SignInLinkDialog)
 );
 export const SoundDialog = dialog(() =>
   import('./chat/SoundDialog').then((m) => m.SoundDialog)

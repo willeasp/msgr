@@ -64,9 +64,7 @@ test('a photo goes with a message, dithered on the way, at its own shape', async
   browser,
 }) => {
   const bob = await anotherPerson(browser);
-  await page.goto('/login');
   await signIn(page, 'diana@example.com');
-  await bob.goto('/login');
   await signIn(bob, 'bob@example.com');
   await chatsWindow(page).getByText('Project Team', { exact: true }).click();
   await chatsWindow(bob).getByText('Project Team', { exact: true }).click();
@@ -109,7 +107,6 @@ test('pasting or dropping a photo attaches it; a broken one is refused', async (
   browser,
 }) => {
   const page = await anotherPerson(browser);
-  await page.goto('/login');
   await signIn(page, 'alice@example.com');
   await chatsWindow(page).getByText('Test User', { exact: true }).click();
   const chat = chatWindow(page, 'Test User');
@@ -166,7 +163,6 @@ test('a picture shows the moment it’s sent, drawn from the device, and goes up
     } | null;
     if (body?.operationName === 'SendMessage') went.push(body.variables ?? {});
   });
-  await page.goto('/login');
   await signIn(page, 'charlie@example.com');
   await chatsWindow(page).getByText('Test User', { exact: true }).click();
   const chat = chatWindow(page, 'Test User');

@@ -21,7 +21,7 @@ import { toUser, userFields } from './user.repository.js';
 const url = process.env['TEST_DATABASE_URL'];
 
 const truncate = (db: PrismaClient) =>
-  db.$executeRaw`TRUNCATE "Invite", "ReadMark", "Message", "Chat", "User" CASCADE`;
+  db.$executeRaw`TRUNCATE "Invite", "ReadMark", "Message", "Chat", "User", "EmailCode" CASCADE`;
 
 describe.runIf(url)('prisma', () => {
   let db: PrismaClient;

@@ -34,13 +34,11 @@ test('a new name and photo reach everyone who shares a chat, live', async ({
   browser,
 }) => {
   const friend = await anotherPerson(browser);
-  await friend.goto('/login');
   await signIn(friend, 'test@example.com');
   await chatsWindow(friend).getByText('Charlie Brown', { exact: true }).click();
   const row = chatsWindow(friend).getByRole('link', { name: /Charlie Brown/ });
   await expect(row.locator('[data-picture]')).toHaveCount(0);
 
-  await page.goto('/login');
   await signIn(page, 'charlie@example.com');
   await chooseMenu(page, 'File', 'Profile…');
   await expect(face(page)).not.toHaveAttribute('data-picture');
@@ -77,7 +75,6 @@ test('a new name and photo reach everyone who shares a chat, live', async ({
 test('a drawn face, then the pattern back once it is removed', async ({
   page,
 }) => {
-  await page.goto('/login');
   await signIn(page, 'bob@example.com');
   await chooseMenu(page, 'File', 'Profile…');
 
@@ -122,7 +119,6 @@ test('a drawn face, then the pattern back once it is removed', async ({
 test('others’ faces lead their runs, the viewer’s own none; only chats of more than two name the sender', async ({
   page,
 }) => {
-  await page.goto('/login');
   await signIn(page, 'alice@example.com');
   const log = (title: string) =>
     chatWindow(page, title).getByRole('log', { name: 'Messages' });

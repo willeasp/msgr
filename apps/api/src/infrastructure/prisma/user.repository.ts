@@ -36,7 +36,7 @@ export function prismaUserRepository(db: PrismaClient): UserRepository {
         row && {
           user: toUser(row),
           sessionVersion: row.sessionVersion,
-          passwordHash: row.password as PasswordHash,
+          passwordHash: row.password as PasswordHash | null,
         }
       );
     },

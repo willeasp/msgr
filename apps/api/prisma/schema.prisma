@@ -12,9 +12,11 @@ model User {
   id                String             @id @default(cuid())
   email             String             @unique
   name              String
-  password          String
-  /// The number a session must carry to be good. A password reset raises it,
-  /// which ends every session from before.
+  /// Only what the deprecated `login` checks (ADR 0020); null for whoever
+  /// joined with a code, or came back by a sign-in link.
+  password          String?
+  /// The number a session must carry to be good. Using a sign-in link raises
+  /// it, which ends every session from before.
   sessionVersion    Int                @default(0)
   /// A 64×64 picture, raw-DEFLATEd like a message's; null for the default.
   avatar            Bytes?
@@ -26,7 +28,7 @@ model User {
   uploads           Upload[]
   readMarks         ReadMark[]
   readPoints        ReadPoint[]
-  passwordReset     PasswordReset?
+  signInLink        SignInLink?
   createdAt         DateTime           @default(now())
   updatedAt         DateTime           @updatedAt
 }
@@ -154,15 +156,32 @@ model Invite {
   createdAt   DateTime  @default(now())
 }
 
-/// A single-use way back in for someone who forgot their password (ADR 0019),
-/// one each: a new one replaces it, and using it deletes it. Stores a hash of
-/// the code, never the code itself.
-model PasswordReset {
+/// A code emailed to prove an address (ADR 0020), until it's used or expires.
+/// Stores hashes, never the code nor the id its request goes by.
+model EmailCode {
+  /// SHA-256 of the request's id, hex.
+  idHash    String   @id
+  /// SHA-256 of the id and the code together: a hash of eight digits alone
+  /// would give them away.
+  codeHash  String
+  email     String
+  /// Counted down by every try, right or wrong; at 0 nothing works.
+  triesLeft Int
+  expiresAt DateTime
+}
+
+/// A single-use way back in for someone who can't get at their email (ADR
+/// 0019), one each: a new one replaces it, and using it deletes it. Stores a
+/// hash of the code, never the code itself.
+model SignInLink {
   userId    String   @id
   user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
   /// SHA-256 of the code, hex.
   codeHash  String   @unique
   expiresAt DateTime
+
+  /// Its name from when it reset a password.
+  @@map("PasswordReset")
 }
 
 /// One browser's Web Push subscription, and the user it notifies.

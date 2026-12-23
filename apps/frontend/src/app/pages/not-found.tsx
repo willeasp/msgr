@@ -1,36 +1,25 @@
 import { useNavigate } from 'react-router-dom';
 import Button from '../../sacred/components/Button';
+import { DialogPage, Notice } from '../components/DialogPage';
 import { BOMB } from '../components/icons';
-import {
-  DialogButtons,
-  DialogMessage,
-  MacDialog,
-} from '../components/MacDialog';
-import { MenuBar } from '../components/MenuBar';
-import { Muted } from '../components/Muted';
-import { ThemeMenu } from '../components/ThemeMenu';
-import styles from './page.module.css';
+import { DialogButtons, MacDialog } from '../components/MacDialog';
 
 export function NotFound() {
   const navigate = useNavigate();
 
   return (
-    <div className={styles.screen}>
-      <MenuBar menus={<ThemeMenu />} />
-      <main className={styles.desktop}>
-        <MacDialog title="System Error">
-          <DialogMessage icon={BOMB}>
-            <p className={styles.title}>Nothing lives at this address.</p>
-            <Muted>Error 404</Muted>
-          </DialogMessage>
-          <DialogButtons>
-            <Button autoFocus onClick={() => navigate('/')}>
-              Back to Chats
-            </Button>
-          </DialogButtons>
-        </MacDialog>
-      </main>
-    </div>
+    <DialogPage>
+      <MacDialog title="System Error">
+        <Notice icon={BOMB} title="Nothing lives at this address.">
+          Error 404
+        </Notice>
+        <DialogButtons>
+          <Button autoFocus onClick={() => navigate('/')}>
+            Back to Chats
+          </Button>
+        </DialogButtons>
+      </MacDialog>
+    </DialogPage>
   );
 }
 

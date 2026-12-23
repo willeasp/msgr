@@ -2,6 +2,7 @@ import { useApolloClient, useMutation } from '@apollo/client/react';
 import { useNavigate } from 'react-router-dom';
 import { gql } from '../../lib/__generated__';
 import { showBadge } from '../browser/badge';
+import { forget } from '../browser/storage';
 import { liveConnection } from '../data/client';
 import { forgetMedia } from '../data/media';
 import { forgetOutbox } from '../data/outbox';
@@ -21,6 +22,8 @@ export function useSessionChange() {
     forgetMedia();
     // What the last person hadn't sent goes with them, unsent.
     forgetOutbox();
+    // Nor does a code asked for before wait for anyone now.
+    forget('codeRequest');
     liveConnection.forget();
     showBadge(0);
     await client.clearStore();

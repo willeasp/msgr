@@ -9,7 +9,6 @@ import { chatWindow, joinChannel, signIn } from './support';
 test('a chat’s window keeps its close box and its line of people', async ({
   page,
 }) => {
-  await page.goto('/login');
   await signIn(page, 'grace@example.com');
   const name = `desktop-${Date.now().toString(36)}`;
   await page.goto(`/${await joinChannel(page, name)}`);

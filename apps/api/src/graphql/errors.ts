@@ -20,7 +20,7 @@ export function toGraphQLError(error: DomainError): GraphQLError {
       });
     case 'TooManyAttempts':
       return new GraphQLError(
-        'Too many attempts. Wait a few minutes and try again.',
+        'Too many attempts. Wait a while and try again.',
         { extensions: { code: 'TOO_MANY_REQUESTS' } }
       );
     case 'Unavailable':

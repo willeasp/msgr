@@ -15,12 +15,18 @@ services:
         generateValue: true
       - key: DATABASE_URL
         sync: false
+      # Resend's key and the address codes to sign in with are sent from; Msgr
+      # doesn't start without them.
+      - key: RESEND_API_KEY
+        sync: false
+      - key: MAIL_FROM
+        sync: false
       - key: VAPID_PUBLIC_KEY
         sync: false
       - key: VAPID_PRIVATE_KEY
         sync: false
-      # Who may see the admin page (Special → Storage…) and reset anyone's
-      # password, so enter any account; comma-separated. Sign up first.
+      # Who may see the admin page (Special → Storage…) and make anyone a
+      # sign-in link, so enter any account; comma-separated.
       - key: ADMIN_EMAILS
         sync: false
       # The database plan's storage allowance, for the admin page's "left".

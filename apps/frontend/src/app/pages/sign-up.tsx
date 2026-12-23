@@ -1,34 +1,27 @@
 import { useState } from 'react';
 import { useMutation, useQuery } from '@apollo/client/react';
-import { CombinedGraphQLErrors } from '@apollo/client';
-import { Navigate, useNavigate, useParams } from 'react-router-dom';
+import { Navigate, useParams } from 'react-router-dom';
 import { gql } from '../../lib/__generated__';
+import { refusalOf } from '../../lib/refusal';
+import Button from '../../sacred/components/Button';
+import Input from '../../sacred/components/Input';
+import { CodePage } from '../components/CodePage';
+import { WelcomePage } from '../components/DialogPage';
+import { EmailInput } from '../components/EmailInput';
+import { LoadingState } from '../components/LoadingState';
+import { DialogButtons } from '../components/MacDialog';
+import { SpentLink } from '../components/SpentLink';
 import { ME } from '../data/me';
 import { forgetOutbox } from '../data/outbox';
+import { useAttempt } from '../hooks/use-attempt';
+import { useCodeRequest } from '../hooks/use-code-request';
 import { useSessionChange } from '../hooks/use-session-change';
-import AlertBanner from '../../sacred/components/AlertBanner';
-import Button from '../../sacred/components/Button';
-import Divider from '../../sacred/components/Divider';
-import Input from '../../sacred/components/Input';
-import { COMPUTER } from '../components/icons';
-import { LoadingState } from '../components/LoadingState';
-import {
-  DialogButtons,
-  DialogMessage,
-  MacDialog,
-} from '../components/MacDialog';
-import { MenuBar } from '../components/MenuBar';
-import { Muted } from '../components/Muted';
-import { PixelIcon } from '../components/PixelIcon';
-import { ThemeMenu } from '../components/ThemeMenu';
-import styles from './page.module.css';
 
-const SIGN_UP = gql(`
-  mutation SignUp($input: SignUpInput!) {
-    signUp(input: $input) {
+const JOIN = gql(`
+  mutation Join($input: JoinInput!) {
+    join(input: $input) {
       user {
         id
-        name
       }
       chat {
         id
@@ -43,47 +36,26 @@ const INVITE_REDEEMABLE = gql(`
   }
 `);
 
-/** What to tell someone whose sign-up failed. */
-function explain(error: unknown): string {
-  const first = CombinedGraphQLErrors.is(error) ? error.errors[0] : undefined;
-  if (first?.extensions?.['code'] === 'NOT_FOUND') {
-    return 'This invite has been used or has expired. Ask for a new one.';
-  }
-  return first?.message ?? 'Could not reach Msgr. Try again in a moment.';
-}
+const TITLE = 'Join Msgr';
 
-/** Where an invite link lands: "/invite/:code". */
+/** Where an invite link lands: "/invite/:code". A name and an email, then the code sent to it. */
 export function SignUpPage() {
-  const { code = '' } = useParams<{ code: string }>();
+  const { code: inviteCode = '' } = useParams<{ code: string }>();
+  const { request, last, ask, goBack } = useCodeRequest(inviteCode);
   const changeSession = useSessionChange();
   const session = useQuery(ME);
-  const invite = useQuery(INVITE_REDEEMABLE, { variables: { code } });
-  const [name, setName] = useState('');
-  const [email, setEmail] = useState('');
-  const [password, setPassword] = useState('');
-  const [error, setError] = useState<string | null>(null);
-
-  // The session arrives as an httpOnly cookie.
-  const [signUp, { loading }] = useMutation(SIGN_UP, {
-    // Straight into the chat with whoever sent the invite.
-    onCompleted: ({ signUp }) =>
-      changeSession(signUp.chat ? `/${signUp.chat.id}` : '/'),
-    onError: (failure) => setError(explain(failure)),
+  const invite = useQuery(INVITE_REDEEMABLE, {
+    variables: { code: inviteCode },
   });
+  const [join] = useMutation(JOIN);
+  const [spent, setSpent] = useState(false);
 
-  const handleSubmit = async (e: React.FormEvent) => {
-    e.preventDefault();
-    setError(null);
-    // Nothing the last person sent may go once the cookie is someone else's.
-    forgetOutbox();
-    try {
-      await signUp({
-        variables: { input: { inviteCode: code, name, email, password } },
-      });
-    } catch {
-      // Shown by onError.
-    }
-  };
+  /** Notes an invite used up since the page opened, whatever else the caller does about it. */
+  const watched = <T,>(answer: Promise<T>) =>
+    answer.catch((error: unknown) => {
+      if (refusalOf(error).code === 'NOT_FOUND') setSpent(true);
+      throw error;
+    });
 
   // An invite works once, so someone back on theirs has already joined.
   if (session.data?.me) return <Navigate to="/" replace />;
@@ -92,96 +64,88 @@ export function SignUpPage() {
   if ((session.loading && !session.data) || (invite.loading && !invite.data)) {
     return <LoadingState label="Connecting" fill />;
   }
-  if (invite.data?.inviteRedeemable === false) return <SpentInvite />;
-
+  if (spent || invite.data?.inviteRedeemable === false) {
+    return (
+      <SpentLink title={TITLE} what="invite">
+        Ask for a new one, or sign in if it was yours.
+      </SpentLink>
+    );
+  }
+  if (!request) {
+    return (
+      <AskPage
+        before={last}
+        onAsk={(email, name) => watched(ask(email, name))}
+      />
+    );
+  }
   return (
-    <div className={styles.screen}>
-      <MenuBar menus={<ThemeMenu />} />
-      <main className={styles.desktop}>
-        <MacDialog title="Join Msgr">
-          <div className={styles.welcome}>
-            <PixelIcon bitmap={COMPUTER} scale={3} />
-            <h1 className={styles.headline}>You’re invited.</h1>
-            <Muted>Pick a name your friends will recognise.</Muted>
-          </div>
-          <Divider />
-          <form onSubmit={handleSubmit} className={styles.form}>
-            {error && (
-              <div role="alert">
-                <AlertBanner>{error}</AlertBanner>
-              </div>
-            )}
-            <Input
-              label="Name"
-              name="name"
-              autoComplete="name"
-              autoFocus
-              required
-              value={name}
-              onChange={(e) => setName(e.target.value)}
-            />
-            <Input
-              label="Email"
-              // Text, not email, whose caret Sacred's Input can't read;
-              // the keyboard, the autofill and the server still know it.
-              type="text"
-              inputMode="email"
-              autoCapitalize="none"
-              autoCorrect="off"
-              spellCheck={false}
-              name="email"
-              autoComplete="email"
-              required
-              value={email}
-              onChange={(e) => setEmail(e.target.value)}
-            />
-            <Input
-              label="Password"
-              type="password"
-              name="password"
-              autoComplete="new-password"
-              placeholder="At least 8 characters"
-              required
-              minLength={8}
-              value={password}
-              onChange={(e) => setPassword(e.target.value)}
-            />
-            <DialogButtons>
-              {loading ? (
-                <Button isDisabled>Joining</Button>
-              ) : (
-                <Button type="submit">Join</Button>
-              )}
-            </DialogButtons>
-          </form>
-        </MacDialog>
-      </main>
-    </div>
+    <CodePage
+      title={TITLE}
+      hint={<>A code is on its way to {request.email}.</>}
+      action="Join"
+      onCode={async (code) => {
+        // Nothing the last person sent may go once the cookie is someone else's.
+        forgetOutbox();
+        // The session arrives as an httpOnly cookie.
+        const { data } = await watched(
+          join({
+            variables: {
+              input: {
+                inviteCode,
+                name: request.name,
+                requestId: request.id,
+                code,
+              },
+            },
+          })
+        );
+        // Straight into the chat with whoever sent the invite.
+        await changeSession(`/${data?.join.chat?.id ?? ''}`);
+      }}
+      onSendAgain={() => watched(ask(request.email, request.name))}
+      onBack={goBack}
+    />
   );
 }
 
-/** Said before anyone fills in the form. Used, expired and made-up look the same. */
-function SpentInvite() {
-  const navigate = useNavigate();
+function AskPage({
+  before,
+  onAsk,
+}: {
+  /** What they asked with before, to put right. */
+  before: { name: string; email: string } | null;
+  onAsk: (email: string, name: string) => Promise<void>;
+}) {
+  const [name, setName] = useState(before?.name ?? '');
+  const [email, setEmail] = useState(before?.email ?? '');
+  const { attempt, busy, error } = useAttempt();
+
   return (
-    <div className={styles.screen}>
-      <MenuBar menus={<ThemeMenu />} />
-      <main className={styles.desktop}>
-        <MacDialog title="Join Msgr">
-          <DialogMessage icon={COMPUTER}>
-            <p className={styles.title}>
-              This invite has been used or has expired.
-            </p>
-            <Muted>Ask for a new one, or sign in if it was yours.</Muted>
-          </DialogMessage>
-          <DialogButtons>
-            <Button autoFocus onClick={() => navigate('/login')}>
-              Sign In
-            </Button>
-          </DialogButtons>
-        </MacDialog>
-      </main>
-    </div>
+    <WelcomePage
+      title={TITLE}
+      headline="You’re invited."
+      hint="Pick a name your friends will recognise."
+      error={error?.message}
+      busy={busy}
+      onSubmit={() => void attempt(() => onAsk(email, name))}
+    >
+      <Input
+        label="Name"
+        name="name"
+        autoComplete="name"
+        autoFocus
+        required
+        value={name}
+        onChange={(e) => setName(e.target.value)}
+      />
+      <EmailInput value={email} onChange={setEmail} />
+      <DialogButtons>
+        <Button type="submit" isDisabled={busy}>
+          Email Me a Code
+        </Button>
+      </DialogButtons>
+    </WelcomePage>
   );
 }
 

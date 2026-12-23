@@ -16,7 +16,7 @@ export type InvalidInput = {
 
 export type NotFound = {
   readonly type: 'NotFound';
-  readonly entity: 'Chat' | 'Invite' | 'Message' | 'PasswordReset' | 'User';
+  readonly entity: 'Chat' | 'Invite' | 'Message' | 'SignInLink' | 'User';
 };
 
 /** Someone is guessing: the same thing was tried too often, too quickly. */

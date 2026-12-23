@@ -18,7 +18,7 @@ import {
   liveConnection,
   newcomer,
   signIn,
-  signInAs,
+  sessionCookies,
 } from '../tests/support';
 import { finger, hold, keyboard, pretendKeyboard } from './touch';
 
@@ -27,7 +27,7 @@ import { finger, hold, keyboard, pretendKeyboard } from './touch';
  * bar has Back and Info, the Chats window's has New…, the composer sits on
  * the keyboard, and a finger held on a message opens Get Info. Each phone is
  * someone of its own, the other's someone else, signed in once for all its
- * tests, so logins stay few under the throttle.
+ * tests.
  */
 
 const PEOPLE = {
@@ -45,15 +45,9 @@ type Cookies = Awaited<
 
 const test = base.extend<object, { session: Cookies }>({
   session: [
-    async ({ playwright }, use, worker) => {
-      const request = await playwright.request.newContext({
-        baseURL: worker.project.use.baseURL,
-      });
-      await signInAs(request, PEOPLE[worker.project.name as Phone].email);
-      const { cookies } = await request.storageState();
-      await request.dispose();
-      await use(cookies);
-    },
+    // eslint-disable-next-line no-empty-pattern -- Playwright wants a pattern here
+    async ({}, use, worker) =>
+      use(await sessionCookies(PEOPLE[worker.project.name as Phone].email)),
     { scope: 'worker' },
   ],
   context: async ({ context, session }, use) => {
@@ -192,7 +186,6 @@ test('a direct chat’s Info has its two people and no Add People…; the line u
 
   // They write, and the line under the title says so; the title stays.
   const writer = await anotherPerson(browser);
-  await writer.goto('/login');
   await signIn(writer, them().email);
   await chatsWindow(writer).getByText(me().name, { exact: true }).click();
   const composer = chatWindow(writer, me().name).getByRole('textbox', {
@@ -384,7 +377,6 @@ test('a run’s messages keep the room its time takes beside the first, so the r
   await page.goto('/');
   const name = `phone-${test.info().project.name}-${Date.now().toString(36)}`;
   const chatId = await joinChannel(page, name);
-  // Someone new, by an invite: no login against the throttle.
   const other = await newcomer(playwright, page.request, 'Writer');
   await graphql(
     other,

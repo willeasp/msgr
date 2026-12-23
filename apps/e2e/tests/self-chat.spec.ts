@@ -4,22 +4,19 @@ import {
   chatsWindow,
   chooseMenu,
   newcomer,
-  signInAs,
+  requestAs,
 } from './support';
 
 /*
  * A self chat: New Chat's search finds the viewer too, marked (You), and what
  * they write there is theirs alone, never unread. The note-taker is new, signed up
- * by invite, so the spec costs the login throttle one sign-in.
+ * by invite.
  */
 
 let inviter: APIRequestContext;
 let noter: APIRequestContext;
 test.beforeAll(async ({ playwright }) => {
-  inviter = await playwright.request.newContext({
-    baseURL: test.info().project.use.baseURL,
-  });
-  await signInAs(inviter, 'grace@example.com');
+  inviter = await requestAs(playwright, 'grace@example.com');
   noter = await newcomer(playwright, inviter, 'Noter');
 });
 test.afterAll(async () => {

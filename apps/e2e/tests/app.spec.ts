@@ -26,7 +26,6 @@ test('Msgr installs as an app, with a service worker for notifications', async (
 test('Special → Install Msgr… appears when the browser offers to install it', async ({
   page,
 }) => {
-  await page.goto('/');
   await signIn(page, 'alice@example.com');
   await menuBar(page)
     .getByRole('button', { name: 'Special', exact: true })

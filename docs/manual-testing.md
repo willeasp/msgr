@@ -15,7 +15,8 @@ keyboard, notifications, layout) is checked here.
       http://localhost:4200.
 - [ ] Run `npm run db:seed` for the sample chats, including `#general`. It
       deletes all chats and messages and recreates the sample ones, but keeps
-      accounts. Every seeded account's password is `password123`.
+      accounts. To sign in as one, give its email; the code is printed
+      where `npm run dev` runs.
 - [ ] To be two people at once, use a normal window and a private/incognito
       window (they have separate cookies): `test@example.com` in one,
       `alice@example.com` in the other.
@@ -53,14 +54,21 @@ keyboard, notifications, layout) is checked here.
 
 ## 2. Signing in and out
 
-- [ ] **Return signs in**, just like the Sign In button. Check it both after
-      opening http://localhost:4200/ (which sends you to the login page) and
-      after opening http://localhost:4200/login directly.
-- [ ] **Wrong password:** "Invalid email or password" in a framed alert.
-- [ ] **Throttling:** try one email 11 times quickly. The 11th says "Too many
-      attempts. Wait a few minutes and try again." It clears after 15 minutes
-      or an API restart. Successful logins count toward the 10 too.
-- [ ] **Sign in** as Test User and you land on the desktop.
+- [ ] **A code signs you in:** open http://localhost:4200/, which sends you to
+      the login page. Give Test User's email and press Return. The code is
+      printed where `npm run dev` runs; typing its last digit signs you in,
+      with nothing to press.
+- [ ] **Wrong code:** any other eight digits say "That code is wrong or too
+      old", and the field is empty for another try. After five, not even the
+      right one works, until New Code sends another.
+- [ ] **Back** returns to your email, to be put right.
+- [ ] **Reading the mail on the same phone** (deployed, from the Home Screen):
+      ask for a code, switch to the mail app and back. Msgr still asks for the
+      code, even if it had to start again. See whether the keyboard offers to
+      fill it in.
+- [ ] **In the inbox, not the spam** (deployed): with Gmail, iCloud and Outlook.
+- [ ] **Throttling:** ask for a seventh code for one email. "Too many attempts.
+      Wait a while and try again." It clears after four hours or an API restart.
 - [ ] **No stale user:** File → Log Out, then sign in as Alice. The menu bar and
       chat list show Alice's name and chats, not Test User's.
 - [ ] **Sessions last:** close the browser and reopen it. You're still signed in
@@ -72,9 +80,9 @@ keyboard, notifications, layout) is checked here.
 
 - [ ] **Make an invite:** File → Invite a Friend… shows a link and an expiry date
       a week out. Copy Link changes to "Copied".
-- [ ] **Sign up:** open the link in a fresh private window and you see "You're
-      invited." Sign up with a new name, email and password, pressing Return.
-      You land in a chat with whoever invited you, signed in as the new person.
+- [ ] **Join:** open the link in a fresh private window and you see "You're
+      invited." Give a new name and email, then the code sent there. You land in
+      a chat with whoever invited you, signed in as the new person.
 - [ ] **The inviter hears about it:** in the inviter's window, the newcomer's
       chat appears at the top of the list, with a beep and a desktop
       notification: "<name> joined Msgr".
@@ -84,20 +92,17 @@ keyboard, notifications, layout) is checked here.
       away, with no form: "This invite has been used or has expired." Sign In
       goes to the login page.
 - [ ] **Made-up link:** go to `localhost:4200/invite/whatever`. Same message.
-- [ ] **Taken email:** with a fresh invite, sign up as `alice@example.com`.
-      "Someone already signed up with this email." Then use a different email:
-      the same invite still works.
-- [ ] **Short password:** under 8 characters isn't accepted.
+- [ ] **Already joined:** with a fresh invite, join as `alice@example.com`. You're
+      signed in as Alice, and the same invite still works for someone new.
 - [ ] **First invite from the command line:** `npm run invite` prints a working
       link.
-- [ ] **Forgotten password:** with `ADMIN_EMAILS=test@example.com` in
-      `apps/api/.env`, sign in as Test User and pick Special → Reset a
-      Password…. Find Bob and copy the link (on a phone, Share… opens the
-      phone's own sheet). In a private window it greets Bob; choose a password
-      and you're in as him, and signed out wherever he was signed in before.
-      Opened again, the link has been used, and `password123` no longer signs
-      him in. Nobody but an admin has the item.
-- [ ] **From the command line:** `npm run reset-password -- bob@example.com`
+- [ ] **Sign-in link:** with `ADMIN_EMAILS=test@example.com` in `apps/api/.env`,
+      sign in as Test User and pick Special → Send a Sign-In Link…. Find Bob and
+      copy the link (on a phone, Share… opens the phone's own sheet). In a
+      private window it greets Bob; press Sign In and you're in as him, and
+      signed out wherever he was signed in before. Opened again, the link has
+      been used. Nobody but an admin has the item.
+- [ ] **From the command line:** `npm run sign-in-link -- bob@example.com`
       prints a working link.
 
 ## 4. Direct chats
@@ -306,13 +311,15 @@ docker run -d --name msgr-pg -e POSTGRES_PASSWORD=postgres -p 55432:5432 postgre
 docker build -t msgr .
 docker run --rm -p 8080:4000 \
   -e DATABASE_URL=postgresql://postgres:postgres@host.docker.internal:55432/postgres \
-  -e JWT_SECRET="$(openssl rand -base64 32)" -e CORS_ORIGIN=http://localhost:8080 msgr
+  -e JWT_SECRET="$(openssl rand -base64 32)" -e CORS_ORIGIN=http://localhost:8080 \
+  -e RESEND_API_KEY='<a key>' -e MAIL_FROM='<an address at its domain>' msgr
 # in another terminal:
 DATABASE_URL=postgresql://postgres:postgres@localhost:55432/postgres CORS_ORIGIN=http://localhost:8080 npm run invite
 ```
 
-- [ ] **Empty start:** open the printed link on http://localhost:8080 and sign
-      up. The database starts empty, so this is your first account.
+- [ ] **Empty start:** open the printed link on http://localhost:8080 and
+      join; the code comes by real mail. The database starts empty, so this is
+      your first account.
 - [ ] **Headers:** `curl -I http://localhost:8080` shows
       `Content-Security-Policy`, `X-Frame-Options: DENY` and
       `X-Content-Type-Options: nosniff`, and no `X-Powered-By`.

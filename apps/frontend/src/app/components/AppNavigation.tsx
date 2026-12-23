@@ -9,7 +9,7 @@ import {
   JoinChannelDialog,
   NewChatModal,
   ProfileDialog,
-  ResetPasswordDialog,
+  SignInLinkDialog,
 } from './dialogs';
 import { Menu, MenuBar } from './MenuBar';
 import { ThemeMenu } from './ThemeMenu';
@@ -94,8 +94,8 @@ export function AppNavigation({
                 ? [
                     { label: 'Storage…', onClick: () => navigate('/admin') },
                     {
-                      label: 'Reset a Password…',
-                      onClick: () => open(ResetPasswordDialog, {}),
+                      label: 'Send a Sign-In Link…',
+                      onClick: () => open(SignInLinkDialog, {}),
                     },
                   ]
                 : []),

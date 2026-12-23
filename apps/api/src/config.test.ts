@@ -5,6 +5,8 @@ const production = {
   NODE_ENV: 'production',
   JWT_SECRET: 's'.repeat(32),
   CORS_ORIGIN: 'https://msgr.example',
+  RESEND_API_KEY: 're_123_abc',
+  MAIL_FROM: 'msgr@msgr.example',
 };
 
 describe('parseConfig', () => {
@@ -19,12 +21,14 @@ describe('parseConfig', () => {
     });
   });
 
-  it('refuses to start in production without a real JWT secret or its public address', () => {
+  it('refuses to start in production without a real JWT secret, its public address or a way to send mail', () => {
     expect(parseConfig({ NODE_ENV: 'production' })).toEqual({
       ok: false,
       error: [
         'JWT_SECRET must be at least 32 characters and is required in production',
         'CORS_ORIGIN, the address people open the app at, is required in production',
+        expect.stringContaining('RESEND_API_KEY'),
+        expect.stringContaining('MAIL_FROM'),
       ],
     });
   });
@@ -39,8 +43,8 @@ describe('parseConfig', () => {
   it('on Render, defaults to the public address Render gives the service', () => {
     expect(
       parseConfig({
-        NODE_ENV: 'production',
-        JWT_SECRET: 's'.repeat(32),
+        ...production,
+        CORS_ORIGIN: undefined,
         RENDER_EXTERNAL_URL: 'https://msgr-xyz.onrender.com',
       })
     ).toMatchObject({
@@ -48,6 +52,44 @@ describe('parseConfig', () => {
       value: { corsOrigin: 'https://msgr-xyz.onrender.com' },
     });
   });
+
+  it('prints mail in development, and sends it given a key', () => {
+    expect(parseConfig({})).toMatchObject({ value: { mail: null } });
+    expect(
+      parseConfig({ RESEND_API_KEY: 're_1', MAIL_FROM: 'msgr@msgr.example' })
+    ).toMatchObject({
+      value: {
+        mail: {
+          apiKey: 're_1',
+          from: 'Msgr <msgr@msgr.example>',
+          api: 'https://api.resend.com',
+        },
+      },
+    });
+    expect(parseConfig({ RESEND_API_KEY: 're_1' })).toMatchObject({
+      ok: false,
+    });
+  });
+
+  it.each([
+    ['Msgr@Msgr.example', 'Msgr <msgr@msgr.example>'],
+    ['The Gang <msgr@msgr.example>', 'The Gang <msgr@msgr.example>'],
+    [' <msgr@msgr.example> ', 'Msgr <msgr@msgr.example>'],
+  ])('reads who mail comes from in %j', (MAIL_FROM, from) => {
+    expect(parseConfig({ ...production, MAIL_FROM })).toMatchObject({
+      value: { mail: { from } },
+    });
+  });
+
+  it.each(['msgr', 'Msgr msgr@msgr.example', 'Msgr <<msgr@msgr.example>>'])(
+    'refuses %j as who mail comes from',
+    (MAIL_FROM) => {
+      expect(parseConfig({ ...production, MAIL_FROM })).toEqual({
+        ok: false,
+        error: [expect.stringContaining('MAIL_FROM')],
+      });
+    }
+  );
 
   it('keeps people signed in for 30 days', () => {
     expect(parseConfig({})).toMatchObject({

@@ -13,6 +13,8 @@ const KEYS = {
   alerts: 'alerts',
   /** Said Not Now, or OK, to the notifications offer on this device. */
   notificationsDismissed: 'notifications-dismissed',
+  /** The code asked for by email and not typed yet (`lib/code-request.ts`). */
+  codeRequest: 'code-request',
 } as const;
 
 export type Kept = keyof typeof KEYS;
@@ -32,5 +34,14 @@ export function keep(what: Kept, value: string): void {
     localStorage.setItem(KEYS[what], value);
   } catch {
     // Not kept: the next visit starts from the defaults.
+  }
+}
+
+/** Keeps nothing under `what` any more. */
+export function forget(what: Kept): void {
+  try {
+    localStorage.removeItem(KEYS[what]);
+  } catch {
+    // Then nothing was kept.
   }
 }

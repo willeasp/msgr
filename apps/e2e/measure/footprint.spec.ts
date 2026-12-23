@@ -104,7 +104,6 @@ test('what using a chat costs', async ({ page, browser }) => {
 
   // A history a page long, six movies in it, sent by someone else.
   const writer = await anotherPerson(browser);
-  await writer.goto('/login');
   await signIn(writer, WRITER);
   const { chats } = (await graphql(
     writer,
@@ -133,7 +132,6 @@ test('what using a chat costs', async ({ page, browser }) => {
   }
 
   await countRenders(page);
-  await page.goto('/login');
   await signIn(page, VIEWER);
   const cost = await metrics(page);
   const chat = chatWindow(page, CHAT);

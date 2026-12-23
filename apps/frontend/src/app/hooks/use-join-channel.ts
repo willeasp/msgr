@@ -1,7 +1,7 @@
 import { useMutation } from '@apollo/client/react';
-import { CombinedGraphQLErrors } from '@apollo/client';
 import { useNavigate } from 'react-router-dom';
 import { gql } from '../../lib/__generated__';
+import { refusalOf } from '../../lib/refusal';
 import { GET_CHATS } from '../data/chats';
 
 const JOIN_CHANNEL = gql(`
@@ -30,9 +30,7 @@ export function useJoinChannel() {
       if (data) navigate(`/${data.joinChannel.id}`);
       return null;
     } catch (error) {
-      return CombinedGraphQLErrors.is(error)
-        ? error.errors[0]?.message ?? 'Could not join that channel.'
-        : 'Could not reach Msgr. Try again in a moment.';
+      return refusalOf(error).message;
     }
   };
 

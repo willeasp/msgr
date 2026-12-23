@@ -115,7 +115,7 @@ export async function startServer(
         if (!isAllowedOrigin(request.headers.origin, config.corsOrigin)) {
           return false;
         }
-        // Held before any subscription looks its viewer up, so a reset that
+        // Held before any subscription looks its viewer up, so a link that
         // lands meanwhile either closes the socket or has ended its session.
         const token = socketToken(ctx);
         const claim = token ? await deps.tokens.verify(token) : null;

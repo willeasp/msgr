@@ -1,8 +1,5 @@
 import type { Clock, Throttle } from '../application/ports.js';
 
-/** Past this many keys, expired windows are swept so memory stays bounded. */
-const SWEEP_ABOVE = 10_000;
-
 /**
  * Fixed windows per key, in this process's memory: enough for msgr, which
  * runs as one instance (see `createPubSubMessageEvents`).
@@ -16,19 +13,19 @@ export function createMemoryThrottle({
   readonly windowMs: number;
   readonly clock: Clock;
 }): Throttle {
+  // In the order they started, so those over are always the first.
   const windows = new Map<string, { start: number; count: number }>();
 
   return {
     attempt(key) {
       const now = clock().getTime();
-      if (windows.size > SWEEP_ABOVE) {
-        for (const [k, window] of windows) {
-          if (now - window.start >= windowMs) windows.delete(k);
-        }
+      for (const [old, { start }] of windows) {
+        if (now - start < windowMs) break;
+        windows.delete(old);
       }
 
       const window = windows.get(key);
-      if (!window || now - window.start >= windowMs) {
+      if (!window) {
         windows.set(key, { start: now, count: 1 });
         return true;
       }

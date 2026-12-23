@@ -1,9 +1,6 @@
 import { PrismaClient } from '../generated/prisma/index.js';
 import { directPair } from '../src/domain/chat.js';
 import { UserId } from '../src/domain/user.js';
-import { hashPassword } from '../src/infrastructure/password-hasher.js';
-
-const PASSWORD = 'password123';
 
 const people = {
   test: { email: 'test@example.com', name: 'Test User' },
@@ -11,14 +8,10 @@ const people = {
   bob: { email: 'bob@example.com', name: 'Bob Smith' },
   charlie: { email: 'charlie@example.com', name: 'Charlie Brown' },
   diana: { email: 'diana@example.com', name: 'Diana Prince' },
-  // In no chat. The e2e's admin (ADMIN_EMAILS), so the admin page's specs
-  // have logins to spare under the throttle.
+  // In no chat, all three. The e2e's admins (ADMIN_EMAILS) are Erin and Grace;
+  // the phone specs' other person is Frank on the iPhone, Grace on the Pixel.
   erin: { email: 'erin@example.com', name: 'Erin Ellis' },
-  // In no chat either: the e2e's every other account is at the throttle's
-  // ten logins a run, so a spec that needs someone of its own signs in here.
   frank: { email: 'frank@example.com', name: 'Frank Moss' },
-  // In no chat: the phone specs' other person, so each phone has logins to
-  // spare (Frank signs in on the iPhone, Grace on the Pixel).
   grace: { email: 'grace@example.com', name: 'Grace Hall' },
 };
 type Person = keyof typeof people;
@@ -115,13 +108,13 @@ const conversations: Conversation[] = [
 ];
 
 async function seed(db: PrismaClient) {
-  const password = await hashPassword(PASSWORD);
   const ids = {} as Record<Person, UserId>;
   for (const [person, { email, name }] of Object.entries(people)) {
     const user = await db.user.upsert({
       where: { email },
-      update: { name, password },
-      create: { email, name, password },
+      update: { name },
+      // An id the e2e can make a session for (apps/e2e/session.ts).
+      create: { id: `seed-${person}`, email, name },
     });
     ids[person as Person] = UserId(user.id);
   }
@@ -168,7 +161,7 @@ async function seed(db: PrismaClient) {
     `🌱 Seeded ${Object.keys(people).length} users and ${
       conversations.length
     } chats. ` +
-      `Everyone's password is "${PASSWORD}":\n` +
+      'Sign in as anyone: the code is printed where the API runs.\n' +
       Object.values(people)
         .map(({ email, name }) => `   ${email} (${name})`)
         .join('\n')

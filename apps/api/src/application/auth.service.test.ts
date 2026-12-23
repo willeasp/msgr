@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import type { Clock } from './ports.js';
 import { UserId, type Email } from '../domain/user.js';
+import { createMemoryThrottle } from '../infrastructure/throttle.js';
 import { createJwtTokenService } from '../infrastructure/token-service.js';
 import { newInvite, type InviteCode } from '../domain/invite.js';
 import {
@@ -10,6 +11,7 @@ import {
   fakeHash,
   fakePasswordHasher,
   nextEvent,
+  recordingMailer,
   recordingPushSender,
 } from '../testing/harness.js';
 
@@ -22,6 +24,272 @@ async function appWithAda() {
   });
   return { ...app, ada };
 }
+
+/** An app whose emails can be read. */
+function mailedApp(overrides: Parameters<typeof createTestApp>[0] = {}) {
+  const mail = recordingMailer();
+  const app = createTestApp({ mailer: mail.mailer, ...overrides });
+  const auth = () => app.services().auth;
+  return {
+    ...app,
+    sent: mail.sent,
+    auth,
+    /** Asks for a code, waits for its email and reads it. */
+    codeFor: async (email: string, inviteCode?: string) => {
+      const before = mail.sent.length;
+      const requestId = expectOk(await auth().sendCode({ email, inviteCode }));
+      await vi.waitFor(() => expect(mail.sent.length).toBe(before + 1));
+      const code = /^\d{8}$/m.exec(mail.sent.at(-1)?.text ?? '')?.[0] ?? '';
+      return { requestId, code };
+    },
+  };
+}
+
+const WRONG = {
+  ok: false,
+  error: { type: 'InvalidInput', field: 'code' },
+};
+
+describe('signing in with a code', () => {
+  it('signs in whoever reads the email', async () => {
+    const { fixtures, auth, codeFor, sent } = mailedApp();
+    const ada = await fixtures.user({ name: 'Ada' });
+
+    const answer = await codeFor(' ADA@example.com ');
+    const session = expectOk(await auth().signIn(answer));
+
+    expect(sent).toMatchObject([{ to: 'ada@example.com' }]);
+    expect(session.user).toEqual(ada);
+    expect(await auth().authenticate(session.token)).toEqual(ada);
+  });
+
+  it('works once', async () => {
+    const { fixtures, auth, codeFor } = mailedApp();
+    await fixtures.user({ name: 'Ada' });
+    const answer = await codeFor('ada@example.com');
+    expectOk(await auth().signIn(answer));
+
+    expect(await auth().signIn(answer)).toMatchObject(WRONG);
+  });
+
+  it('answers the same for an email nobody has, and writes to nobody', async () => {
+    const { fixtures, auth, codeFor, sent } = mailedApp();
+    await fixtures.user({ name: 'Ada' });
+    const known = await codeFor('ada@example.com');
+    const unknown = expectOk(
+      await auth().sendCode({ email: 'nobody@example.com' })
+    );
+
+    expect(unknown).toHaveLength(known.requestId.length);
+    expect(
+      await auth().signIn({ requestId: unknown, code: '99999999' })
+    ).toEqual(
+      await auth().signIn({ requestId: known.requestId, code: '99999999' })
+    );
+    expect(sent).toHaveLength(1);
+  });
+
+  it('takes no longer when there is someone to write to', async () => {
+    const never = new Promise<void>(() => undefined);
+    const { fixtures, auth } = mailedApp({ mailer: { send: () => never } });
+    await fixtures.user({ name: 'Ada' });
+
+    expectOk(await auth().sendCode({ email: 'ada@example.com' }));
+  });
+
+  it('logs an email that could not be sent, and answers as ever', async () => {
+    const log = vi.spyOn(console, 'error').mockReturnValue(undefined);
+    const down = new Error('Resend is down');
+    const { fixtures, auth } = mailedApp({
+      mailer: { send: () => Promise.reject(down) },
+    });
+    await fixtures.user({ name: 'Ada' });
+
+    expectOk(await auth().sendCode({ email: 'ada@example.com' }));
+
+    await vi.waitFor(() =>
+      expect(log).toHaveBeenCalledWith('Emailing a code failed', down)
+    );
+    log.mockRestore();
+  });
+
+  it('is no use to another browser, which never heard the request', async () => {
+    const { fixtures, auth, codeFor } = mailedApp();
+    await fixtures.user({ name: 'Ada' });
+    const { code } = await codeFor('ada@example.com');
+    const theirs = await codeFor('ada@example.com');
+
+    expect(
+      await auth().signIn({ requestId: theirs.requestId, code })
+    ).toMatchObject(WRONG);
+    expect(await auth().signIn({ requestId: 'made-up', code })).toMatchObject(
+      WRONG
+    );
+  });
+
+  it('gives up on a code guessed at five times', async () => {
+    const { fixtures, auth, codeFor } = mailedApp();
+    await fixtures.user({ name: 'Ada' });
+    const answer = await codeFor('ada@example.com');
+
+    for (let i = 0; i < 5; i++) {
+      await auth().signIn({ ...answer, code: '99999999' });
+    }
+
+    expect(await auth().signIn(answer)).toMatchObject(WRONG);
+  });
+
+  it('takes a mistyped code for no try at all', async () => {
+    const { fixtures, auth, codeFor } = mailedApp();
+    await fixtures.user({ name: 'Ada' });
+    const answer = await codeFor('ada@example.com');
+
+    for (let i = 0; i < 9; i++) await auth().signIn({ ...answer, code: '12' });
+
+    expectOk(await auth().signIn(answer));
+  });
+
+  it('sends an email only so many, whoever asks and whether or not it has an account', async () => {
+    const { fixtures, auth, sent } = mailedApp({
+      codeThrottle: createMemoryThrottle({
+        limit: 2,
+        windowMs: 60_000,
+        clock: () => new Date('2030-01-01T00:00:00.000Z'),
+      }),
+    });
+    await fixtures.user({ name: 'Ada' });
+
+    for (const email of ['ada@example.com', 'nobody@example.com']) {
+      expectOk(await auth().sendCode({ email }));
+      expectOk(await auth().sendCode({ email }));
+      expect(await auth().sendCode({ email })).toEqual({
+        ok: false,
+        error: { type: 'TooManyAttempts' },
+      });
+    }
+    await vi.waitFor(() => expect(sent).toHaveLength(2));
+  });
+
+  it('refuses what is no email', async () => {
+    expect(await mailedApp().auth().sendCode({ email: 'ada' })).toMatchObject({
+      ok: false,
+      error: { type: 'InvalidInput', field: 'email' },
+    });
+  });
+});
+
+describe('joining with a code', () => {
+  async function invited(overrides: Parameters<typeof createTestApp>[0] = {}) {
+    const app = mailedApp(overrides);
+    const ada = await app.fixtures.user({ name: 'Ada' });
+    const { code: inviteCode } = await app.services().invites.create(ada);
+    return {
+      ...app,
+      ada,
+      inviteCode,
+      join: async (email: string, input = {}) =>
+        app.auth().join({
+          inviteCode,
+          name: 'Grace Hopper',
+          ...(await app.codeFor(email, inviteCode)),
+          ...input,
+        }),
+    };
+  }
+
+  it('makes an account for the email it proves, in a chat with whoever invited them', async () => {
+    const { ada, auth, join } = await invited();
+
+    const welcome = expectOk(await join(' Grace@Example.com '));
+
+    expect(welcome.user).toMatchObject({
+      name: 'Grace Hopper',
+      email: 'grace@example.com',
+    });
+    expect(welcome.chat?.participantIds).toEqual(
+      [ada.id, welcome.user.id].sort()
+    );
+    expect(await auth().authenticate(welcome.token)).toEqual(welcome.user);
+  });
+
+  it('works once per invite, and says so before it writes to anyone', async () => {
+    const { auth, inviteCode, join, sent } = await invited();
+    expectOk(await join('grace@example.com'));
+
+    expect(
+      await auth().sendCode({ email: 'linus@example.com', inviteCode })
+    ).toEqual({ ok: false, error: { type: 'NotFound', entity: 'Invite' } });
+    expect(sent).toHaveLength(1);
+  });
+
+  it('keeps the code for another try when the name will not do, or the invite is gone', async () => {
+    const { auth, codeFor, inviteCode } = await invited();
+    const answer = await codeFor('grace@example.com', inviteCode);
+    const join = (input: object) =>
+      auth().join({ inviteCode, name: 'Grace', ...answer, ...input });
+
+    expect(await join({ name: ' ' })).toMatchObject({
+      error: { type: 'InvalidInput', field: 'name' },
+    });
+    expect(await join({ inviteCode: 'invite9999999999999999' })).toMatchObject({
+      error: { type: 'NotFound', entity: 'Invite' },
+    });
+    expectOk(await join({}));
+  });
+
+  it('makes no account without the right code', async () => {
+    const { deps, join } = await invited();
+
+    expect(await join('grace@example.com', { code: '99999999' })).toMatchObject(
+      WRONG
+    );
+    expect(
+      await deps.repositories.users.findCredentials(
+        'grace@example.com' as Email
+      )
+    ).toBeNull();
+  });
+
+  it('signs in whoever had joined already, and keeps the invite for someone new', async () => {
+    const { fixtures, join } = await invited();
+    const grace = await fixtures.user({
+      name: 'Grace',
+      email: 'grace@example.com',
+    });
+
+    expect(expectOk(await join('grace@example.com'))).toMatchObject({
+      user: grace,
+      chat: null,
+    });
+    expectOk(await join('linus@example.com'));
+  });
+
+  it("lets an admin join by anyone's invite, as the code proves the email theirs", async () => {
+    const { join } = await invited({ admins: ['grace@example.com' as Email] });
+
+    expectOk(await join('grace@example.com'));
+  });
+
+  it('lets one invite write to only so many', async () => {
+    const { auth, inviteCode } = await invited();
+    const ask = (n: number) =>
+      auth().sendCode({ email: `stranger-${n}@example.com`, inviteCode });
+
+    for (let n = 0; n < 6; n++) expectOk(await ask(n));
+
+    expect(await ask(6)).toEqual({
+      ok: false,
+      error: { type: 'TooManyAttempts' },
+    });
+  });
+
+  it('signs nobody in who has not joined', async () => {
+    const { auth, codeFor, inviteCode } = await invited();
+    const answer = await codeFor('grace@example.com', inviteCode);
+
+    expect(await auth().signIn(answer)).toMatchObject(WRONG);
+  });
+});
 
 describe('login', () => {
   it('issues a token that authenticates the user', async () => {
@@ -282,6 +550,17 @@ describe('signUp', () => {
       error: { type: 'InvalidInput', field },
     });
   });
+});
+
+it('login refuses whoever joined without a password, whatever they try', async () => {
+  const { services, fixtures } = createTestApp();
+  await fixtures.user({ name: 'Ada', passwordHash: null });
+
+  for (const password of ['', 'null', 'correct horse']) {
+    expect(
+      await services().auth.login({ email: 'ada@example.com', password })
+    ).toEqual({ ok: false, error: { type: 'InvalidCredentials' } });
+  }
 });
 
 describe('authenticate', () => {

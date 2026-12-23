@@ -4,6 +4,7 @@ import {
   chatsWindow,
   chatWindow,
   chooseMenu,
+  joinByEmail,
   signIn,
 } from './support';
 
@@ -13,17 +14,17 @@ test('a used invite link takes whoever joined back to their chats, and tells any
   page,
   browser,
 }) => {
-  await page.goto('/');
   await signIn(page, 'alice@example.com');
   await chooseMenu(page, 'File', 'Invite a Friend…');
   const link = await page.getByText('/invite/').textContent();
 
   const newcomer = await anotherPerson(browser);
   await newcomer.goto(link ?? '');
-  await newcomer.getByLabel('Name').fill('Erin Newcomer');
-  await newcomer.getByLabel('Email').fill(`erin-${Date.now()}@example.com`);
-  await newcomer.getByLabel('Password').fill('password123');
-  await newcomer.getByRole('button', { name: 'Join' }).click();
+  await joinByEmail(
+    newcomer,
+    'Erin Newcomer',
+    `erin-${Date.now()}@example.com`
+  );
   await expect(chatWindow(newcomer, 'Alice Johnson')).toBeVisible();
 
   await newcomer.goto(link ?? '');

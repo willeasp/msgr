@@ -17,32 +17,41 @@ that lasts a week, holding 128 random bits; the database stores only its
 SHA-256 hash. Redeeming is one transaction, so an invite can't be spent twice.
 Used, expired and made-up invites all look the same. Anyone can ask whether a
 code still works (`inviteRedeemable`), so the invite page can say so before the
-form; that tells a guesser nothing a sign-up attempt wouldn't. Signing up
-doesn't prove an email is yours, so an admin's (`ADMIN_EMAILS`) takes an invite
-from the command line: nobody else invited can claim it first. It answers any
-other as a taken email does, rather than say it's an admin's; someone who
-compares that with the people search, which doesn't find them, can still tell.
+form; that tells a guesser nothing trying to join wouldn't. Joining takes a code
+sent to the email, so every new account's email is its person's.
 
-**Passwords.** Hashed with bcrypt (cost 10). New passwords need at least 8
-characters and at most 72 bytes, bcrypt's limit, so nothing is silently cut
-off. Logins with an unknown email still check a password against a decoy hash,
-so timing doesn't reveal which emails have accounts, and every login failure
-reads the same.
+**Codes by email.** There are no passwords to choose, reuse or leak: whoever
+signs in types a code sent to their email. A code is eight random digits, works
+once, for 15 minutes, and is given up on after five tries. It works only in the
+browser that asked for it, which alone knows its request's id of 128 random
+bits; of both, the database stores only SHA-256 hashes, the code's together
+with the id. Asking answers the same, and as fast, whether or not the email has
+an account, so it doesn't tell who's here, and every code that doesn't work is
+refused in the same words. The mail is plain text, with nothing to follow or
+track.
 
-**Forgotten passwords.** Only an admin (`ADMIN_EMAILS`) can make a password
-reset: a single-use link that lasts a day, for one person, holding 128 random
-bits, of which the database stores only a SHA-256 hash. The admin sends it
-however they like, so Msgr sends no email. A new one replaces the one before.
-Whoever opens it is told whose it is, chooses a new password and is signed in,
-in one transaction, so it can't be spent twice; the admin never learns the
-password. That ends every session the person had, closes their live feeds and
-stops notifying their browsers, so whoever knew the old password is out. Used, replaced, expired and made-up links all look the same.
+**Guessing and flooding.** An email is sent at most six codes every four hours,
+and an invite, which can write to anyone, sends at most six too. That's 30
+guesses at most among a hundred million.
 
-**Guessing.** Each email gets 10 login attempts per 15 minutes.
+**Sign-in links.** For someone who can't get at their email, an admin
+(`ADMIN_EMAILS`) can make a single-use link that lasts a day, for one person,
+holding 128 random bits, of which the database stores only a SHA-256 hash. The
+admin sends it however they like. A new one replaces the one before. Whoever
+opens it is told whose it is, and is signed in when they press the button, in one
+transaction, so it can't be spent twice. That ends every other session the person
+had, closes their live feeds, stops notifying their browsers and forgets their
+password. Used, replaced, expired and made-up links all look the same.
+
+**Passwords from before.** Nothing asks for one any more, but until the version
+after this one the API still takes them (`login`), so that apps kept from before
+go on working: hashed with bcrypt, checked against a decoy for unknown emails, 10
+tries per email every 15 minutes. `signUp` is kept for as long, and doesn't prove
+an email, so it takes an admin's only with an invite from the command line.
 
 **Sessions.** A signed JWT in an httpOnly, `SameSite=Lax` cookie, `Secure` in
 production, valid for 30 days. Browsers never hold it anywhere JavaScript can
-read. It carries its user's session version, which a password reset raises: one
+read. It carries its user's session version, which a sign-in link raises: one
 from before is nobody's. The same cookie authenticates the live WebSocket, and WebSockets opened
 by any other site are refused.
 
@@ -152,12 +161,16 @@ time: logging out removes it, and signing in moves it to whoever signed in.
 ## Known limits
 
 - **No server-side logout.** Logging out clears the cookie, but a copied
-  session token stays valid until it expires, or its user's password is reset.
-  Rotating `JWT_SECRET` signs
-  everyone out.
-- **Lockout by throttle.** Someone who knows your email can lock it out of
-  logging in for 15 minutes. The throttle lives in memory and resets when the
-  server restarts.
+  session token stays valid until it expires, or its user is let back in by a
+  sign-in link. Rotating `JWT_SECRET` signs everyone out.
+- **As safe as your mailbox.** Whoever reads your mail can sign in as you.
+- **Lockout by throttle.** Someone who knows your email can use up its codes, and
+  keep you from getting one for up to four hours; those who are signed in stay so,
+  and an admin's link gets around it. Someone who knows many people's could use up
+  the mail service's day for everyone. The throttles live in memory and reset when
+  the server restarts.
+- **The mail service sees codes.** Resend, which sends them, and the mail
+  servers on the way could read one, but it's no use without its request's id.
 - **Not end-to-end encrypted.** Messages are encrypted in transit (HTTPS) but
   stored readable in the database. Whoever runs the server, or holds its
   database, can read them.
@@ -176,14 +189,14 @@ time: logging out removes it, and signing in moves it to whoever signed in.
 - **Read receipts can't be turned off.** Having a chat open on a visible page
   marks it read, and everyone in the chat can see when, a channel's members
   included. Typing is told to them as it happens, though never stored.
-- **Admins can take over accounts.** A password reset link signs in whoever
-  opens it, so an admin, or anyone who gets into an admin's session, could use
-  one meant for someone else. Msgr doesn't tell the person why; they find
-  themselves signed out, and their old password no longer works.
+- **Admins can take over accounts.** A sign-in link signs in whoever opens it, so
+  an admin, or anyone who gets into an admin's session, could use one meant for
+  someone else. Msgr doesn't tell the person why; they find themselves signed out.
 - **No account deletion** yet.
 
 ## Running it safely
 
 - Set a long random `JWT_SECRET` (Render generates one) and never commit it.
+- Give Msgr a Resend key that can only send, and keep it out of the repository.
 - Set `CORS_ORIGIN` to the exact address people use, or let Render provide it.
 - Serve over HTTPS only; Render does by default.

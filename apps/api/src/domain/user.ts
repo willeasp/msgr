@@ -120,18 +120,20 @@ export const NewPassword = {
 export interface NewUser {
   readonly email: Email;
   readonly name: DisplayName;
-  readonly passwordHash: PasswordHash;
+  /** Null for whoever joins with a code. */
+  readonly passwordHash: PasswordHash | null;
 }
 
 /** Someone a session can be started for. */
 export interface Account {
   readonly user: User;
-  /** The number their sessions carry. A password reset raises it, ending those from before. */
+  /** The number their sessions carry. Using a sign-in link raises it, ending those from before. */
   readonly sessionVersion: number;
 }
 
 export interface Credentials extends Account {
-  readonly passwordHash: PasswordHash;
+  /** Null for whoever has no password, which none matches. */
+  readonly passwordHash: PasswordHash | null;
 }
 
 /** A signed, expiring proof that the bearer is `user`. */

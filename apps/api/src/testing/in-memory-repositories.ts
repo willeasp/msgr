@@ -10,6 +10,11 @@ import {
   type GroupChat,
   type SelfChat,
 } from '../domain/chat.js';
+import {
+  CODE_TRIES,
+  type CodeRequest,
+  type CodeRequestId,
+} from '../domain/email-code.js';
 import type { Invite, InviteCode } from '../domain/invite.js';
 import {
   mediaPartOf,
@@ -21,7 +26,7 @@ import {
 import type { PushSubscription } from '../domain/push.js';
 import { UNREAD_LIMIT, type Read } from '../domain/read.js';
 import type { Upload } from '../domain/upload.js';
-import type { PasswordReset } from '../domain/password-reset.js';
+import type { SignInLink } from '../domain/sign-in-link.js';
 import { err, ok } from '../domain/result.js';
 import {
   Email,
@@ -56,11 +61,15 @@ export function createInMemoryRepositories(): {
       ? record.invite
       : null;
   };
-  const resets = new Map<UserId, PasswordReset>();
-  const liveReset = (code: string, at: Date) =>
-    [...resets.values()].find(
-      (reset) => reset.code === code && at < reset.expiresAt
+  const links = new Map<UserId, SignInLink>();
+  const liveLink = (code: string, at: Date) =>
+    [...links.values()].find(
+      (link) => link.code === code && at < link.expiresAt
     );
+  const codeRequests = new Map<
+    CodeRequestId,
+    CodeRequest & { triesLeft: number }
+  >();
   const messages: Message[] = [];
   // Each message's picture, movie or sound bytes, kept apart as in Postgres.
   const media = new Map<MessageId, MessageMedia>();
@@ -254,25 +263,45 @@ export function createInMemoryRepositories(): {
       },
     },
 
-    passwordResets: {
-      save: async (reset) => {
-        requireUser(reset.userId);
-        resets.set(reset.userId, reset);
+    emailCodes: {
+      save: async (request, at) => {
+        for (const [id, { expiresAt }] of codeRequests) {
+          if (expiresAt <= at) codeRequests.delete(id);
+        }
+        codeRequests.set(request.id, { ...request, triesLeft: CODE_TRIES });
+      },
+
+      redeem: async (id, code, at) => {
+        const request = codeRequests.get(id);
+        if (!request || request.triesLeft === 0 || request.expiresAt <= at) {
+          return null;
+        }
+        request.triesLeft -= 1;
+        if (request.code !== code) return null;
+        codeRequests.delete(id);
+        return request.email;
+      },
+    },
+
+    signInLinks: {
+      save: async (link) => {
+        requireUser(link.userId);
+        links.set(link.userId, link);
       },
 
       findUser: async (code, at) => {
-        const reset = liveReset(code, at);
-        return (reset && users.get(reset.userId)?.user) ?? null;
+        const link = liveLink(code, at);
+        return (link && users.get(link.userId)?.user) ?? null;
       },
 
-      redeem: async (code, passwordHash, at) => {
-        const reset = liveReset(code, at);
-        const account = reset && users.get(reset.userId);
+      redeem: async (code, at) => {
+        const link = liveLink(code, at);
+        const account = link && users.get(link.userId);
         if (!account) return null;
         const { user } = account;
         const sessionVersion = account.sessionVersion + 1;
-        resets.delete(user.id);
-        users.set(user.id, { user, passwordHash, sessionVersion });
+        links.delete(user.id);
+        users.set(user.id, { user, passwordHash: null, sessionVersion });
         for (const [endpoint, { userId }] of pushSubscriptions) {
           if (userId === user.id) pushSubscriptions.delete(endpoint);
         }
