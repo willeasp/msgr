@@ -40,10 +40,11 @@ export const BAND_EDGES: readonly number[] = [
   0, 4, 9, 15, 22, 30, 39, 50, 63, 78, 96, 117, 142, 160,
 ];
 const EDGES = BAND_EDGES;
-const BANDS = EDGES.length - 1;
+/** How many there are. */
+export const BANDS = EDGES.length - 1;
 
 /** A band's loudness runs from 0, silent, to this, in 3 dB steps. */
-const LOUDEST = 40;
+export const LOUDEST = 40;
 
 /**
  * How coarsely frequencies are rounded, against their band's loudness:
@@ -274,26 +275,25 @@ const bandLevel = (loudness: number) => Math.pow(2, loudness / 2) / 32768;
 const stepOf = (loudness: number, band: number) =>
   bandLevel(loudness) * COARSENESS * (1 + band / BANDS);
 
-/**
- * The codes for `samples`, at 8,000 a second and between -1 and 1: up to
- * 60 seconds of them, and any more are left off.
- */
-export function analyseSound(samples: Float32Array): SoundCodes {
+/** Turns frames of samples into codes, one after another. */
+function frameAnalyser() {
   const N = FRAME_LENGTH;
-  const length = Math.min(samples.length, soundLength(MAX_SOUND_FRAMES));
-  const frames = Math.max(2, framesFor(length));
-  // A frame of silence before, so frame f covers samples (f - 1)N to (f + 1)N.
-  const padded = new Float64Array((frames + 1) * N);
-  for (let i = 0; i < length; i++) padded[i + N] = samples[i];
   const cos = basis();
-  const loudness = new Uint8Array(frames * BANDS);
-  const levels = new Int16Array(frames * N);
   const spectrum = new Float64Array(N);
-  for (let f = 0; f < frames; f++) {
+  /**
+   * Frame `f` of `loudness` and `levels`, from the 320 samples at `from`:
+   * half of them the next frame's too.
+   */
+  return (
+    samples: Float64Array,
+    from: number,
+    { loudness, levels }: SoundCodes,
+    f: number
+  ) => {
     for (let k = 0; k < N; k++) {
       let sum = 0;
       for (let n = 0; n < 2 * N; n++) {
-        sum += padded[f * N + n] * taper[n] * cos[k * 2 * N + n];
+        sum += samples[from + n] * taper[n] * cos[k * 2 * N + n];
       }
       spectrum[k] = sum;
     }
@@ -320,27 +320,21 @@ export function analyseSound(samples: Float32Array): SoundCodes {
         );
       }
     }
-  }
-  return { frames, loudness, levels };
+  };
 }
 
-/**
- * The samples the codes play, 8,000 a second: `soundLength(frames)` of them.
- * What was rounded to nothing plays as noise at its band's loudness; the
- * noise is the same every time.
- */
-export function synthesizeSound(codes: SoundCodes): Float32Array<ArrayBuffer> {
+/** Turns frames of codes into samples, one after another. */
+function frameSynthesizer() {
   const N = FRAME_LENGTH;
-  const { frames } = codes;
   const cos = basis();
-  const out = new Float64Array((frames + 1) * N);
   const spectrum = new Float64Array(N);
   let seed = 1;
   const noise = () => {
     seed = (seed * 1103515245 + 12345) & 0x7fffffff;
     return seed / 0x40000000 - 1;
   };
-  for (let f = 0; f < frames; f++) {
+  /** Adds frame `f`'s 320 samples to `out` at `to`: half overlap the next's. */
+  return (codes: SoundCodes, f: number, out: Float64Array, to: number) => {
     for (let b = 0; b < BANDS; b++) {
       const band = codes.loudness[f * BANDS + b];
       const step = stepOf(band, b);
@@ -353,13 +347,87 @@ export function synthesizeSound(codes: SoundCodes): Float32Array<ArrayBuffer> {
     for (let n = 0; n < 2 * N; n++) {
       let sum = 0;
       for (let k = 0; k < N; k++) sum += spectrum[k] * cos[k * 2 * N + n];
-      out[f * N + n] += (sum * taper[n] * 2) / N;
+      out[to + n] += (sum * taper[n] * 2) / N;
     }
-  }
+  };
+}
+
+const silence = (frames: number): SoundCodes => ({
+  frames,
+  loudness: new Uint8Array(frames * BANDS),
+  levels: new Int16Array(frames * FRAME_LENGTH),
+});
+
+const playable = (sample: number) => Math.min(1, Math.max(-1, sample));
+
+/**
+ * The codes for `samples`, at 8,000 a second and between -1 and 1: up to
+ * 60 seconds of them, and any more are left off.
+ */
+export function analyseSound(samples: Float32Array): SoundCodes {
+  const N = FRAME_LENGTH;
+  const length = Math.min(samples.length, soundLength(MAX_SOUND_FRAMES));
+  const frames = Math.max(2, framesFor(length));
+  // A frame of silence before, so frame f covers samples (f - 1)N to (f + 1)N.
+  const padded = new Float64Array((frames + 1) * N);
+  for (let i = 0; i < length; i++) padded[i + N] = samples[i];
+  const codes = silence(frames);
+  const analyse = frameAnalyser();
+  for (let f = 0; f < frames; f++) analyse(padded, f * N, codes, f);
+  return codes;
+}
+
+/**
+ * The samples the codes play, 8,000 a second: `soundLength(frames)` of them.
+ * What was rounded to nothing plays as noise at its band's loudness; the
+ * noise is the same every time.
+ */
+export function synthesizeSound(codes: SoundCodes): Float32Array<ArrayBuffer> {
+  const N = FRAME_LENGTH;
+  const { frames } = codes;
+  const out = new Float64Array((frames + 1) * N);
+  const synthesize = frameSynthesizer();
+  for (let f = 0; f < frames; f++) synthesize(codes, f, out, f * N);
   const length = soundLength(frames);
   const samples = new Float32Array(length);
-  for (let i = 0; i < length; i++) {
-    samples[i] = Math.min(1, Math.max(-1, out[i + N]));
-  }
+  for (let i = 0; i < length; i++) samples[i] = playable(out[i + N]);
   return samples;
+}
+
+/**
+ * Hears a voice as it's said: whole frames of samples in, as many frames of
+ * codes out, going on from the samples before.
+ */
+export function voiceAnalyser() {
+  const N = FRAME_LENGTH;
+  const analyse = frameAnalyser();
+  let last = new Float64Array(N);
+  return (samples: Float32Array): SoundCodes => {
+    const frames = Math.floor(samples.length / N);
+    const heard = new Float64Array((frames + 1) * N);
+    heard.set(last);
+    heard.set(samples.subarray(0, frames * N), N);
+    const codes = silence(frames);
+    for (let f = 0; f < frames; f++) analyse(heard, f * N, codes, f);
+    last = heard.slice(frames * N);
+    return codes;
+  };
+}
+
+/**
+ * Plays a voice as it comes: 160 samples for each frame of codes, one frame
+ * behind, since each overlaps the next.
+ */
+export function voiceSynthesizer() {
+  const N = FRAME_LENGTH;
+  const synthesize = frameSynthesizer();
+  let last = new Float64Array(N);
+  return (codes: SoundCodes): Float32Array<ArrayBuffer> => {
+    const { frames } = codes;
+    const out = new Float64Array((frames + 1) * N);
+    out.set(last);
+    for (let f = 0; f < frames; f++) synthesize(codes, f, out, f * N);
+    last = out.slice(frames * N);
+    return Float32Array.from(out.subarray(0, frames * N), playable);
+  };
 }
