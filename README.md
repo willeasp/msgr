@@ -123,7 +123,7 @@ Signed in, use **File → Invite a Friend…** and send the link. With nobody he
 npm run invite
 ```
 
-Someone can't get at their email? An admin (`ADMIN_EMAILS`) picks **Special → Send a Sign-In Link…** and sends them the link, which signs them in.
+Someone can't get at their email? An admin (`ADMIN_EMAILS`) picks **Special → Send a Sign-In Link…** and sends them the link, which signs them in. An account has the wrong email? **Special → Change an Email…** gives it another.
 
 ## How it's built
 

@@ -46,6 +46,12 @@ proved that an account's email was its person's.
   ends every other session they had, and forgets their password. Its address
   is still `/reset/:code`, and its table still `PasswordReset`, so links and
   apps from before keep working.
+- **An admin can change anyone's email**, from Special → Change an Email….
+  Nothing checked an email until now, and some people made one up. They tell the
+  admin their real one however they usually talk, and the admin's word is taken
+  for it, as it is for who gets a link. They stay signed in where they are.
+  Changing one's own would take a code sent to the new address; nobody has
+  needed it.
 - **Passwords go in two steps**, since a kept shell may be a version behind
   (ADR 11). This one stops asking for them, and deprecates `login`, `signUp`
   and the three password reset operations. They still work, but for `signUp`,
@@ -59,7 +65,8 @@ proved that an account's email was its person's.
   whoever is signed in stays so, and an admin's link lets in anyone else.
 - An account is as safe as its person's mailbox.
 - Someone who joined with an address that isn't theirs, before it was
-  proved, can't get a code: they need an admin's link when their session ends.
+  proved, can't get a code until an admin changes it. If the address is really
+  someone's, that person can get one, and sign in to the account.
 - Someone who knows an email can use up its six codes, and keep its person
   from getting one for up to four hours. An admin's link gets around it.
 - Until the next step, a password from before still signs in, though nothing

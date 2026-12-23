@@ -17,15 +17,13 @@ export function createInviteService({
       return invite;
     },
 
-    /** Whether a code can still sign someone up. Used, expired and made-up look the same. */
+    /** Whether a code can still let someone join. Used, expired and made-up look the same. */
     async isRedeemable(raw: string): Promise<boolean> {
       const code = InviteCode.parse(raw);
-      if (!code.ok) return false;
-      const invite = await repositories.invites.findRedeemable(
-        code.value,
-        clock()
+      return (
+        code.ok &&
+        (await repositories.invites.isRedeemable(code.value, clock()))
       );
-      return invite !== null;
     },
   };
 }

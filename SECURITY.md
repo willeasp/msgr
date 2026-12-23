@@ -44,6 +44,12 @@ transaction, so it can't be spent twice. That ends every other session the perso
 had, closes their live feeds, stops notifying their browsers and forgets their
 password. Used, replaced, expired and made-up links all look the same.
 
+**A wrong email.** Accounts made before codes may have an email that isn't their
+person's, made up or mistyped. An admin can give anyone another (Special → Change
+an Email…), on the admin's word; nobody else can change any, their own included.
+From then on codes go there and nowhere else, one already sent to the old address
+is no use, and the person stays signed in where they are.
+
 **Passwords from before.** Nothing asks for one any more, but until the version
 after this one the API still takes them (`login`), so that apps kept from before
 go on working: hashed with bcrypt, checked against a decoy for unknown emails, 10
@@ -194,6 +200,10 @@ time: logging out removes it, and signing in moves it to whoever signed in.
 - **Admins can take over accounts.** A sign-in link signs in whoever opens it, so
   an admin, or anyone who gets into an admin's session, could use one meant for
   someone else. Msgr doesn't tell the person why; they find themselves signed out.
+  An admin can also change someone's email to one they read themselves and sign in
+  with a code, which the person has no way to notice.
+- **An old account's email may be someone else's.** Until an admin changes it,
+  whoever really has that address can ask for a code and sign in to the account.
 - **No account deletion** yet.
 
 ## Running it safely

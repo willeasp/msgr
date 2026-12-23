@@ -7,7 +7,6 @@ import { WelcomePage } from '../components/DialogPage';
 import { EmailInput } from '../components/EmailInput';
 import { DialogButtons } from '../components/MacDialog';
 import { Muted } from '../components/Muted';
-import { forgetOutbox } from '../data/outbox';
 import { useAttempt } from '../hooks/use-attempt';
 import { useCodeRequest } from '../hooks/use-code-request';
 import { useSessionChange } from '../hooks/use-session-change';
@@ -37,15 +36,15 @@ export function LoginPage() {
       // Never whether it has an account: that would tell anyone who's here.
       hint={<>If {request.email} has joined, a code is on its way.</>}
       action="Sign In"
-      onCode={async (code) => {
-        // Nothing the last person sent may go once the cookie is someone else's.
-        forgetOutbox();
-        // The session arrives as an httpOnly cookie.
-        await signIn({
-          variables: { input: { requestId: request.id, code } },
-        });
-        await changeSession('/');
-      }}
+      onCode={(code) =>
+        changeSession(async () => {
+          // The session arrives as an httpOnly cookie.
+          await signIn({
+            variables: { input: { requestId: request.id, code } },
+          });
+          return '/';
+        })
+      }
       onSendAgain={() => ask(request.email)}
       onBack={goBack}
     />

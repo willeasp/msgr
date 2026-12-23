@@ -9,18 +9,22 @@ import { forgetOutbox } from '../data/outbox';
 import { useForgetBrowser } from './use-notifications';
 
 /**
- * Signing in, up or out changes who the viewer is. Everything cached belongs
- * to the previous viewer, down to "nobody is signed in", and their pictures,
- * movies and sounds too, and their app's badge, so forget it all before
- * going on; otherwise the app keeps acting for the old one.
+ * Signing in, joining or logging out: `ask` has the server change who the
+ * viewer is, and answers where to go; if it rejects, they are who they were.
+ * Everything cached belongs to the previous viewer, down to "nobody is signed
+ * in", and their pictures, movies and sounds too, and their app's badge, so
+ * forget it all before going on; otherwise the app keeps acting for the old one.
  */
 export function useSessionChange() {
   const client = useApolloClient();
   const navigate = useNavigate();
 
-  return async (to: string) => {
+  return async (ask: () => Promise<string>) => {
+    // Nothing the last person sent may go once the cookie is someone else's.
+    forgetOutbox();
+    const to = await ask();
     forgetMedia();
-    // What the last person hadn't sent goes with them, unsent.
+    // What they sent meanwhile went as them, or is let go with the rest.
     forgetOutbox();
     // Nor does a code asked for before wait for anyone now.
     forget('codeRequest');
@@ -47,14 +51,10 @@ export function useLogOut() {
   const forgetBrowser = useForgetBrowser();
   const changeSession = useSessionChange();
 
-  return () => {
-    // Nothing waiting goes once they ask; anything they send meanwhile
-    // goes as them, and is let go with the rest when they're out.
-    forgetOutbox();
-    return forgetBrowser()
-      .catch(() => undefined)
-      .then(() => logout())
-      .catch(() => undefined)
-      .then(() => changeSession('/login'));
-  };
+  return () =>
+    changeSession(async () => {
+      await forgetBrowser().catch(() => undefined);
+      await logout().catch(() => undefined);
+      return '/login';
+    });
 }

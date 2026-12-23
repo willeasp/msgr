@@ -1,5 +1,12 @@
 import { expect, test } from '@playwright/test';
-import { chooseMenu, emailedCode, menuBar, signInByEmail } from './support';
+import {
+  askForCode,
+  chooseMenu,
+  emailedCode,
+  mailTo,
+  menuBar,
+  signInByEmail,
+} from './support';
 
 /*
  * Signing in by a code: an email, then the eight digits sent there. Each
@@ -39,10 +46,11 @@ test('a wrong code can be put right, and a new one asked for, which alone works'
   page,
 }) => {
   await page.goto('/login');
-  await page.getByLabel('Email').fill('alice@example.com');
-  await page.getByRole('button', { name: 'Email Me a Code' }).click();
   const code = page.getByLabel('Code');
-  const first = await emailedCode('alice@example.com');
+  const first = await emailedCode('alice@example.com', async () => {
+    await page.getByLabel('Email').fill('alice@example.com');
+    await page.getByRole('button', { name: 'Email Me a Code' }).click();
+  });
   // Any but the right one.
   await code.fill(first === '12345678' ? '87654321' : '12345678');
 
@@ -50,9 +58,10 @@ test('a wrong code can be put right, and a new one asked for, which alone works'
   await expect(code).toHaveValue('');
   await expect(code).toBeFocused();
 
-  await page.getByRole('button', { name: 'New Code' }).click();
+  const second = await emailedCode('alice@example.com', () =>
+    page.getByRole('button', { name: 'New Code' }).click()
+  );
   await expect(page.getByText('Only the newest one works.')).toBeVisible();
-  const second = await emailedCode('alice@example.com', 2);
   await code.fill(first);
   await expect(page.getByRole('alert')).toContainText(WRONG);
   // As a phone's paste may space it.
@@ -66,9 +75,7 @@ test('a code that never reached the server waits to be sent again', async ({
   context,
 }) => {
   await page.goto('/login');
-  await page.getByLabel('Email').fill('erin@example.com');
-  await page.getByLabel('Email').press('Enter');
-  const code = await emailedCode('erin@example.com');
+  const code = await askForCode(page, 'erin@example.com');
   await expect(page.getByLabel('Code')).toBeVisible();
 
   await context.setOffline(true);
@@ -85,9 +92,7 @@ test('an app started again after reading the email still waits for its code', as
   context,
 }) => {
   await page.goto('/login');
-  await page.getByLabel('Email').fill('bob@example.com');
-  await page.getByLabel('Email').press('Enter');
-  const code = await emailedCode('bob@example.com');
+  const code = await askForCode(page, 'bob@example.com');
 
   await page.close();
   const again = await context.newPage();
@@ -111,5 +116,5 @@ test('an address nobody has looks the same, and can be put right', async ({
   await expect(page.getByLabel('Email')).toBeFocused();
   await expect(page.getByLabel('Email')).toHaveValue('nobody@example.com');
   // By now it would have come.
-  await emailedCode('nobody@example.com', 0);
+  expect(await mailTo('nobody@example.com')).toEqual([]);
 });

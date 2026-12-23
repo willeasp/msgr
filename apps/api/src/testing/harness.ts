@@ -206,23 +206,12 @@ export function createTestApp(overrides: Partial<Dependencies> = {}) {
     storageLimit: null,
     ...overrides,
   };
-  const services = () => createScope(deps, { cache: true }).services;
   return {
     deps,
     fixtures,
-    /** Someone new, who joins with an invite and the code emailed to them. */
-    join: async (inviteCode: string, name: string) => {
-      const { auth } = services();
-      const joining = { inviteCode, name };
-      const email = `${name.toLowerCase()}@example.com`;
-      const requestId = expectOk(await auth.sendCode({ email, joining }));
-      return expectOk(
-        await auth.join({ ...joining, requestId, code: codeFor(requestId) })
-      );
-    },
     /** A session for a fixture's user, who never used a sign-in link. */
     tokenFor: (user: User) => deps.tokens.issue({ user, sessionVersion: 0 }),
     /** Fresh services and loaders, as one request would get them. */
-    services,
+    services: () => createScope(deps, { cache: true }).services,
   };
 }

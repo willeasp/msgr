@@ -1,7 +1,6 @@
 import {
   expect,
   test as base,
-  type APIRequestContext,
   type Locator,
   type Page,
 } from '@playwright/test';
@@ -26,8 +25,7 @@ import { finger, hold, keyboard, pretendKeyboard } from './touch';
  * On a phone (ADR 0013), on a Pixel's screen and an iPhone's: a chat's title
  * bar has Back and Info, the Chats window's has New…, the composer sits on
  * the keyboard, and a finger held on a message opens Get Info. Each phone is
- * someone of its own, the other's someone else, signed in once for all its
- * tests.
+ * someone of its own, the other's someone else.
  */
 
 const PEOPLE = {
@@ -39,19 +37,9 @@ const me = () => PEOPLE[test.info().project.name as Phone];
 const them = () =>
   PEOPLE[test.info().project.name === 'iphone' ? 'pixel' : 'iphone'];
 
-type Cookies = Awaited<
-  ReturnType<APIRequestContext['storageState']>
->['cookies'];
-
-const test = base.extend<object, { session: Cookies }>({
-  session: [
-    // eslint-disable-next-line no-empty-pattern -- Playwright wants a pattern here
-    async ({}, use, worker) =>
-      use(await sessionCookies(PEOPLE[worker.project.name as Phone].email)),
-    { scope: 'worker' },
-  ],
-  context: async ({ context, session }, use) => {
-    await context.addCookies(session);
+const test = base.extend({
+  context: async ({ context }, use) => {
+    await context.addCookies(await sessionCookies(me().email));
     await use(context);
   },
 });

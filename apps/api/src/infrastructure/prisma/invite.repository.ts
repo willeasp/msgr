@@ -6,9 +6,6 @@ import type { PrismaClient } from './client.js';
 import { codeHash as hashOf } from './code-hash.js';
 import { isUniqueViolation } from './unique-violation.js';
 
-const sentBy = ({ invitedById }: { invitedById: string | null }) =>
-  invitedById === null ? null : UserId(invitedById);
-
 /** Thrown inside the transaction to roll it back. */
 class Abort extends Error {
   constructor(readonly reason: 'InviteUnavailable' | 'EmailTaken') {
@@ -24,12 +21,11 @@ export function prismaInviteRepository(db: PrismaClient): InviteRepository {
       });
     },
 
-    async findRedeemable(code, at) {
-      const row = await db.invite.findUnique({
+    async isRedeemable(code, at) {
+      const found = await db.invite.count({
         where: { codeHash: hashOf(code), usedAt: null, expiresAt: { gt: at } },
-        select: { invitedById: true },
       });
-      return row && { invitedBy: sentBy(row) };
+      return found > 0;
     },
 
     async redeem(code, { email, name }, at) {
@@ -62,7 +58,7 @@ export function prismaInviteRepository(db: PrismaClient): InviteRepository {
         return ok({
           user: toUser(row.user),
           sessionVersion: row.sessionVersion,
-          invitedBy: sentBy(row),
+          invitedBy: row.invitedById === null ? null : UserId(row.invitedById),
         });
       } catch (error) {
         if (error instanceof Abort) return err(error.reason);

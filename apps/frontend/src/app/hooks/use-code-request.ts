@@ -26,7 +26,7 @@ const waitingRequest = (inviteCode: string | null) =>
 export function useCodeRequest(inviteCode: string | null = null) {
   const [last, setLast] = useState(() => waitingRequest(inviteCode));
   const [waiting, setWaiting] = useState(last !== null);
-  const [sendCode] = useMutation(SEND_CODE);
+  const [sendCode, { error }] = useMutation(SEND_CODE);
 
   /** Has a code emailed, in place of any before; rejects if it's refused. */
   const ask = async (email: string, joining: Joining | null = null) => {
@@ -57,6 +57,8 @@ export function useCodeRequest(inviteCode: string | null = null) {
     /** The last one asked for, waited for or not. */
     last,
     ask,
+    /** Why the last one wasn't sent. */
+    error,
     goBack,
   };
 }

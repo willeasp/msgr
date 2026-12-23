@@ -174,11 +174,8 @@ export interface ReadRepository {
 
 export interface InviteRepository {
   create(invite: Invite): Promise<void>;
-  /** Who sent the invite, while it's unused and, at `at`, not yet expired; else null. */
-  findRedeemable(
-    code: InviteCode,
-    at: Date
-  ): Promise<Pick<Invite, 'invitedBy'> | null>;
+  /** Whether the invite is unused and, at `at`, not yet expired. */
+  isRedeemable(code: InviteCode, at: Date): Promise<boolean>;
   /**
    * Spends the invite on a new user, atomically: if anything fails, nothing
    * changes. A used, expired or unknown invite is `InviteUnavailable`.

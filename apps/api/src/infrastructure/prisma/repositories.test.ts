@@ -4,7 +4,6 @@ import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { ChatId } from '../../domain/chat.js';
-import type { PasswordHash } from '../../domain/user.js';
 import {
   fixtureEmail,
   repositoryContract,
@@ -137,7 +136,6 @@ describe.runIf(url)('prisma', () => {
         data: {
           name: 'Ada',
           email: 'ada@example.com',
-          password: 'unusable',
           avatar: new Uint8Array(100),
         },
       });
@@ -181,11 +179,7 @@ describe.runIf(url)('prisma', () => {
 });
 
 const prismaFixtures = (db: PrismaClient): Fixtures => ({
-  async user({
-    name,
-    email = fixtureEmail(name),
-    passwordHash = 'unusable' as PasswordHash,
-  }) {
+  async user({ name, email = fixtureEmail(name), passwordHash = null }) {
     return toUser(
       await db.user.create({
         data: { name, email, password: passwordHash },

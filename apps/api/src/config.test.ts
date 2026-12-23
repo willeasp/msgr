@@ -71,18 +71,8 @@ describe('parseConfig', () => {
     });
   });
 
-  it.each([
-    ['Msgr@Msgr.example', 'Msgr <msgr@msgr.example>'],
-    ['The Gang <msgr@msgr.example>', 'The Gang <msgr@msgr.example>'],
-    [' <msgr@msgr.example> ', 'Msgr <msgr@msgr.example>'],
-  ])('reads who mail comes from in %j', (MAIL_FROM, from) => {
-    expect(parseConfig({ ...production, MAIL_FROM })).toMatchObject({
-      value: { mail: { from } },
-    });
-  });
-
-  it.each(['msgr', 'Msgr msgr@msgr.example', 'Msgr <<msgr@msgr.example>>'])(
-    'refuses %j as who mail comes from',
+  it.each(['msgr', 'Msgr <msgr@msgr.example>'])(
+    'refuses %j as the address mail comes from',
     (MAIL_FROM) => {
       expect(parseConfig({ ...production, MAIL_FROM })).toEqual({
         ok: false,

@@ -5,6 +5,7 @@ import { useLogOut } from '../hooks/use-session-change';
 import { useRestartToUpdate } from '../hooks/use-service-worker';
 import { useSignedIn } from '../hooks/use-signed-in';
 import {
+  ChangeEmailDialog,
   InviteDialog,
   JoinChannelDialog,
   NewChatModal,
@@ -96,6 +97,10 @@ export function AppNavigation({
                     {
                       label: 'Send a Sign-In Link…',
                       onClick: () => open(SignInLinkDialog, {}),
+                    },
+                    {
+                      label: 'Change an Email…',
+                      onClick: () => open(ChangeEmailDialog, {}),
                     },
                   ]
                 : []),

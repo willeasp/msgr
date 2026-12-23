@@ -48,14 +48,6 @@ const DEVELOPMENT_VAPID = {
 const VAPID_PUBLIC = /^[A-Za-z0-9_-]{87}$/;
 const VAPID_PRIVATE = /^[A-Za-z0-9_-]{43}$/;
 
-/** `MAIL_FROM` with a name to show, "Msgr" unless it says; null if it's no address. */
-function mailFrom(raw: string): string | null {
-  const [, name = '', address = raw] =
-    /^([^<>"\r\n]*)<([^<>]*)>$/.exec(raw.trim()) ?? [];
-  const email = Email.parse(address);
-  return email.ok ? `${name.trim() || 'Msgr'} <${email.value}>` : null;
-}
-
 /** Reads the environment once, at boot. Every problem is reported, not just the first. */
 export function parseConfig(
   env: Readonly<Record<string, string | undefined>>
@@ -106,7 +98,7 @@ export function parseConfig(
   }
 
   const mailKey = env['RESEND_API_KEY']?.trim() ?? '';
-  const from = mailFrom(env['MAIL_FROM'] ?? '');
+  const from = Email.parse(env['MAIL_FROM'] ?? '');
   if (production || mailKey) {
     // Without mail nobody could sign in, so better not to start.
     if (!/^re_\S+$/.test(mailKey)) {
@@ -114,9 +106,9 @@ export function parseConfig(
         'RESEND_API_KEY, which starts with "re_", is required in production, to email people the codes they sign in with'
       );
     }
-    if (!from) {
+    if (!from.ok) {
       problems.push(
-        'MAIL_FROM must be the address codes come from, at a domain Resend has verified: msgr@example.com, or Msgr <msgr@example.com>'
+        'MAIL_FROM must be the address codes come from, at a domain Resend has verified: msgr@example.com'
       );
     }
   }
@@ -170,7 +162,10 @@ export function parseConfig(
               : 'mailto:msgr@localhost',
           }
         : null,
-    mail: mailKey && from ? { apiKey: mailKey, from, api: mailApi } : null,
+    mail:
+      mailKey && from.ok
+        ? { apiKey: mailKey, from: `Msgr <${from.value}>`, api: mailApi }
+        : null,
     admins,
     storageLimit: limitMb === null ? null : Math.round(limitMb * 1024 * 1024),
     giphyKey,

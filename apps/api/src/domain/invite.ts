@@ -1,19 +1,15 @@
 import type { Brand } from './brand.js';
 import { notFound, type NotFound } from './errors.js';
 import { err, ok, type Result } from './result.js';
+import { isSecret } from './secret.js';
 import type { UserId } from './user.js';
 
-/**
- * The secret in an invite link: 128 random bits, base64url-encoded. Anything
- * else is an invite that does not exist.
- */
+/** The secret in an invite link. Anything else is an invite that does not exist. */
 export type InviteCode = Brand<string, 'InviteCode'>;
 export const InviteCode = {
   parse(raw: string): Result<InviteCode, NotFound> {
     const code = raw.trim();
-    return /^[A-Za-z0-9_-]{22}$/.test(code)
-      ? ok(code as InviteCode)
-      : err(notFound('Invite'));
+    return isSecret(code) ? ok(code as InviteCode) : err(notFound('Invite'));
   },
 };
 

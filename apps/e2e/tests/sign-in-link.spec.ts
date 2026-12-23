@@ -70,6 +70,5 @@ test('an admin sends a link to someone who can’t get at their email, and it si
   await stranger.goto(link);
   await expect(stranger.getByText(SPENT)).toBeVisible();
   await stranger.getByRole('button', { name: 'Sign In' }).click();
-  // Her second: the first let her join.
-  await signInByEmail(stranger, me.email, 2);
+  await signInByEmail(stranger, me.email);
 });

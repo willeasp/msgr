@@ -8,7 +8,6 @@ import { DialogButtons } from '../components/MacDialog';
 import { Muted } from '../components/Muted';
 import { PixelText } from '../components/PixelText';
 import { SpentLink } from '../components/SpentLink';
-import { forgetOutbox } from '../data/outbox';
 import { useAttempt } from '../hooks/use-attempt';
 import { useSessionChange } from '../hooks/use-session-change';
 
@@ -46,13 +45,12 @@ export function SignInLinkPage() {
   const [redeem] = useMutation(USE_SIGN_IN_LINK);
   const { attempt, busy, error } = useAttempt();
 
-  const signIn = async () => {
-    // Nothing the last person sent may go once the cookie is someone else's.
-    forgetOutbox();
-    // The session arrives as an httpOnly cookie.
-    await redeem({ variables: { code } });
-    await changeSession('/');
-  };
+  const signIn = () =>
+    changeSession(async () => {
+      // The session arrives as an httpOnly cookie.
+      await redeem({ variables: { code } });
+      return '/';
+    });
 
   if (link.loading && !link.data) {
     return <LoadingState label="Connecting" fill />;

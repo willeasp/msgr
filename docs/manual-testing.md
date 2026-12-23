@@ -102,6 +102,10 @@ keyboard, notifications, layout) is checked here.
       private window it greets Bob; press Sign In and you're in as him, and
       signed out wherever he was signed in before. Opened again, the link has
       been used. Nobody but an admin has the item.
+- [ ] **Change an email:** as Test User, pick Special → Change an Email…, find
+      Charlie and type `charlie.brown@example.com`. Signing in with it works, and
+      with `charlie@example.com` no mail is sent. An email someone else has is
+      refused. Nobody but an admin has the item.
 - [ ] **From the command line:** `npm run sign-in-link -- bob@example.com`
       prints a working link.
 

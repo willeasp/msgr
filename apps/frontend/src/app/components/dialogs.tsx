@@ -138,6 +138,9 @@ export const AboutDialog = dialog(() =>
 export const AddPeopleDialog = dialog(() =>
   import('./chat/AddPeopleDialog').then((m) => m.AddPeopleDialog)
 );
+export const ChangeEmailDialog = dialog(() =>
+  import('./ChangeEmailDialog').then((m) => m.ChangeEmailDialog)
+);
 export const ChatInfoDialog = dialog(() =>
   import('./chat/ChatInfoDialog').then((m) => m.ChatInfoDialog)
 );

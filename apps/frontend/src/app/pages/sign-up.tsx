@@ -12,7 +12,6 @@ import { LoadingState } from '../components/LoadingState';
 import { DialogButtons } from '../components/MacDialog';
 import { SpentLink } from '../components/SpentLink';
 import { ME } from '../data/me';
-import { forgetOutbox } from '../data/outbox';
 import { useAttempt } from '../hooks/use-attempt';
 import { useCodeRequest } from '../hooks/use-code-request';
 import { useSessionChange } from '../hooks/use-session-change';
@@ -41,21 +40,13 @@ const TITLE = 'Join Msgr';
 /** Where an invite link lands: "/invite/:code". A name and an email, then the code sent to it. */
 export function SignUpPage() {
   const { code: inviteCode = '' } = useParams<{ code: string }>();
-  const { request, last, ask, goBack } = useCodeRequest(inviteCode);
+  const { request, last, ask, error, goBack } = useCodeRequest(inviteCode);
   const changeSession = useSessionChange();
   const session = useQuery(ME);
   const invite = useQuery(INVITE_REDEEMABLE, {
     variables: { code: inviteCode },
   });
-  const [join] = useMutation(JOIN);
-  const [spent, setSpent] = useState(false);
-
-  /** Notes an invite used up since the page opened, whatever else the caller does about it. */
-  const watched = <T,>(answer: Promise<T>) =>
-    answer.catch((error: unknown) => {
-      if (refusalOf(error).code === 'NOT_FOUND') setSpent(true);
-      throw error;
-    });
+  const [join, { error: joinError }] = useMutation(JOIN);
 
   // An invite works once, so someone back on theirs has already joined.
   if (session.data?.me) return <Navigate to="/" replace />;
@@ -64,7 +55,11 @@ export function SignUpPage() {
   if ((session.loading && !session.data) || (invite.loading && !invite.data)) {
     return <LoadingState label="Connecting" fill />;
   }
-  if (spent || invite.data?.inviteRedeemable === false) {
+  // Used up since the page opened, too.
+  const refused = [error, joinError].some(
+    (why) => refusalOf(why).code === 'NOT_FOUND'
+  );
+  if (refused || invite.data?.inviteRedeemable === false) {
     return (
       <SpentLink title={TITLE} what="invite">
         Ask for a new one, or sign in if it was yours.
@@ -76,7 +71,7 @@ export function SignUpPage() {
       <AskPage
         email={last?.email}
         name={last?.joining?.name}
-        onAsk={(email, name) => watched(ask(email, { inviteCode, name }))}
+        onAsk={(email, name) => ask(email, { inviteCode, name })}
       />
     );
   }
@@ -86,19 +81,17 @@ export function SignUpPage() {
       title={TITLE}
       hint={<>A code is on its way to {email}.</>}
       action="Join"
-      onCode={async (code) => {
-        // Nothing the last person sent may go once the cookie is someone else's.
-        forgetOutbox();
-        // The session arrives as an httpOnly cookie.
-        const { data } = await watched(
-          join({
+      onCode={(code) =>
+        changeSession(async () => {
+          // The session arrives as an httpOnly cookie.
+          const { data } = await join({
             variables: { input: { ...joining, requestId, code } },
-          })
-        );
-        // Straight into the chat with whoever sent the invite.
-        await changeSession(`/${data?.join.chat?.id ?? ''}`);
-      }}
-      onSendAgain={() => watched(ask(email, joining))}
+          });
+          // Straight into the chat with whoever sent the invite.
+          return `/${data?.join.chat?.id ?? ''}`;
+        })
+      }
+      onSendAgain={() => ask(email, joining)}
       onBack={goBack}
     />
   );

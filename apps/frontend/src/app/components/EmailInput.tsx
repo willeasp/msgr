@@ -4,13 +4,22 @@ interface EmailInputProps {
   readonly value: string;
   readonly onChange: (email: string) => void;
   readonly autoFocus?: boolean;
+  readonly label?: string;
+  /** For someone else's address, which the device can't fill in. */
+  readonly someoneElses?: boolean;
 }
 
-/** Where someone types their own email address. */
-export function EmailInput({ value, onChange, autoFocus }: EmailInputProps) {
+/** Where someone types an email address, their own unless it says. */
+export function EmailInput({
+  value,
+  onChange,
+  autoFocus,
+  label = 'Email',
+  someoneElses = false,
+}: EmailInputProps) {
   return (
     <Input
-      label="Email"
+      label={label}
       // Text, not email, whose caret Sacred's Input can't read;
       // the keyboard, the autofill and the server still know it.
       type="text"
@@ -19,7 +28,7 @@ export function EmailInput({ value, onChange, autoFocus }: EmailInputProps) {
       autoCorrect="off"
       spellCheck={false}
       name="email"
-      autoComplete="email"
+      autoComplete={someoneElses ? 'off' : 'email'}
       autoFocus={autoFocus}
       required
       value={value}

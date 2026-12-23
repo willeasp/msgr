@@ -462,7 +462,7 @@ function handClock(start = '2030-01-01T00:00:00.000Z') {
 
 it('login refuses whoever joined without a password, whatever they try', async () => {
   const { services, fixtures } = createTestApp();
-  await fixtures.user({ name: 'Ada', passwordHash: null });
+  await fixtures.user({ name: 'Ada' });
 
   for (const password of ['', 'null', 'correct horse']) {
     expect(

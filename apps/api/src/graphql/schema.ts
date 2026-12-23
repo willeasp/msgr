@@ -36,12 +36,6 @@ export const typeDefs = /* GraphQL */ `
     expiresAt: DateTime!
   }
 
-  "What a sign-in link was when it reset a password."
-  type PasswordReset {
-    code: String!
-    expiresAt: DateTime!
-  }
-
   input SendCodeInput {
     email: String!
     "For someone new: with an invite, the email needs no account."
@@ -412,7 +406,7 @@ export const typeDefs = /* GraphQL */ `
     changeEmail(userId: ID!, email: String!): User
     "Spends a sign-in link: signs its user in here, and out everywhere else."
     useSignInLink(code: String!): AuthPayload!
-    createPasswordReset(userId: ID!): PasswordReset
+    createPasswordReset(userId: ID!): SignInLink
       @deprecated(reason: "People sign in without passwords: createSignInLink.")
     "The password is ignored."
     resetPassword(code: String!, password: String!): AuthPayload!

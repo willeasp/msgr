@@ -100,11 +100,7 @@ export function createAuthService(deps: Dependencies, loaders: Loaders) {
     if (!inviteCode.ok) return inviteCode;
     const name = DisplayName.parse(raw.name);
     if (!name.ok) return name;
-    const invite = await repositories.invites.findRedeemable(
-      inviteCode.value,
-      clock()
-    );
-    return invite
+    return (await repositories.invites.isRedeemable(inviteCode.value, clock()))
       ? ok({ inviteCode: inviteCode.value, name: name.value })
       : err(notFound('Invite'));
   }

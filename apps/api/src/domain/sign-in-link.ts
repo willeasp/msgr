@@ -1,17 +1,15 @@
 import type { Brand } from './brand.js';
 import { notFound, type NotFound } from './errors.js';
 import { err, ok, type Result } from './result.js';
+import { isSecret } from './secret.js';
 import type { UserId } from './user.js';
 
-/**
- * The secret in a sign-in link: 128 random bits, base64url-encoded. Anything
- * else is a sign-in link that does not exist.
- */
+/** The secret in a sign-in link. Anything else is a link that does not exist. */
 export type SignInLinkCode = Brand<string, 'SignInLinkCode'>;
 export const SignInLinkCode = {
   parse(raw: string): Result<SignInLinkCode, NotFound> {
     const code = raw.trim();
-    return /^[A-Za-z0-9_-]{22}$/.test(code)
+    return isSecret(code)
       ? ok(code as SignInLinkCode)
       : err(notFound('SignInLink'));
   },

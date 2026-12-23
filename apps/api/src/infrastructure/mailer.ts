@@ -9,7 +9,6 @@ export interface ResendOptions {
   readonly api: string;
   /** How it's asked; tests pass their own. */
   readonly fetch?: typeof fetch;
-  readonly timeoutMs?: number;
 }
 
 /**
@@ -21,7 +20,6 @@ export function createResendMailer({
   from,
   api,
   fetch: ask = fetch,
-  timeoutMs = 10_000,
 }: ResendOptions): Mailer {
   return {
     async send(to, { subject, text }) {
@@ -34,7 +32,7 @@ export function createResendMailer({
         body: JSON.stringify({ from, to, subject, text }),
         // The key goes nowhere but where it's meant to.
         redirect: 'error',
-        signal: AbortSignal.timeout(timeoutMs),
+        signal: AbortSignal.timeout(10_000),
       });
       if (!response.ok) {
         const reason = (await response.text()).slice(0, 500);

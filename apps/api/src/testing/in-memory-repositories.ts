@@ -28,13 +28,7 @@ import { UNREAD_LIMIT, type Read } from '../domain/read.js';
 import type { Upload } from '../domain/upload.js';
 import type { SignInLink } from '../domain/sign-in-link.js';
 import { err, ok } from '../domain/result.js';
-import {
-  Email,
-  UserId,
-  type Credentials,
-  type PasswordHash,
-  type User,
-} from '../domain/user.js';
+import { Email, UserId, type Credentials, type User } from '../domain/user.js';
 import { fixtureEmail, type Fixtures } from './repository-contract.js';
 
 interface ChatRecord {
@@ -255,10 +249,7 @@ export function createInMemoryRepositories(): {
         invites.set(invite.code, { invite, used: false });
       },
 
-      findRedeemable: async (code, at) => {
-        const invite = redeemable(code, at);
-        return invite && { invitedBy: invite.invitedBy };
-      },
+      isRedeemable: async (code, at) => redeemable(code, at) !== null,
 
       redeem: async (code, { email, name }, at) => {
         const invite = redeemable(code, at);
@@ -469,7 +460,7 @@ export function createInMemoryRepositories(): {
   };
 
   const fixtures: Fixtures = {
-    async user({ name, email, passwordHash = 'unusable' as PasswordHash }) {
+    async user({ name, email, passwordHash = null }) {
       const user: User = {
         id: UserId(nextId()),
         email: parseEmail(email ?? fixtureEmail(name)),

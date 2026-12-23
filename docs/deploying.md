@@ -10,7 +10,7 @@ Ours runs on [Render](https://render.com)'s free web service, described by `rend
 2. **App.** In Render, choose **New → Blueprint** and pick this repository. Paste the Neon string as `DATABASE_URL`. Render generates `JWT_SECRET`, and the app learns its own address from Render's `RENDER_EXTERNAL_URL`. Render deploys `main` once its CI checks pass. On every start the server checks for pending migrations with one query and runs them only then; until it's done, the app answers while GraphQL and `/healthz` wait, so a deploy whose migration fails never takes over.
 3. **Email.** People sign in with a code sent to their email ([ADR 20](adr/0020-people-sign-in-with-a-code-by-email.md)), so Msgr doesn't start without a way to send it. Make an account at [Resend](https://resend.com) (free: 100 mails a day, no card), add a domain you own under **Domains** and let it set the DNS records (at Cloudflare, **Sign in to Cloudflare** does it), then make a key under **API Keys** with **Sending access** only. Set it in Render as `RESEND_API_KEY`, and `MAIL_FROM` to an address at that domain, such as `msgr@example.com`; no mailbox has to exist there. Who a mail went to and whether it arrived is under **Emails** in Resend.
 4. **Notifications.** Generate keys once with `npx web-push generate-vapid-keys` and set them in Render as `VAPID_PUBLIC_KEY` and `VAPID_PRIVATE_KEY`. Until then Msgr runs with notifications off and says so in its log. Keep the keys: new ones mean everyone turns notifications on again.
-5. **Admin page.** Set `ADMIN_EMAILS` to your own account's email (comma-separate several) and `STORAGE_LIMIT_MB` to your Neon plan's storage, e.g. `1024`. You then get **Special → Storage…**, at `/admin`: how much of the database is used and left, and what fills it (text, pictures, movies, sounds, avatars, and each table). Everyone else finds nothing at that address. Admins also get **Special → Send a Sign-In Link…** (below), which lets them into anyone's account, so list only people you'd trust with that. The sizes are Postgres's own; Neon's console may count a little differently.
+5. **Admin page.** Set `ADMIN_EMAILS` to your own account's email (comma-separate several) and `STORAGE_LIMIT_MB` to your Neon plan's storage, e.g. `1024`. You then get **Special → Storage…**, at `/admin`: how much of the database is used and left, and what fills it (text, pictures, movies, sounds, avatars, and each table). Everyone else finds nothing at that address. Admins also get **Special → Send a Sign-In Link…** and **Change an Email…** (below), which let them into anyone's account, so list only people you'd trust with that, and only addresses whose account is theirs. The sizes are Postgres's own; Neon's console may count a little differently.
 6. **GIFs.** Create an app at [developers.giphy.com](https://developers.giphy.com/dashboard/) (an API app, not the SDK) and set its key in Render as `GIPHY_API_KEY`. Until then Attach has no GIF… and the log says GIFs are off. A new key allows 100 searches an hour for everyone together, plenty for a few friends; GIPHY's dashboard can ask for more. The server asks GIPHY and fetches its GIFs for everyone, so GIPHY never sees who searched ([ADR 17](adr/0017-gifs-come-through-the-server.md)).
 7. **First invite.** From your machine, against the production database:
 
@@ -29,6 +29,12 @@ If it's you who's locked out, or mail isn't being sent at all, make the link fro
 ```bash
 DATABASE_URL='<neon connection string>' CORS_ORIGIN='https://<your-app>.onrender.com' npm run sign-in-link -- you@example.com
 ```
+
+## When an account has the wrong email
+
+Accounts made before people signed in with codes may have an email nobody checked. Ask for the right one, then pick **Special → Change an Email…**, find the person and type it. Their codes go there from then on, and they stay signed in where they are. Do it soon: if the wrong address is really someone's, that person can get a code for the account.
+
+To change an admin's email, add the new one to `ADMIN_EMAILS` first, and take the old one off afterwards.
 
 ## The free plans
 

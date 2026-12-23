@@ -11,7 +11,7 @@ export interface CodeRequest {
   readonly email: string;
   /** Null when signing in. */
   readonly joining: Joining | null;
-  /** In epoch milliseconds. */
+  /** By this device's clock, which may be wrong but agrees with itself. */
   readonly askedAt: number;
 }
 

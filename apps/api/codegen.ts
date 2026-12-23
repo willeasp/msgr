@@ -23,7 +23,6 @@ const config: CodegenConfig = {
           MessageRead: '../../domain/read.js#Read',
           Movie: '../media.js#ServedMovie',
           SignInLink: '../../domain/sign-in-link.js#SignInLink',
-          PasswordReset: '../../domain/sign-in-link.js#SignInLink',
           Picture: '../media.js#ServedPicture',
           Typing: '../../domain/typing.js#Typing',
           SignUpPayload: '../../application/auth.service.js#Welcome',

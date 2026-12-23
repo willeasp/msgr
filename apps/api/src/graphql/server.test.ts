@@ -893,17 +893,8 @@ describe("a defect's own words", () => {
       .spyOn(console, 'error')
       .mockImplementation(() => undefined);
     const server = await startServer(app.deps, {
-      port: 0,
+      ...testConfig,
       corsOrigin: APP_ORIGIN,
-      jwtSecret: TEST_JWT_SECRET,
-      sessionTtlSeconds: 60,
-      secureCookies: false,
-      staticDir: null,
-      push: null,
-      admins: [],
-      storageLimit: null,
-      giphyKey: null,
-      mail: null,
     });
     try {
       const token = await app.tokenFor(ada);
@@ -959,17 +950,8 @@ describe("a defect's own words", () => {
       .spyOn(console, 'error')
       .mockImplementation(() => undefined);
     const server = await startServer(app.deps, {
-      port: 0,
+      ...testConfig,
       corsOrigin: APP_ORIGIN,
-      jwtSecret: TEST_JWT_SECRET,
-      sessionTtlSeconds: 60,
-      secureCookies: false,
-      staticDir: null,
-      push: null,
-      admins: [],
-      storageLimit: null,
-      giphyKey: null,
-      mail: null,
     });
     try {
       const response = await fetch(

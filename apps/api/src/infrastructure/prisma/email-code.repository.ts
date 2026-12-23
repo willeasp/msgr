@@ -32,18 +32,14 @@ export function prismaEmailCodeRepository(
     async redeem(id, code, at) {
       const { idHash, codeHash } = keyOf({ id, code });
       // Counted before it's compared, so guesses sent all at once count too.
-      const tried = await db.emailCode.updateMany({
+      const [tried] = await db.emailCode.updateManyAndReturn({
         where: { idHash, triesLeft: { gt: 0 }, expiresAt: { gt: at } },
         data: { triesLeft: { decrement: 1 } },
       });
-      if (tried.count === 0) return null;
-      const right = await db.emailCode.findUnique({
-        where: { idHash, codeHash },
-      });
-      if (!right) return null;
+      if (tried?.codeHash !== codeHash) return null;
       // Only one of two at once deletes it, which is what makes it single-use.
       const claimed = await db.emailCode.deleteMany({ where: { idHash } });
-      return claimed.count === 1 ? (right.email as Email) : null;
+      return claimed.count === 1 ? (tried.email as Email) : null;
     },
   };
 }

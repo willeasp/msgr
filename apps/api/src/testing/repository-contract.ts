@@ -561,9 +561,9 @@ export function repositoryContract(
     it('spends an invite once, on the user it creates', async () => {
       const ada = await fixtures.user({ name: 'Ada' });
       await repositories.invites.create(newInvite(code(1), ada.id, now));
-      expect(
-        await repositories.invites.findRedeemable(code(1), later(1))
-      ).toEqual({ invitedBy: ada.id });
+      expect(await repositories.invites.isRedeemable(code(1), later(1))).toBe(
+        true
+      );
 
       const grace = await repositories.invites.redeem(
         code(1),
@@ -598,9 +598,9 @@ export function repositoryContract(
       expect(
         await repositories.users.findCredentials(email('linus@example.com'))
       ).toBeNull();
-      expect(
-        await repositories.invites.findRedeemable(code(1), later(1))
-      ).toEqual(null);
+      expect(await repositories.invites.isRedeemable(code(1), later(1))).toBe(
+        false
+      );
     });
 
     it('says nobody sent an invite made from the command line', async () => {
@@ -618,12 +618,12 @@ export function repositoryContract(
     it('refuses an expired or unknown invite', async () => {
       await repositories.invites.create(newInvite(code(2), null, now));
 
-      expect(
-        await repositories.invites.findRedeemable(code(2), later(6))
-      ).toEqual({ invitedBy: null });
-      expect(
-        await repositories.invites.findRedeemable(code(2), later(8))
-      ).toEqual(null);
+      expect(await repositories.invites.isRedeemable(code(2), later(6))).toBe(
+        true
+      );
+      expect(await repositories.invites.isRedeemable(code(2), later(8))).toBe(
+        false
+      );
       expect(
         await repositories.invites.redeem(code(2), newcomer('Ada'), later(8))
       ).toEqual({ ok: false, error: 'InviteUnavailable' });
@@ -639,9 +639,9 @@ export function repositoryContract(
       expect(
         await repositories.invites.redeem(code(4), newcomer('Ada'), later(1))
       ).toEqual({ ok: false, error: 'EmailTaken' });
-      expect(
-        await repositories.invites.findRedeemable(code(4), later(1))
-      ).toEqual({ invitedBy: null });
+      expect(await repositories.invites.isRedeemable(code(4), later(1))).toBe(
+        true
+      );
     });
   });
 

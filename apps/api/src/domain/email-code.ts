@@ -1,18 +1,17 @@
 import type { Brand } from './brand.js';
 import { invalidInput, type InvalidInput } from './errors.js';
 import { err, ok, type Result } from './result.js';
+import { isSecret } from './secret.js';
 import type { Email } from './user.js';
 
 /**
- * Names one request for a code: 128 random bits, base64url-encoded, told only
- * to the browser that asked. Without it the emailed code is no use to anyone.
+ * Names one request for a code: a secret told only to the browser that asked.
+ * Without it the emailed code is no use to anyone.
  */
 export type CodeRequestId = Brand<string, 'CodeRequestId'>;
 export const CodeRequestId = {
   parse(raw: string): Result<CodeRequestId, InvalidInput> {
-    return /^[A-Za-z0-9_-]{22}$/.test(raw)
-      ? ok(raw as CodeRequestId)
-      : err(wrongCode());
+    return isSecret(raw) ? ok(raw as CodeRequestId) : err(wrongCode());
   },
 };
 

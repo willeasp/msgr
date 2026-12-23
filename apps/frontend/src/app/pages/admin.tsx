@@ -1,6 +1,7 @@
 import { useQuery } from '@apollo/client/react';
 import { useNavigate } from 'react-router-dom';
 import { gql } from '../../lib/__generated__';
+import { refusalOf } from '../../lib/refusal';
 import type { StorageQuery } from '../../lib/__generated__/graphql';
 import { CONTENT_NAMES, formatBytes, share } from '../../lib/storage-report';
 import Button from '../../sacred/components/Button';
@@ -63,7 +64,7 @@ export function AdminPage() {
       ) : (
         <MacDialog title="Storage">
           <Notice icon={BOMB} title="The database couldn't be measured.">
-            {error?.message}
+            {error && refusalOf(error).message}
           </Notice>
           <DialogButtons>
             <BackToChats />

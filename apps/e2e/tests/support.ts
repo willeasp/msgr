@@ -42,35 +42,51 @@ export const sessionCookies = async (email: string) => [
   },
 ];
 
-/** The code in the newest email to `address`, of `count` sent there so far. */
-export async function emailedCode(address: string, count = 1): Promise<string> {
-  let mail: SentMail[] = [];
+/** Every mail to `address` so far, oldest first. */
+export const mailTo = async (address: string) => {
+  const response = await fetch(
+    `${MAIL_SERVER}/emails/${encodeURIComponent(address)}`
+  );
+  return (await response.json()) as SentMail[];
+};
+
+/** The code in the email to `address` that `asking` has the server send. */
+export async function emailedCode(
+  address: string,
+  asking: () => Promise<unknown>
+): Promise<string> {
+  const before = (await mailTo(address)).length;
+  await asking();
+  let mail: SentMail | undefined;
   await expect
-    .poll(async () => {
-      const response = await fetch(
-        `${MAIL_SERVER}/emails/${encodeURIComponent(address)}`
-      );
-      mail = (await response.json()) as SentMail[];
-      return mail.length;
+    .poll(async () => (mail = (await mailTo(address))[before]), {
+      intervals: [20],
     })
-    .toBe(count);
-  return /^\d{8}$/m.exec(mail.at(-1)?.text ?? '')?.[0] ?? '';
+    .toBeDefined();
+  return /^\d{8}$/m.exec(mail?.text ?? '')?.[0] ?? '';
 }
 
+/** Asks for a code on the login page; the one emailed. */
+export const askForCode = (page: Page, email: string) =>
+  emailedCode(email, async () => {
+    await page.getByLabel('Email').fill(email);
+    await page.getByLabel('Email').press('Enter');
+  });
+
 /** Signs in as a person does, on the login page: their email, then the code sent there. */
-export async function signInByEmail(page: Page, email: string, count = 1) {
-  await page.getByLabel('Email').fill(email);
-  await page.getByLabel('Email').press('Enter');
-  await page.getByLabel('Code').fill(await emailedCode(email, count));
+export async function signInByEmail(page: Page, email: string) {
+  await page.getByLabel('Code').fill(await askForCode(page, email));
   await expect(chatsWindow(page)).toBeVisible();
 }
 
 /** Joins as a person does, on an invite's page: a name, an email, then the code sent there. */
 export async function joinByEmail(page: Page, name: string, email: string) {
-  await page.getByLabel('Name').fill(name);
-  await page.getByLabel('Email').fill(email);
-  await page.getByRole('button', { name: 'Email Me a Code' }).click();
-  await page.getByLabel('Code').fill(await emailedCode(email));
+  const code = await emailedCode(email, async () => {
+    await page.getByLabel('Name').fill(name);
+    await page.getByLabel('Email').fill(email);
+    await page.getByRole('button', { name: 'Email Me a Code' }).click();
+  });
+  await page.getByLabel('Code').fill(code);
 }
 
 /** Picks `item` from one of the menu bar's pull-down menus. */
@@ -146,21 +162,19 @@ export async function newcomer(
   });
   const joining = { inviteCode: createInvite.code, name };
   const email = `${name.toLowerCase()}-${Date.now().toString(36)}@example.com`;
-  const { sendCode } = await graphql<{ sendCode: string }>(
-    request,
-    'mutation ($input: SendCodeInput!) { sendCode(input: $input) }',
-    { input: { email, joining } }
-  );
+  let requestId = '';
+  const code = await emailedCode(email, async () => {
+    const { sendCode } = await graphql<{ sendCode: string }>(
+      request,
+      'mutation ($input: SendCodeInput!) { sendCode(input: $input) }',
+      { input: { email, joining } }
+    );
+    requestId = sendCode;
+  });
   await graphql(
     request,
     'mutation ($input: JoinInput!) { join(input: $input) { user { id } } }',
-    {
-      input: {
-        ...joining,
-        requestId: sendCode,
-        code: await emailedCode(email),
-      },
-    }
+    { input: { ...joining, requestId, code } }
   );
   return request;
 }

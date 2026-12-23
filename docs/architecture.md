@@ -130,7 +130,8 @@ session is an httpOnly cookie and the app shares the API's origin
 join, with a code sent to their email, through Resend's API
 ([ADR 0020](adr/0020-people-sign-in-with-a-code-by-email.md)). Someone who
 can't get at their email gets a sign-in link from an admin, and using it ends
-their other sessions ([ADR 0019](adr/0019-admins-reset-passwords.md)).
+their other sessions ([ADR 0019](adr/0019-admins-reset-passwords.md)); an admin
+can also give someone another email.
 [SECURITY.md](../SECURITY.md) describes what is protected and what isn't.
 
 ## Chats
