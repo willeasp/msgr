@@ -1,4 +1,5 @@
-import type { Call, CallEnd, Seat } from '../domain/call.js';
+import type { CallEnd } from '@msgr/media';
+import type { Call, Seat } from '../domain/call.js';
 import { ChatId, visibleTo, type Chat } from '../domain/chat.js';
 import type { InvalidInput, NotFound } from '../domain/errors.js';
 import type { Result } from '../domain/result.js';

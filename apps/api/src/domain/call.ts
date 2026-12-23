@@ -1,3 +1,4 @@
+import type { CallSaid as Said } from '@msgr/media';
 import type { Brand } from './brand.js';
 import type { Chat, ChatId } from './chat.js';
 import { invalidInput, type InvalidInput } from './errors.js';
@@ -42,23 +43,6 @@ export interface Call {
   /** Everyone who has been in it or turned it down: they know of it. */
   readonly known: readonly UserId[];
 }
-
-/** Why a line to a call closed, as its person is told. */
-export type CallEnd =
-  /** The other person hung up, or everyone did. */
-  | 'ended'
-  /** Whoever was called said no. */
-  | 'declined'
-  /** It rang, and nobody answered. */
-  | 'unanswered'
-  /** They joined it again somewhere else, which took their place. */
-  | 'elsewhere'
-  /** No call of theirs has this id, or it's over. */
-  | 'missing'
-  /** As many people as fit are in it. */
-  | 'full'
-  /** Their app is another version, whose packets nobody could read (`CALL_VERSION`). */
-  | 'outdated';
 
 /** A new call in the chat; there is nobody to call in someone's chat with themselves. */
 export function startCall(
@@ -172,44 +156,10 @@ export const Seat = {
   },
 };
 
-/** What someone's own end says of itself. */
-export interface Showing {
-  readonly muted: boolean;
-  readonly camera: boolean;
-}
-
-/** Someone in a call, as everyone in it is told. */
-export interface Caller extends Showing {
-  readonly seat: Seat;
-  readonly userId: UserId;
-}
-
-/** What the server says down a line, besides passing packets on. */
-export type CallSignal =
-  /** The first thing: which seat is theirs, and what helps them find a way straight to the others. */
-  | {
-      readonly type: 'welcome';
-      readonly seat: Seat;
-      readonly stun: string | null;
-    }
-  /** Who's in the call, in the order they came, and whom it rings for: at once, and whenever that changes. */
-  | {
-      readonly type: 'people';
-      readonly people: readonly Caller[];
-      readonly ringing: readonly UserId[];
-      /** Seconds since someone answered; null while nobody has. */
-      readonly seconds: number | null;
-    }
-  /** What another page has to say about the way between the two: only they know what it means. */
-  | { readonly type: 'from'; readonly seat: Seat; readonly said: unknown }
-  /** Said every so often, and answered with one: a line where it isn't is dead. */
-  | { readonly type: 'beat' };
-
-/** What comes up a line, besides packets. */
+/** What comes up a line, checked: a page of anyone's may say anything. */
 export type CallSaid =
-  | { readonly type: 'to'; readonly seat: Seat; readonly said: unknown }
-  | ({ readonly type: 'showing' } & Showing)
-  | { readonly type: 'beat' };
+  | (Extract<Said, { type: 'to' }> & { readonly seat: Seat })
+  | Exclude<Said, { type: 'to' }>;
 export const CallSaid = {
   /** Null for anything else. */
   parse(raw: unknown): CallSaid | null {

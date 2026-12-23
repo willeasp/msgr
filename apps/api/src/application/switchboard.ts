@@ -1,4 +1,10 @@
 import {
+  BEAT_MS,
+  type CallEnd,
+  type CallSignal,
+  type Showing,
+} from '@msgr/media';
+import {
   CallId,
   callNote,
   declineCall,
@@ -11,10 +17,7 @@ import {
   startCall,
   stopRinging,
   type Call,
-  type CallEnd,
-  type CallSignal,
   type Seat,
-  type Showing,
 } from '../domain/call.js';
 import type { Chat, ChatId } from '../domain/chat.js';
 import type { InvalidInput } from '../domain/errors.js';
@@ -37,8 +40,6 @@ import type { Dependencies } from './ports.js';
  * the world: lines, time, and telling people.
  */
 
-/** How often each line is asked for a beat. */
-export const BEAT_MS = 5000;
 /** Beats without an answer before a line is lost, whatever it says of itself. */
 const LOST_BEATS = 2;
 

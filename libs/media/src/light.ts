@@ -526,6 +526,8 @@ export function readLight(coded: Uint8Array, before: Light | null): Light {
 export interface Shot {
   readonly bytes: Uint8Array<ArrayBuffer>;
   readonly light: Light;
+  /** False when it only says that nothing has changed. */
+  readonly changed: boolean;
 }
 
 /** A frequency under this much of a step rounds to nothing: more do than would to the nearest, which costs less. */
@@ -656,13 +658,13 @@ function worthOf(
 
 /**
  * The light coded to go on from `before`, or alone; and what its reader will
- * have, to go on from in turn. Null when nothing has changed enough to say.
+ * have, to go on from in turn.
  */
 export function writeLight(
   light: Uint8Array,
   before: Light | null,
   coarseness: number
-): Shot | null {
+): Shot {
   stepsOf(coarseness, steps);
   for (let i = 0; i < CELLS; i++) {
     perStep[i] = 1 / (steps[i] * 2 ** TRANSFORM_BITS);
@@ -671,7 +673,7 @@ export function writeLight(
   const range = rangeEncoder();
   const coder = writer(range);
   const made = new Uint8Array(AREA);
-  let same = before !== null;
+  let changed = !before;
   for (let block = 0; block < ACROSS * ACROSS; block++) {
     const at = positionOf(block);
     for (let i = 0, from = at; i < CELLS; from += SIDE - BLOCK) {
@@ -709,12 +711,11 @@ export function writeLight(
     }
     codeWay(coder, best, block, !before, likelyX, likelyY);
     place(best, block, made);
-    if (best.kind !== 'same' || best.x || best.y) same = false;
+    if (best.kind !== 'same' || best.x || best.y) changed = true;
   }
-  if (same) return null;
   const coded = range.finishPacket();
   const bytes = new Uint8Array(coded.length + 1);
   bytes[0] = coarseness;
   bytes.set(coded, 1);
-  return { bytes, light: made };
+  return { bytes, light: made, changed };
 }

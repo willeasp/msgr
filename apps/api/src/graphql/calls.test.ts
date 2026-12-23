@@ -1,7 +1,7 @@
-import { CALL_VERSION, MAX_PACKET } from '@msgr/media';
+import { CALL_VERSION, MAX_PACKET, type CallSignal } from '@msgr/media';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { WebSocket } from 'ws';
-import type { Call, CallSignal } from '../domain/call.js';
+import type { Call } from '../domain/call.js';
 import type { Chat } from '../domain/chat.js';
 import type { User } from '../domain/user.js';
 import {

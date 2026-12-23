@@ -42,11 +42,8 @@ const likeness = (a: Light, b: Light) => {
   return 10 * Math.log10(255 ** 2 / (error / AREA));
 };
 
-const write = (light: Light, before: Light | null, coarseness = 40) => {
-  const shot = writeLight(light, before, coarseness);
-  if (!shot) throw new Error('Nothing changed');
-  return shot;
-};
+const write = (light: Light, before: Light | null, coarseness = 40) =>
+  writeLight(light, before, coarseness);
 
 describe("a call's pictures", () => {
   it('are read as exactly the light their writer said they would be', () => {
@@ -78,8 +75,12 @@ describe("a call's pictures", () => {
     expect(next.bytes.length).toBeLessThan(first.bytes.length / 3);
     // The same again but for the camera's noise, and then exactly the same.
     const still = write(someone(0, 0, noise), first.light);
+    expect(still.changed).toBe(true);
     expect(still.bytes.length).toBeLessThan(30);
-    expect(writeLight(still.light, still.light, 40)).toBeNull();
+    const same = write(still.light, still.light);
+    expect(same.changed).toBe(false);
+    expect(same.bytes.length).toBeLessThan(5);
+    expect(readLight(same.bytes, still.light)).toEqual(still.light);
   });
 
   it('are closer the finer, and smaller the coarser', () => {

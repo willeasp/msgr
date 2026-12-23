@@ -33,6 +33,8 @@ const said = (samples: Float32Array) =>
     samples.subarray(i * PACKET, (i + 1) * PACKET)
   );
 
+const clipped = (sample: number) => Math.min(1, Math.max(-1, sample));
+
 describe("a call's voice", () => {
   it('comes a packet at a time', () => {
     expect((PACKET / SOUND_RATE) * 1000).toBe(PACKET_MS);
@@ -43,12 +45,24 @@ describe("a call's voice", () => {
     const hear = voiceAnalyser();
     const play = voiceSynthesizer();
     const pieces = said(samples).map((piece) => play(hear(piece)));
-    const whole = synthesizeSound(analyseSound(samples));
-    // One frame behind, the pieces are the whole: nothing starts again
-    // where they meet.
-    const joined = pieces.flatMap((piece) => [...piece]).slice(FRAME_LENGTH);
-    expect(pieces.every((piece) => piece.length === PACKET)).toBe(true);
-    expect(joined.every((sample, i) => sample === whole[i])).toBe(true);
+    const joined = new Float32Array(PACKET * pieces.length + FRAME_LENGTH);
+    pieces.forEach((piece, i) => {
+      expect(piece).toHaveLength(PACKET + FRAME_LENGTH);
+      piece.forEach((sample, n) => (joined[i * PACKET + n] += sample));
+    });
+    // Each laid over the end of the one before, they're the whole, a frame
+    // later: nothing starts again where they meet. (The very last frame
+    // hasn't its next one yet.)
+    const whole = synthesizeSound(analyseSound(samples)).slice(
+      0,
+      -FRAME_LENGTH
+    );
+    expect(
+      whole.every(
+        (sample, i) =>
+          Math.abs(sample - clipped(joined[i + FRAME_LENGTH])) < 1e-6
+      )
+    ).toBe(true);
   });
 
   it('reads each packet back exactly, without any before it', () => {

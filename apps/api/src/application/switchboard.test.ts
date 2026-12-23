@@ -1,11 +1,10 @@
+import { BEAT_MS, type CallEnd, type CallSignal } from '@msgr/media';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   LINE_LOST_MS,
   MAX_CALL_PEOPLE,
   RING_MS,
   type Call,
-  type CallEnd,
-  type CallSignal,
   type Seat,
 } from '../domain/call.js';
 import type { Chat } from '../domain/chat.js';
@@ -16,7 +15,7 @@ import {
   fakeBrowser,
   recordingPushSender,
 } from '../testing/harness.js';
-import { BEAT_MS, type Line } from './switchboard.js';
+import type { Line } from './switchboard.js';
 
 /** A line that remembers all it was told. */
 function recordingLine() {
@@ -69,7 +68,7 @@ async function exchange() {
     if (!call) throw new Error('No call');
     const place = switchboard.join(call.id, chat, user.id, seat, line.line);
     if (typeof place === 'string') throw new Error(place);
-    return { ...line, place, seat: line.last('welcome').seat };
+    return { ...line, place, seat: line.last('welcome').seat as Seat };
   };
   const notes = async (chat: Chat) =>
     (

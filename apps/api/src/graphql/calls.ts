@@ -4,16 +4,17 @@ import {
   type Server as HttpServer,
 } from 'node:http';
 import type { Duplex } from 'node:stream';
-import { CALL_VERSION, MAX_PACKET } from '@msgr/media';
+import {
+  CALL_VERSION,
+  LINE_OVER,
+  MAX_PACKET,
+  type CallEnd,
+  type CallSignal,
+} from '@msgr/media';
 import { WebSocketServer, type RawData, type WebSocket } from 'ws';
 import type { Dependencies } from '../application/ports.js';
 import type { Line, Place } from '../application/switchboard.js';
-import {
-  CallSaid,
-  Seat,
-  type CallEnd,
-  type CallSignal,
-} from '../domain/call.js';
+import { CallSaid, Seat } from '../domain/call.js';
 import type { User } from '../domain/user.js';
 import { createContext, noCookie } from './context.js';
 
@@ -26,8 +27,6 @@ import { createContext, noCookie } from './context.js';
  * tells more than it did.
  */
 
-/** Closes a line with one of domain/call.ts's reasons: any other code, and it may be opened again. */
-export const OVER = 4000;
 /** How a browser closes a socket whose page is done with it, or gone. */
 const DONE = [1000, 1001];
 
@@ -166,7 +165,7 @@ const lineOver = (socket: WebSocket): Line => ({
     if (socket.bufferedAmount < BEHIND) socket.send(packet);
   },
   close(why) {
-    if (why) socket.close(OVER, why);
+    if (why) socket.close(LINE_OVER, why);
     // Whoever lost it may not hear a goodbye; whoever can comes back.
     else socket.close(1012);
   },

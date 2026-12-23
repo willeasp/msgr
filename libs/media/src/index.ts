@@ -3,6 +3,7 @@ export * from './bits.js';
 export * from './packet.js';
 export * from './dither.js';
 export * from './light.js';
+export * from './line.js';
 export * from './movie.js';
 export * from './sound.js';
 export * from './voice.js';

@@ -67,9 +67,9 @@ function watch(video: Uint8Array) {
         before,
         coarseness
       );
-      spent.pictures[0] += shot?.bytes.length ?? 0;
+      spent.pictures[0] += shot.bytes.length;
       spent.pictures[1]++;
-      before = shot?.light ?? before;
+      before = shot.light;
     }
   }
 }

@@ -31,12 +31,17 @@ export const NUMBERS = 256;
 export const past = (number: number, other: number) =>
   ((number - other + NUMBERS * 1.5) % NUMBERS) - NUMBERS / 2;
 
-/** Which of the other end's packets have come, and could be read. */
+/** Which of the other end's packets came. */
 export interface Heard {
   readonly newest: number;
-  /** Bit n says whether the one n + 1 before it did. */
-  readonly before: number;
+  /**
+   * Bit n says that the one n before the newest did, and could be read: one
+   * whose picture goes on from another that never came is no better than lost.
+   */
+  readonly read: number;
 }
+/** How many packets `Heard` tells of, the newest and those before it. */
+export const HEARD_OF = 8;
 
 export interface Packet {
   readonly number: number;
@@ -53,9 +58,6 @@ export interface Packet {
     readonly coded: Uint8Array;
   } | null;
 }
-
-/** How many packets before the newest `Heard` tells of. */
-export const HEARD_BEFORE = 8;
 
 // The second byte: what follows, in this order. Every part but the last has
 // its length before it, 7 bits a byte, the lowest first.
@@ -97,7 +99,7 @@ export function packed({
     (from !== null ? FROM : 0);
   if (heard) {
     bytes[at++] = heard.newest;
-    bytes[at++] = heard.before;
+    bytes[at++] = heard.read;
   }
   if (from !== null) bytes[at++] = from;
   parts.forEach((part, i) => {
@@ -124,7 +126,7 @@ export function unpacked(bytes: Uint8Array): Packet | null {
     return bytes[at++] ?? 0;
   };
   const heard: Heard | null =
-    kinds & HEARD ? { newest: next(), before: next() } : null;
+    kinds & HEARD ? { newest: next(), read: next() } : null;
   const from = kinds & FROM ? next() : null;
   const part = (kind: number): Uint8Array | null => {
     if (!(kinds & kind)) return null;

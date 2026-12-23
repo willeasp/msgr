@@ -21,7 +21,7 @@ const nothing: Packet = {
 
 describe('a packet', () => {
   it('comes apart as it was put together, whatever it leaves out', () => {
-    const heard = { newest: 250, before: 0b10110111 };
+    const heard = { newest: 250, read: 0b10110111 };
     for (const voice of [null, bytes(56, 1), bytes(200, 2)]) {
       for (const earlier of [null, bytes(60, 3)]) {
         for (const picture of [
@@ -39,7 +39,7 @@ describe('a packet', () => {
   });
 
   it('costs four bytes, and one more for each part but the last', () => {
-    const heard = { newest: 1, before: 255 };
+    const heard = { newest: 1, read: 255 };
     expect(packed({ ...nothing, heard })).toHaveLength(4);
     expect(packed({ ...nothing, heard, voice: bytes(56) })).toHaveLength(60);
     expect(
@@ -55,7 +55,7 @@ describe('a packet', () => {
   it('is nothing at all when it was cut short, runs on, or says what none does', () => {
     const whole = packed({
       ...nothing,
-      heard: { newest: 1, before: 2 },
+      heard: { newest: 1, read: 2 },
       voice: bytes(5),
       picture: { from: 3, coded: bytes(5) },
     });

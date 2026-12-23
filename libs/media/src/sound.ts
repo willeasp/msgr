@@ -415,19 +415,18 @@ export function voiceAnalyser() {
 }
 
 /**
- * Plays a voice as it comes: 160 samples for each frame of codes, one frame
- * behind, since each overlaps the next.
+ * Plays a voice as it comes: for so many frames of codes, 160 samples each
+ * and 160 more. The first 160 fade in and the last fade out, so that laid
+ * over the end of the ones before, they're whole again; and where those
+ * never came, there's no click.
  */
 export function voiceSynthesizer() {
   const N = FRAME_LENGTH;
   const synthesize = frameSynthesizer();
-  let last = new Float64Array(N);
   return (codes: SoundCodes): Float32Array<ArrayBuffer> => {
     const { frames } = codes;
     const out = new Float64Array((frames + 1) * N);
-    out.set(last);
     for (let f = 0; f < frames; f++) synthesize(codes, f, out, f * N);
-    last = out.slice(frames * N);
-    return Float32Array.from(out.subarray(0, frames * N), playable);
+    return Float32Array.from(out);
   };
 }
