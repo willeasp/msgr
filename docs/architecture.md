@@ -143,9 +143,9 @@ vocabulary is in [CONTEXT.md](../CONTEXT.md).
 With `OTEL_EXPORTER_OTLP_ENDPOINT` set, the server sends metrics, traces and
 logs to Grafana Cloud over OpenTelemetry's protocol
 ([ADR 0020](adr/0020-telemetry-says-what-happened-never-to-whom.md)): every
-request by its route, every operation by its first field, every call to the
-database or another service by its port and method, and what's written to the
-console. `main.ts` wraps the ports to time them (`traced`), so services and
+operation by its first field, every call to the database or another service by
+its port and method, a trace of each request by its route, and what's written to
+the console. `main.ts` wraps the ports to time them (`traced`), so services and
 rules know nothing of it. [observability.md](observability.md) says how to set
 it up and read it.
 

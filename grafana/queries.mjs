@@ -29,3 +29,12 @@ export const quickest = (share, histogram, { window, by = [], labels }) =>
   })})`;
 
 export const OPERATION = 'msgr_operation_duration_seconds';
+
+/** Render's free instance ends a server that needs more. */
+export const MEMORY_LIMIT = 512 * 1024 * 1024;
+export const memoryUsed = `max(${ours(
+  'process_memory_usage_bytes'
+)}) / ${MEMORY_LIMIT}`;
+
+/** From where the dashboard shows red, and an alert says so. */
+export const TOO_MUCH = { memory: 0.85, seconds: 3 };

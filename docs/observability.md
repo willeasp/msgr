@@ -25,16 +25,7 @@ The server can send its metrics, traces and logs to [Grafana Cloud](https://graf
 
 ## What's there
 
-| Panel                    | Says                                                                                               |
-| ------------------------ | -------------------------------------------------------------------------------------------------- |
-| Right now                | Awake or asleep, how many apps have the live feed open, memory                                     |
-| In the time shown        | Messages, requests, how many went wrong through our fault, and how long the slowest twentieth took |
-| How long an answer takes | Queries and mutations, usual and slow                                                              |
-| What it waits for        | The database, push services, GIPHY, linked sites, password hashing                                 |
-| What people do           | Each operation, how often and how slow                                                             |
-| What it said             | The server's log. Tap a line for its stack and its trace                                           |
-| Slow or failed requests  | Traces over half a second or failed: tap one to see where its time went                            |
-| Memory, CPU, waiting     | How near the free instance's limits it is                                                          |
+The dashboard goes from what matters most to what's rarely needed: whether Msgr is awake, what happened in the time shown, how long answers take and what they wait for, what people do, the server's log (tap a line for its stack and its trace), slow or failed requests (tap one to see where its time went), and how near the free instance's limits it is. A panel's ⓘ says what its numbers are.
 
 Alerts, by email: an error in the log, memory over 85%, and answers slower than 3 seconds while people are using it.
 
@@ -67,7 +58,6 @@ curl "$G/grafanacloud-traces/api/traces/<trace id>"
 | `msgr_operations_total`                                                                                                                                   | `operation` (`mutation sendMessage`; `invalid`, or `unknown` when it failed before it was read), `outcome` (`ok`, a code) |
 | `msgr_operation_duration_seconds`                                                                                                                         | `operation`                                                                                                               |
 | `msgr_call_duration_seconds`                                                                                                                              | `port` (`db.messages`), `operation` (`append`), `error_type`                                                              |
-| `http_server_request_duration_seconds`                                                                                                                    | `http_route`, `http_request_method`, `http_response_status_code`                                                          |
 | `msgr_sockets`                                                                                                                                            |                                                                                                                           |
 | `process_memory_usage_bytes`, `process_memory_heap_bytes`, `process_cpu_time_seconds_total`, `process_event_loop_delay_seconds`, `process_uptime_seconds` |                                                                                                                           |
 

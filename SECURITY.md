@@ -153,10 +153,12 @@ time: logging out removes it, and signing in moves it to whoever signed in.
 go to Grafana Cloud ([ADR 20](docs/adr/0020-telemetry-says-what-happened-never-to-whom.md)).
 They say which kind of request ran, how long it took and how it went, never who
 made it, what it held or its address, since addresses hold reset and invite
-codes. No name, email, id, message or IP address is recorded, nothing a client
+codes. No name, email, id, message or IP address is put in them, nothing a client
 sends becomes a metric's or a trace's name, and a trace never joins one a client
 claims to be in. Logs carry what the server writes to its console: words and
-stacks, never an error's other properties, with email addresses taken out. They
+stacks, never an error's other properties, with email addresses taken out. What
+a client got wrong isn't logged, as it would be in the client's words, and of a
+database error, which quotes whole rows, only which call failed and how. They
 go only over https, and the token for it is never logged. A test looks for what
 mustn't be in any of it (`graphql/telemetry.test.ts`).
 

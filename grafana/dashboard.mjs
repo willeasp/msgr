@@ -4,11 +4,18 @@
  * means is in apps/api/src/graphql/telemetry.ts and
  * apps/api/src/infrastructure/{telemetry,traced}.ts.
  */
-import { counted, OPERATION, ours, quickest } from './queries.mjs';
+import {
+  counted,
+  MEMORY_LIMIT,
+  memoryUsed,
+  OPERATION,
+  ours,
+  quickest,
+  TOO_MUCH,
+} from './queries.mjs';
 
 const MINUTE = '1m'; // How often Msgr sends its metrics.
-const MEMORY_LIMIT = 512 * 1024 * 1024; // Render's free instance,
-const CPU_LIMIT = 0.1; // which has a tenth of a CPU.
+const CPU_LIMIT = 0.1; // Of one CPU: what Render's free instance has.
 
 const BLUE = '#338ced';
 const ORANGE = '#e76624';
@@ -23,6 +30,8 @@ const PORT_CALLS = 'msgr_call_duration_seconds';
 const operations = (labels) => ours('msgr_operations_total', labels);
 /** Over the whole time shown. */
 const total = (series, by) => counted(series, { window: '$__range', by });
+/** None at all has no series to count. */
+const totalOrNone = (series) => `${total(series)} or vector(0)`;
 
 /** Long enough that a minute's sample is always in it. */
 const eachMoment = { window: '$__rate_interval' };
@@ -40,23 +49,22 @@ const steps = (...pairs) => ({
   mode: 'absolute',
   steps: pairs.map(([value, color]) => ({ value, color })),
 });
-const color = (name, fixedColor) => ({
+/** What sets one series or column apart: `{ unit: 's', 'custom.width': 70 }`. */
+const override = (name, properties) => ({
   matcher: { id: 'byName', options: name },
-  properties: [{ id: 'color', value: { mode: 'fixed', fixedColor } }],
+  properties: Object.entries(properties).map(([id, value]) => ({ id, value })),
 });
 
 /** @param {{prometheus: string, loki: string, tempo: string}} sources The data sources' uids. */
 export function dashboard({ prometheus, loki, tempo }) {
   const metrics = { type: 'prometheus', uid: prometheus };
-  const series = (expr, legendFormat, extra = {}) => ({
-    datasource: metrics,
+  const now = (expr, legendFormat) => ({
     expr,
     legendFormat,
     interval: MINUTE,
-    ...extra,
+    instant: true,
+    range: false,
   });
-  const now = (expr, legendFormat) =>
-    series(expr, legendFormat, { instant: true, range: false });
 
   /** Big numbers side by side, each with its own unit and colours. */
   const numbers = (title, description, targets, overrides) => ({
@@ -79,30 +87,24 @@ export function dashboard({ prometheus, loki, tempo }) {
         noValue: '–',
         decimals: 0,
       },
-      overrides: overrides.map(([name, properties]) => ({
-        matcher: { id: 'byName', options: name },
-        properties: Object.entries(properties).map(([id, value]) => ({
-          id,
-          value,
-        })),
-      })),
+      overrides: overrides.map((one) => override(...one)),
     },
   });
 
-  const lines = (
-    title,
-    description,
-    targets,
-    { unit, colors = [], limit, max }
-  ) => ({
+  /** One line for each `[name, what to ask, colour]`. */
+  const lines = (title, description, series, { unit, limit, max }) => ({
     type: 'timeseries',
     title,
     description,
     datasource: metrics,
-    targets,
+    targets: series.map(([legendFormat, expr]) => ({
+      expr,
+      legendFormat,
+      interval: MINUTE,
+    })),
     options: {
       legend: {
-        showLegend: targets.length > 1 || colors.length > 1,
+        showLegend: series.length > 1,
         displayMode: 'list',
         placement: 'bottom',
       },
@@ -113,7 +115,6 @@ export function dashboard({ prometheus, loki, tempo }) {
         unit,
         min: 0,
         max,
-        color: { mode: 'fixed', fixedColor: BLUE },
         custom: {
           lineWidth: 2,
           fillOpacity: 0,
@@ -127,7 +128,9 @@ export function dashboard({ prometheus, loki, tempo }) {
           thresholds: steps([null, 'transparent'], [limit, CRITICAL]),
         }),
       },
-      overrides: colors.map(([name, fixed]) => color(name, fixed)),
+      overrides: series.map(([name, , fixedColor]) =>
+        override(name, { color: { mode: 'fixed', fixedColor } })
+      ),
     },
   });
 
@@ -144,10 +147,7 @@ export function dashboard({ prometheus, loki, tempo }) {
             'Server'
           ),
           now(`sum(${ours('msgr_sockets')})`, 'Apps open'),
-          now(
-            `max(${ours('process_memory_usage_bytes')}) / ${MEMORY_LIMIT}`,
-            'Memory'
-          ),
+          now(memoryUsed, 'Memory'),
           now(`max(${ours('process_uptime_seconds')})`, 'Up for'),
         ],
         [
@@ -174,7 +174,7 @@ export function dashboard({ prometheus, loki, tempo }) {
               thresholds: steps(
                 [null, 'text'],
                 [0.75, WARNING],
-                [0.85, CRITICAL]
+                [TOO_MUCH.memory, CRITICAL]
               ),
             },
           ],
@@ -190,12 +190,14 @@ export function dashboard({ prometheus, loki, tempo }) {
         '“Went wrong” is our fault, not a wrong password or a page that isn’t there. The slowest twentieth took at least “Slow”.',
         [
           now(
-            total(operations(',operation="mutation sendMessage",outcome="ok"')),
+            totalOrNone(
+              operations(',operation="mutation sendMessage",outcome="ok"')
+            ),
             'Messages'
           ),
-          now(total(operations('')), 'Requests'),
+          now(totalOrNone(operations('')), 'Requests'),
           now(
-            total(operations(',outcome="INTERNAL_SERVER_ERROR"')),
+            totalOrNone(operations(',outcome="INTERNAL_SERVER_ERROR"')),
             'Went wrong'
           ),
           now(quickest(0.95, OPERATION, { window: '$__range' }), 'Slow'),
@@ -207,7 +209,11 @@ export function dashboard({ prometheus, loki, tempo }) {
             {
               unit: 's',
               decimals: 2,
-              thresholds: steps([null, 'text'], [1, WARNING], [3, CRITICAL]),
+              thresholds: steps(
+                [null, 'text'],
+                [1, WARNING],
+                [TOO_MUCH.seconds, CRITICAL]
+              ),
             },
           ],
         ]
@@ -220,16 +226,10 @@ export function dashboard({ prometheus, loki, tempo }) {
         'How long an answer takes',
         'Queries and mutations, from request to answer.',
         [
-          series(quickest(0.5, OPERATION, eachMoment), 'Usually'),
-          series(quickest(0.95, OPERATION, eachMoment), 'Slow (95%)'),
+          ['Usually', quickest(0.5, OPERATION, eachMoment), BLUE],
+          ['Slow (95%)', quickest(0.95, OPERATION, eachMoment), ORANGE],
         ],
-        {
-          unit: 's',
-          colors: [
-            ['Usually', BLUE],
-            ['Slow (95%)', ORANGE],
-          ],
-        }
+        { unit: 's' }
       ),
     ],
     [
@@ -238,19 +238,15 @@ export function dashboard({ prometheus, loki, tempo }) {
       lines(
         'What it waits for',
         'The slowest twentieth of calls to each.',
-        WAITED_FOR.map(([name, port]) =>
-          series(
-            quickest(0.95, PORT_CALLS, {
-              ...eachMoment,
-              labels: `,port=~"${port}"`,
-            }),
-            name
-          )
-        ),
-        {
-          unit: 's',
-          colors: WAITED_FOR.map(([name, , fixed]) => [name, fixed]),
-        }
+        WAITED_FOR.map(([name, port, colour]) => [
+          name,
+          quickest(0.95, PORT_CALLS, {
+            ...eachMoment,
+            labels: `,port=~"${port}"`,
+          }),
+          colour,
+        ]),
+        { unit: 's' }
       ),
     ],
     [
@@ -269,11 +265,7 @@ export function dashboard({ prometheus, loki, tempo }) {
             }),
             ''
           ),
-        ].map((target, i) => ({
-          ...target,
-          refId: 'AB'[i],
-          format: 'table',
-        })),
+        ].map((target) => ({ ...target, format: 'table' })),
         transformations: [
           {
             id: 'joinByField',
@@ -295,20 +287,12 @@ export function dashboard({ prometheus, loki, tempo }) {
         fieldConfig: {
           defaults: {},
           overrides: [
-            {
-              matcher: { id: 'byName', options: 'Slow (95%)' },
-              properties: [
-                { id: 'unit', value: 's' },
-                { id: 'decimals', value: 2 },
-              ],
-            },
-            ...[
-              ['Times', 65],
-              ['Slow (95%)', 90],
-            ].map(([name, width]) => ({
-              matcher: { id: 'byName', options: name },
-              properties: [{ id: 'custom.width', value: width }],
-            })),
+            override('Times', { 'custom.width': 65 }),
+            override('Slow (95%)', {
+              unit: 's',
+              decimals: 2,
+              'custom.width': 90,
+            }),
           ],
         },
       },
@@ -321,12 +305,7 @@ export function dashboard({ prometheus, loki, tempo }) {
         title: 'What it said',
         description: 'Errors and warnings first need a look; the rest is news.',
         datasource: { type: 'loki', uid: loki },
-        targets: [
-          {
-            datasource: { type: 'loki', uid: loki },
-            expr: '{service_name="msgr"}',
-          },
-        ],
+        targets: [{ expr: '{service_name="msgr"}' }],
         options: {
           sortOrder: 'Descending',
           showTime: true,
@@ -347,7 +326,6 @@ export function dashboard({ prometheus, loki, tempo }) {
         datasource: { type: 'tempo', uid: tempo },
         targets: [
           {
-            datasource: { type: 'tempo', uid: tempo },
             queryType: 'traceql',
             tableType: 'traces',
             limit: 20,
@@ -380,13 +358,10 @@ export function dashboard({ prometheus, loki, tempo }) {
         fieldConfig: {
           defaults: {},
           overrides: [
-            ['Took', 70],
-            ['When', 105, { id: 'unit', value: 'dateTimeFromNow' }],
-            ['Trace', 80],
-          ].map(([name, width, ...more]) => ({
-            matcher: { id: 'byName', options: name },
-            properties: [{ id: 'custom.width', value: width }, ...more],
-          })),
+            override('Took', { 'custom.width': 70 }),
+            override('When', { unit: 'dateTimeFromNow', 'custom.width': 105 }),
+            override('Trace', { 'custom.width': 80 }),
+          ],
         },
       },
     ],
@@ -397,18 +372,10 @@ export function dashboard({ prometheus, loki, tempo }) {
         'Memory',
         'The host ends the server at the dashed line, 512 MB.',
         [
-          series(`max(${ours('process_memory_usage_bytes')})`, 'All told'),
-          series(`max(${ours('process_memory_heap_bytes')})`, 'JavaScript'),
+          ['All told', `max(${ours('process_memory_usage_bytes')})`, BLUE],
+          ['JavaScript', `max(${ours('process_memory_heap_bytes')})`, ORANGE],
         ],
-        {
-          unit: 'bytes',
-          limit: MEMORY_LIMIT,
-          max: MEMORY_LIMIT * 1.1,
-          colors: [
-            ['All told', BLUE],
-            ['JavaScript', ORANGE],
-          ],
-        }
+        { unit: 'bytes', limit: MEMORY_LIMIT, max: MEMORY_LIMIT * 1.1 }
       ),
     ],
     [
@@ -418,12 +385,13 @@ export function dashboard({ prometheus, loki, tempo }) {
         'CPU',
         'Of one CPU; the free instance gets a tenth, the dashed line.',
         [
-          series(
+          [
+            'CPU',
             `sum(rate(${ours(
               'process_cpu_time_seconds_total'
             )}[$__rate_interval]))`,
-            'CPU'
-          ),
+            BLUE,
+          ],
         ],
         { unit: 'percentunit', limit: CPU_LIMIT }
       ),
@@ -435,10 +403,11 @@ export function dashboard({ prometheus, loki, tempo }) {
         'Everyone waited',
         'The longest the server was too busy to answer anyone, each minute.',
         [
-          series(
+          [
+            'Longest wait',
             `max(${ours('process_event_loop_delay_seconds')})`,
-            'Longest wait'
-          ),
+            BLUE,
+          ],
         ],
         { unit: 's' }
       ),
@@ -465,6 +434,7 @@ export function dashboard({ prometheus, loki, tempo }) {
         gridPos,
         targets: panel.targets.map((target, i) => ({
           refId: 'ABCDEF'[i],
+          datasource: panel.datasource,
           ...target,
         })),
       };

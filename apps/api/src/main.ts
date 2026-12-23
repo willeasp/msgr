@@ -136,8 +136,6 @@ const server = await startServer(
   ready
 );
 console.log(`🚀 Listening at ${server.url} (${since()})`);
-// Every count is seen at zero before anyone's request can raise it.
-void telemetry?.flush();
 
 for (const signal of ['SIGINT', 'SIGTERM'] as const) {
   process.once(signal, async () => {

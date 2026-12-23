@@ -19,8 +19,20 @@ const layer = (name, outer) => ({
 
 export default [
   ...baseConfig,
-  layer('domain', ['application', 'infrastructure', 'graphql', 'testing']),
-  layer('application', ['infrastructure', 'graphql', 'testing']),
+  layer('domain', [
+    'application',
+    'infrastructure',
+    'graphql',
+    'testing',
+    '@opentelemetry',
+  ]),
+  // main.ts times the ports it's given: a use case never measures itself.
+  layer('application', [
+    'infrastructure',
+    'graphql',
+    'testing',
+    '@opentelemetry',
+  ]),
   layer('infrastructure', ['graphql', 'testing']),
   // Only main.ts picks adapters: the transport knows ports, never their makers.
   layer('graphql', ['infrastructure', 'testing']),

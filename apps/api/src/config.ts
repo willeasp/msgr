@@ -1,6 +1,5 @@
 import { err, ok, type Result } from './domain/result.js';
 import { Email } from './domain/user.js';
-import type { TelemetryDestination } from './infrastructure/telemetry.js';
 
 export interface Config {
   readonly port: number;
@@ -31,7 +30,14 @@ export interface Config {
    * `OTEL_EXPORTER_OTLP_ENDPOINT` and `OTEL_EXPORTER_OTLP_HEADERS`; null keeps
    * them to this process.
    */
-  readonly telemetry: TelemetryDestination | null;
+  readonly telemetry: {
+    /** The address each signal's own path (`/v1/traces`, …) goes after. */
+    readonly endpoint: string;
+    /** What lets us in there, such as `Authorization`. */
+    readonly headers: Readonly<Record<string, string>>;
+    /** The release running, as its commit; null when the host doesn't say. */
+    readonly version: string | null;
+  } | null;
 }
 
 const SESSION_TTL_SECONDS = 30 * 24 * 60 * 60;
@@ -151,7 +157,7 @@ export function parseConfig(
 function parseTelemetry(
   env: Readonly<Record<string, string | undefined>>,
   problems: string[]
-): TelemetryDestination | null {
+): Config['telemetry'] {
   const endpoint = env['OTEL_EXPORTER_OTLP_ENDPOINT']?.trim() ?? '';
   const rawHeaders = env['OTEL_EXPORTER_OTLP_HEADERS']?.trim() ?? '';
   if (!endpoint) {
@@ -177,7 +183,9 @@ function parseTelemetry(
   const headers: Record<string, string> = {};
   for (const pair of rawHeaders.split(',')) {
     if (!pair.trim()) continue;
-    const [name = '', value = ''] = splitOnce(pair, '=').map(decoded);
+    const [first = '', ...rest] = pair.split('=');
+    const name = decoded(first);
+    const value = decoded(rest.join('='));
     if (!/^[A-Za-z0-9-]+$/.test(name) || !/^[\x20-\x7e]+$/.test(value)) {
       problems.push(
         'OTEL_EXPORTER_OTLP_HEADERS must be name=value pairs, comma-separated, as Grafana Cloud shows them'
@@ -194,11 +202,6 @@ function parseTelemetry(
 }
 
 const LOOPBACK = new Set(['localhost', '127.0.0.1', '[::1]']);
-
-const splitOnce = (text: string, separator: string): string[] => {
-  const at = text.indexOf(separator);
-  return at < 0 ? [text] : [text.slice(0, at), text.slice(at + 1)];
-};
 
 /** Percent-decoded and trimmed; empty when it can't be, for the check after it. */
 const decoded = (text: string): string => {

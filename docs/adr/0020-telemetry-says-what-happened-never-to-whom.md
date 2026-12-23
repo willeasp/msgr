@@ -19,14 +19,16 @@ people write, or who they are.
   OpenTelemetry's protocol (OTLP), straight from the server. The plan needs no
   card, doesn't expire, and drops what's over its limits instead of billing:
   10,000 series, 50 GB each of logs and traces a month, kept 14 days. Msgr
-  makes about 400 series per process.
+  makes some 300 series per process in ordinary use, and about 1,200 if
+  everything in it is used.
 - **It's off without `OTEL_EXPORTER_OTLP_ENDPOINT`**, and OpenTelemetry's SDK
-  isn't even loaded: at a tenth of a CPU it takes 1.3 s, about a fiftieth of a
-  wake.
+  isn't even loaded: at a tenth of a CPU it takes one to two seconds of a wake
+  that takes about a minute, and 8 MB.
 - **OpenTelemetry's API is the port.** What measures calls it directly, and it
   does nothing until `infrastructure/telemetry.ts`, picked by `main.ts`, gives
-  it somewhere to send. `domain/` and `application/` never see it: `main.ts`
-  wraps their ports in `traced`, which times every call to them.
+  it somewhere to send. `domain/` and `application/` never see it (ESLint
+  refuses it there): `main.ts` wraps their ports in `traced`, which times every
+  call to them.
 - **We measure by hand, not with OpenTelemetry's automatic instrumentation**,
   which records addresses and queries as they are. Here an address can hold a
   password reset's code (whoever has it takes over the account), an invite's or
@@ -35,7 +37,11 @@ people write, or who they are.
   name: anyone could send a new one each time and use up the series.
 - **The console is the log.** What's written to it is sent too, under the trace
   it was written in: words and errors' stacks, never an error's other
-  properties, and email addresses taken out.
+  properties, and email addresses taken out. Prisma's errors quote the query and
+  Postgres's the row, messages, names and password hashes included, so of those
+  goes only which call it was and how it failed; the host's own log has the
+  rest. What a client got wrong isn't logged at all: it would be in the client's
+  words, and look like our mistake.
 - **The dashboard and the alerts are code** (`grafana/`), put in place by
   `npm run grafana`, made for a phone's one column.
 

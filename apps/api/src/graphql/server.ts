@@ -36,8 +36,8 @@ import { resolvers } from './resolvers.js';
 import { typeDefs } from './schema.js';
 import {
   measureOperations,
-  measureRequests,
   measureSockets,
+  traceRequests,
 } from './telemetry.js';
 
 export const schema = makeExecutableSchema({ typeDefs, resolvers });
@@ -84,7 +84,7 @@ export async function startServer(
   const app = express();
   const httpServer = createServer(app);
   app.disable('x-powered-by');
-  app.use(measureRequests());
+  app.use(traceRequests());
 
   app.use((_, res, next) => {
     res.set({
@@ -182,6 +182,16 @@ export async function startServer(
     sockets
   );
 
+  // A frame that isn't one is the client's mistake, for which `ws` has closed
+  // the socket already; graphql-ws logs it as ours, so we listen in its place.
+  sockets.on('connection', (socket) => {
+    socket.removeAllListeners('error').on('error', (error) => {
+      if (!('code' in error && String(error.code).startsWith('WS_ERR_'))) {
+        console.error('A socket failed:', error);
+      }
+    });
+  });
+
   const apollo = new ApolloServer<Context>({
     schema,
     validationRules: [oneThingPerMutation, boundedQueries],
@@ -189,7 +199,7 @@ export async function startServer(
     // main.ts stops the server itself, after any migration under way.
     stopOnTerminationSignals: false,
     plugins: [
-      measureOperations(schema),
+      measureOperations(),
       ApolloServerPluginDrainHttpServer({ httpServer }),
       {
         async serverWillStart() {

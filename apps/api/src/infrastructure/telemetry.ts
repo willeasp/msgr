@@ -1,7 +1,6 @@
 import {
   context,
   diag,
-  DiagLogLevel,
   logs,
   metrics,
   SeverityNumber,
@@ -32,6 +31,7 @@ import {
 } from '@opentelemetry/sdk-trace';
 import { randomUUID } from 'node:crypto';
 import { monitorEventLoopDelay } from 'node:perf_hooks';
+import { setTimeout } from 'node:timers/promises';
 
 /*
  * Sends metrics, traces and logs to an OpenTelemetry endpoint (ADR 0020).
@@ -48,12 +48,10 @@ export interface Telemetry {
   stop(): Promise<void>;
 }
 
+/** Where to send it: see `Config.telemetry`. */
 export interface TelemetryDestination {
-  /** The address the signals' own paths (`/v1/traces`, …) go after. */
   readonly endpoint: string;
-  /** What lets us in there, such as `Authorization`. */
   readonly headers: Readonly<Record<string, string>>;
-  /** The release running, as its commit; null when the host doesn't say. */
   readonly version: string | null;
 }
 
@@ -96,16 +94,13 @@ export function startTelemetry(
   const complain = (problem: string) =>
     write.call(console, `Telemetry: ${briefly(problem)}`);
   const silent = () => undefined;
-  diag.setLogger(
-    {
-      error: complain,
-      warn: complain,
-      info: silent,
-      debug: silent,
-      verbose: silent,
-    },
-    DiagLogLevel.WARN
-  );
+  diag.setLogger({
+    error: complain,
+    warn: complain,
+    info: silent,
+    debug: silent,
+    verbose: silent,
+  });
 
   const resource = resourceFromAttributes({
     'service.name': 'msgr',
@@ -175,14 +170,10 @@ function briefly(problem: string): string {
 
 /** Waits for all of them, failed or not, but only so long. */
 async function within(work: readonly Promise<unknown>[]): Promise<void> {
-  let timer: ReturnType<typeof setTimeout> | undefined;
   await Promise.race([
     Promise.allSettled(work),
-    new Promise((resolve) => {
-      timer = setTimeout(resolve, STOP_WITHIN_MS);
-    }),
+    setTimeout(STOP_WITHIN_MS, undefined, { ref: false }),
   ]);
-  clearTimeout(timer);
 }
 
 /** The free instance has 512 MB and a tenth of a CPU: how near the edge we are. */
@@ -229,9 +220,9 @@ function measureProcess(): () => void {
 }
 
 const LEVELS = [
-  ['log', SeverityNumber.INFO, 'INFO'],
-  ['warn', SeverityNumber.WARN, 'WARN'],
-  ['error', SeverityNumber.ERROR, 'ERROR'],
+  ['log', SeverityNumber.INFO],
+  ['warn', SeverityNumber.WARN],
+  ['error', SeverityNumber.ERROR],
 ] as const;
 
 /**
@@ -240,14 +231,14 @@ const LEVELS = [
  * more than it says (a push's endpoint, a query's values).
  */
 function copyConsole(logger: Logger): () => void {
-  const restore = LEVELS.map(([method, severityNumber, severityText]) => {
+  const restore = LEVELS.map(([method, severityNumber]) => {
     const write = console[method];
     console[method] = (...said: unknown[]) => {
       write.apply(console, said);
       const errors = said.filter((one) => one instanceof Error);
       logger.emit({
         severityNumber,
-        severityText,
+        severityText: SeverityNumber[severityNumber],
         body: withoutEmails(said.map(words).filter(Boolean).join(' ')),
         attributes: {
           ...(errors[0] && {
@@ -268,16 +259,37 @@ function copyConsole(logger: Logger): () => void {
 
 const words = (said: unknown): string =>
   said instanceof Error
-    ? `${said.name}: ${said.message}`
+    ? `${said.name}: ${tellable(said)}`
     : typeof said === 'string'
     ? said
     : '';
 
-/** The stack, and what caused it: `fetch failed` says nothing by itself. */
-const stackOf = (error: Error): string =>
-  [error.stack ?? words(error), words(error.cause)]
+/**
+ * An error's words, less what people wrote. Prisma quotes the query it was
+ * given and Postgres the row it refused: messages, names, password hashes. Of
+ * theirs goes only which call it was, with Postgres's code or Prisma's last
+ * line, which names a field or the server but never a value.
+ */
+function tellable({ name, message }: Error): string {
+  if (!name.startsWith('PrismaClient')) return message;
+  const call = /`prisma\.[\w$.]+\(\)`/.exec(message)?.[0] ?? 'Prisma';
+  const refused = /\bcode: ["`](\w{5})["`]/i.exec(message)?.[1];
+  const last = message.trimEnd().split('\n').at(-1);
+  return `${call}: ${refused ? `Postgres refused it, ${refused}` : last}`;
+}
+
+/** Where it happened, and what caused it: `fetch failed` says nothing by itself. */
+const stackOf = (error: Error): string => {
+  const { stack = '', message } = error;
+  // What's before the frames is the message, as the error had it.
+  const frames = stack.slice(stack.indexOf(message) + message.length);
+  return [
+    words(error) + (stack.includes(message) ? frames : ''),
+    words(error.cause),
+  ]
     .filter(Boolean)
     .join('\nCaused by ');
+};
 
 /**
  * Whatever looks like what we'd take for an email address, and whatever

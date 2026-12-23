@@ -72,8 +72,8 @@ describe('telemetry', () => {
     const telemetry = recordTelemetry();
 
     const failed = new Error("No room for o'brien@example.com or anna@exämple");
-    failed.stack =
-      'Error\n    at run (/app/node_modules/@apollo/server/x.js:1:2)';
+    failed.stack = `Error: ${failed.message}
+    at run (/app/node_modules/@apollo/server/x.js:1:2)`;
     console.error(failed);
     // Too long to send whole: never cut in the middle of an address.
     console.log(`${'x '.repeat(4_094)}${'ada'.repeat(9)}@example.com`);
@@ -85,6 +85,52 @@ describe('telemetry', () => {
     );
     expect(String(long?.body)).toHaveLength(8_187);
     expect(long?.body).not.toContain('ada');
+    await telemetry.stop();
+  });
+
+  it("says which of the database's calls failed and how, never what it was given", async () => {
+    silence();
+    const telemetry = recordTelemetry();
+    // As Prisma 6 says them, in production too.
+    const prismaError = (name: string, message: string) => {
+      const error = new Error(message);
+      Object.defineProperty(error, 'name', { value: `PrismaClient${name}` });
+      error.stack = `${error.name}: ${message}\n    at send (/app/x.js:1:2)`;
+      return error;
+    };
+    const failures = [
+      prismaError(
+        'ValidationError',
+        '\nInvalid `prisma.user.create()` invocation:\n\n{\n  data: {\n    name: "Ada Secret",\n+   email: String\n  }\n}\n\nArgument `email` is missing.'
+      ),
+      prismaError(
+        'UnknownRequestError',
+        '\nInvalid `prisma.message.create()` invocation:\n\n\nError occurred during query execution:\nConnectorError(ConnectorError { user_facing_error: None, kind: QueryError(PostgresError { code: "23514", message: "new row for relation \\"Message\\" violates check constraint \\"Message_body_check\\"", severity: "ERROR", detail: Some("Failing row contains (cm1, Meet Secret\n    at eight, null)."), column: None, hint: None }), transient: false })'
+      ),
+      prismaError(
+        'KnownRequestError',
+        '\nInvalid `prisma.$queryRaw()` invocation:\n\n\nRaw query failed. Code: `22P02`. Message: `ERROR: invalid input syntax for type integer: "Secret"`'
+      ),
+      prismaError(
+        'InitializationError',
+        "\nInvalid `prisma.user.findMany()` invocation:\n\n\nCan't reach database server at `db.example:5432`\n\nPlease make sure your database server is running at `db.example:5432`."
+      ),
+    ];
+    for (const failure of failures) console.error(failure);
+
+    const sent = await telemetry.logs();
+    expect(sent.map(({ body }) => body)).toEqual([
+      'PrismaClientValidationError: `prisma.user.create()`: Argument `email` is missing.',
+      'PrismaClientUnknownRequestError: `prisma.message.create()`: Postgres refused it, 23514',
+      'PrismaClientKnownRequestError: `prisma.$queryRaw()`: Postgres refused it, 22P02',
+      'PrismaClientInitializationError: `prisma.user.findMany()`: Please make sure your database server is running at `db.example:5432`.',
+    ]);
+    for (const { body, attributes } of sent) {
+      expect(attributes['exception.stacktrace']).toBe(
+        `${String(body)}\n    at send (/app/x.js:1:2)`
+      );
+    }
+    expect(await telemetry.everything()).not.toContain('Secret');
     await telemetry.stop();
   });
 

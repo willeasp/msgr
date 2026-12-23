@@ -10,8 +10,8 @@ import { InMemorySpanExporter } from '@opentelemetry/sdk-trace';
 import { startTelemetry } from '../infrastructure/telemetry.js';
 
 /**
- * Telemetry kept in memory rather than sent. It's the whole process's, so a
- * test file starts it once, before what it measures, and stops it at the end.
+ * Telemetry kept in memory rather than sent. It's the whole process's, so
+ * there's one at a time: started before what it measures, and stopped after.
  */
 export function recordTelemetry() {
   const spans = new InMemorySpanExporter();

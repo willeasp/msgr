@@ -51,20 +51,21 @@ export const unauthenticated = () =>
  * GraphQL's own (syntax, validation) carry a code and pass as they are.
  */
 export const DEFECT = 'Something went wrong';
+export const DEFECT_CODE = 'INTERNAL_SERVER_ERROR';
 
 /** Apollo's formatError, for queries and mutations over HTTP. */
 export function maskDefects(
   formatted: GraphQLFormattedError,
   error: unknown
 ): GraphQLFormattedError {
-  if (formatted.extensions?.['code'] !== 'INTERNAL_SERVER_ERROR') {
+  if (formatted.extensions?.['code'] !== DEFECT_CODE) {
     return formatted;
   }
   console.error(unwrapResolverError(error));
   return {
     message: DEFECT,
     path: formatted.path,
-    extensions: { code: 'INTERNAL_SERVER_ERROR' },
+    extensions: { code: DEFECT_CODE },
   };
 }
 
@@ -82,7 +83,7 @@ export function maskDefect(error: GraphQLError): GraphQLError {
   console.error(error.originalError ?? error);
   return new GraphQLError(DEFECT, {
     path: error.path,
-    extensions: { code: 'INTERNAL_SERVER_ERROR' },
+    extensions: { code: DEFECT_CODE },
   });
 }
 

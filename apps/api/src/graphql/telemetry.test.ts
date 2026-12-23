@@ -22,10 +22,7 @@ describe('what the server measures', () => {
       headers: { 'content-type': 'application/json', cookie },
       body: typeof body === 'string' ? body : JSON.stringify(body),
     });
-  const operations = async () =>
-    (await telemetry.metric('msgr.operations')).filter(
-      ({ value }) => value > 0
-    );
+  const operations = () => telemetry.metric('msgr.operations');
   /** The last span to end that isn't part of another: a request's. */
   const lastRequest = () =>
     vi.waitFor(async () => {
@@ -65,15 +62,6 @@ describe('what the server measures', () => {
   afterAll(async () => {
     await server.stop();
     await telemetry.stop();
-  });
-
-  it('counts every operation from zero, so the first of a kind shows', async () => {
-    const counted = await telemetry.metric('msgr.operations');
-    expect(counted).toContainEqual({
-      attributes: { operation: 'mutation sendMessage', outcome: 'ok' },
-      value: 0,
-    });
-    expect(await operations()).toEqual([]);
   });
 
   it('names a request after what it asked for, with what it looked up inside it', async () => {
@@ -204,21 +192,9 @@ describe('what the server measures', () => {
     // Not a route, whatever JavaScript finds by that name.
     await fetch(`${site}/constructor`);
 
-    await vi.waitFor(async () =>
-      expect(
-        (
-          await telemetry.metric('http.server.request.duration')
-        ).map(({ attributes }) => [
-          attributes['http.route'],
-          attributes['http.response.status_code'],
-        ])
-      ).toEqual(
-        expect.arrayContaining([
-          ['/media/:messageId/:part', 404],
-          ['/*', 404],
-        ])
-      )
-    );
+    const { request } = await lastRequest();
+    expect(request?.name).toBe('GET /media/:messageId/:part');
+    expect(request?.attributes['http.response.status_code']).toBe(404);
     const everything = await telemetry.everything();
     expect(everything).not.toContain('3f0e1c2a');
     expect(everything).not.toContain('a-secret-code');

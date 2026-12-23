@@ -568,9 +568,14 @@ describe('server', () => {
       socket.once('close', resolve)
     );
 
+    const logged = vi.spyOn(console, 'error');
+
     socket.send('x'.repeat(256 * 1024));
 
     expect(await closed).toBe(1009);
+    // The client's mistake, which anyone could make all day.
+    expect(logged).not.toHaveBeenCalled();
+    logged.mockRestore();
   });
 
   it("serves a message's media at its own address, to whoever may see it", async () => {
@@ -883,11 +888,7 @@ describe('what a client gets wrong', () => {
     const site = server.url.replace(/\/graphql$/, '');
     const client = createClient({
       url: server.url.replace(/^http/, 'ws'),
-      webSocketImpl: class extends WebSocket {
-        constructor(url: string, protocol: string) {
-          super(url, protocol, { headers: { cookie: 'token=%zz' } });
-        }
-      },
+      webSocketImpl: socketWith({ cookie: 'token=%zz' }),
     });
     try {
       for (const [path, status] of [
