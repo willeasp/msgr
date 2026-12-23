@@ -156,11 +156,12 @@ export function createAuthService(deps: Dependencies, loaders: Loaders) {
         (await repositories.users.findCredentials(email.value)) !== null;
       const now = clock();
       const request = newCodeRequest(emailCodes(), email.value, now);
+      // Kept even for nobody, or trying a code would be quicker for them.
+      await repositories.emailCodes.save(request, now);
       if (wanted) {
         // Not awaited: taking longer would tell that there's someone to write to.
-        void repositories.emailCodes
-          .save(request, now)
-          .then(() => mailer.send(request.email, codeMail(request.code)))
+        void mailer
+          .send(request.email, codeMail(request.code))
           .catch((error) => console.error('Emailing a code failed', error));
       }
       return ok(request.id);
@@ -171,7 +172,7 @@ export function createAuthService(deps: Dependencies, loaders: Loaders) {
       const email = await prove(answer);
       if (!email.ok) return email;
       const account = await repositories.users.findCredentials(email.value);
-      // Asked for with an invite, by someone who hasn't joined with it.
+      // Asked for by nobody who has joined, with an invite or without.
       return account ? ok(await sessionFor(account)) : err(wrongCode());
     },
 

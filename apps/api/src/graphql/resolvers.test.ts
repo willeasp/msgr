@@ -261,6 +261,31 @@ describe('codes by email', () => {
   });
 });
 
+describe("changing someone's email", () => {
+  const CHANGE = `mutation ($userId: ID!) {
+    changeEmail(userId: $userId, email: "hopper@example.com") { name email }
+  }`;
+
+  it('is for an admin, and nobody else, signed in or not', async () => {
+    const { app, ada, grace } = await world({
+      admins: ['ada@example.com' as Email],
+    });
+    const variables = { userId: grace.id };
+    const save = vi.spyOn(app.deps.repositories.users, 'saveEmail');
+
+    for (const as of [grace, undefined]) {
+      expect((await execute(app, CHANGE, { as, variables })).data).toEqual({
+        changeEmail: null,
+      });
+    }
+    expect(save).not.toHaveBeenCalled();
+
+    expect((await execute(app, CHANGE, { as: ada, variables })).data).toEqual({
+      changeEmail: { name: grace.name, email: 'hopper@example.com' },
+    });
+  });
+});
+
 describe('sign-in links', () => {
   const CREATE = `mutation ($userId: ID!) {
     createSignInLink(userId: $userId) { code expiresAt }

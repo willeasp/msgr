@@ -408,6 +408,8 @@ export const typeDefs = /* GraphQL */ `
     createInvite: Invite!
     "A single-use way in for someone else, valid for a day, in place of any they had. Null unless the viewer is one of the server's admins, as Query.admin."
     createSignInLink(userId: ID!): SignInLink
+    "Gives someone another email, for the codes they sign in with to go to. Null unless the viewer is an admin, as Query.admin."
+    changeEmail(userId: ID!, email: String!): User
     "Spends a sign-in link: signs its user in here, and out everywhere else."
     useSignInLink(code: String!): AuthPayload!
     createPasswordReset(userId: ID!): PasswordReset

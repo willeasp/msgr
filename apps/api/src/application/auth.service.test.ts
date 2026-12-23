@@ -74,7 +74,8 @@ describe('signing in with a code', () => {
   });
 
   it('answers the same for an email nobody has, and writes to nobody', async () => {
-    const { fixtures, auth, codeFor, sent } = mailedApp();
+    const { deps, fixtures, auth, codeFor, sent } = mailedApp();
+    const save = vi.spyOn(deps.repositories.emailCodes, 'save');
     await fixtures.user({ name: 'Ada' });
     const known = await codeFor('ada@example.com');
     const unknown = expectOk(
@@ -88,6 +89,8 @@ describe('signing in with a code', () => {
       await auth().signIn({ requestId: known.requestId, code: '99999999' })
     );
     expect(sent).toHaveLength(1);
+    // Trying a code takes as long too, since there's a request to look up.
+    expect(save).toHaveBeenCalledTimes(2);
   });
 
   it('takes no longer when there is someone to write to', async () => {

@@ -1,11 +1,19 @@
+import type { Admin } from '../domain/admin.js';
 import {
+  invalidInput,
   notFound,
   type InvalidInput,
   type NotFound,
 } from '../domain/errors.js';
 import { err, ok, type Result } from '../domain/result.js';
 import { pictureVersion, type RawPicture } from '../domain/picture.js';
-import { Profile, SearchTerm, UserId, type User } from '../domain/user.js';
+import {
+  Email,
+  Profile,
+  SearchTerm,
+  UserId,
+  type User,
+} from '../domain/user.js';
 import type { Dependencies } from './ports.js';
 
 export type UserService = ReturnType<typeof createUserService>;
@@ -54,6 +62,26 @@ export function createUserService({
       ]);
       await profileEvents.publish(user, [...everyone]);
       return ok(user);
+    },
+
+    /**
+     * Gives someone another email, for their codes to go to: they typed one
+     * that isn't theirs, or lost it. Only an admin may, whose word is taken
+     * for it. Their sessions go on; codes sent to the one before are no use.
+     */
+    async changeEmail(
+      _admin: Admin,
+      userId: string,
+      rawEmail: string
+    ): Promise<Result<User, InvalidInput | NotFound>> {
+      const email = Email.parse(rawEmail);
+      if (!email.ok) return email;
+      const [user] = await repositories.users.findByIds([UserId(userId)]);
+      if (!user) return err(notFound('User'));
+      const saved = await repositories.users.saveEmail(user.id, email.value);
+      return saved.ok
+        ? saved
+        : err(invalidInput('email', 'Someone else has this email'));
     },
 
     /**

@@ -66,6 +66,8 @@ export interface UserRepository {
   findBySession(claim: SessionClaim): Promise<User | null>;
   /** Replaces the user's name and picture; the user as they are now. */
   saveProfile(id: UserId, profile: Profile): Promise<User>;
+  /** Replaces the user's email, unless someone else has it; race-safe. */
+  saveEmail(id: UserId, email: Email): Promise<Result<User, 'EmailTaken'>>;
   /** Name or email contains `term` (case-insensitive), ordered by name. */
   search(
     term: SearchTerm,

@@ -17,8 +17,12 @@ import { giphyAddress } from './gifs.js';
 import { mediaBytes, mediaUrl, servedAvatar, servedParts } from './media.js';
 import { DateTime } from './scalars.js';
 
+/** The viewer as an admin; null for everyone else. */
+const adminOf = (ctx: Context) =>
+  ctx.viewer && ctx.services.admin.admit(ctx.viewer);
+
 async function createSignInLink(ctx: Context, userId: string) {
-  const admin = ctx.viewer && ctx.services.admin.admit(ctx.viewer);
+  const admin = adminOf(ctx);
   return admin && unwrap(await ctx.services.signInLinks.create(admin, userId));
 }
 
@@ -67,7 +71,7 @@ export const resolvers: Resolvers = {
     signInLinkUser: (_, { code }, ctx) => ctx.services.signInLinks.userOf(code),
     passwordResetUser: (_, { code }, ctx) =>
       ctx.services.signInLinks.userOf(code),
-    admin: (_, __, ctx) => ctx.viewer && ctx.services.admin.admit(ctx.viewer),
+    admin: (_, __, ctx) => adminOf(ctx),
   },
 
   Mutation: {
@@ -87,6 +91,13 @@ export const resolvers: Resolvers = {
     createInvite: (_, __, ctx) =>
       ctx.services.invites.create(requireViewer(ctx)),
     createSignInLink: (_, { userId }, ctx) => createSignInLink(ctx, userId),
+    changeEmail: async (_, { userId, email }, ctx) => {
+      const admin = adminOf(ctx);
+      return (
+        admin &&
+        unwrap(await ctx.services.users.changeEmail(admin, userId, email))
+      );
+    },
     useSignInLink: (_, { code }, ctx) => useSignInLink(ctx, code),
     createPasswordReset: (_, { userId }, ctx) => createSignInLink(ctx, userId),
     resetPassword: (_, { code }, ctx) => useSignInLink(ctx, code),

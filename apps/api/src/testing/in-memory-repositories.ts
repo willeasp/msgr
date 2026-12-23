@@ -152,6 +152,17 @@ export function createInMemoryRepositories(): {
         users.set(id, { ...record, user });
         return user;
       },
+
+      saveEmail: async (id, email) => {
+        const record = users.get(id);
+        if (!record) throw new Error(`Unknown user ${id}`);
+        for (const { user } of users.values()) {
+          if (user.email === email && user.id !== id) return err('EmailTaken');
+        }
+        const user = { ...record.user, email };
+        users.set(id, { ...record, user });
+        return ok(user);
+      },
     },
 
     chats: {

@@ -1,4 +1,5 @@
 import type { UserRepository } from '../../application/ports.js';
+import { err, ok } from '../../domain/result.js';
 import {
   UserId,
   type Avatar,
@@ -7,6 +8,7 @@ import {
   type User,
 } from '../../domain/user.js';
 import type { Prisma, PrismaClient } from './client.js';
+import { isUniqueViolation } from './unique-violation.js';
 
 export const userFields = {
   id: true,
@@ -56,6 +58,20 @@ export function prismaUserRepository(db: PrismaClient): UserRepository {
         select: userFields,
       });
       return toUser(row);
+    },
+
+    async saveEmail(id, email) {
+      try {
+        const row = await db.user.update({
+          where: { id },
+          data: { email },
+          select: userFields,
+        });
+        return ok(toUser(row));
+      } catch (error) {
+        if (isUniqueViolation(error)) return err('EmailTaken');
+        throw error;
+      }
     },
 
     async search(term, { limit }) {

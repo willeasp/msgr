@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it } from 'vitest';
+import { err, ok } from '../domain/result.js';
 import type { Repositories } from '../application/ports.js';
 import {
   ChatId,
@@ -165,6 +166,21 @@ export function repositoryContract(
           avatar: null,
         })
       ).toEqual({ ...ada, name: 'Countess', avatar: null });
+    });
+
+    it("replaces someone's email, unless someone else has it", async () => {
+      const ada = await fixtures.user({ name: 'Ada' });
+      const grace = await fixtures.user({ name: 'Grace' });
+      const save = (email: string) =>
+        repositories.users.saveEmail(ada.id, email as Email);
+
+      const saved = { ...ada, email: 'countess@example.com' };
+      expect(await save('countess@example.com')).toEqual(ok(saved));
+      expect(await save('countess@example.com')).toEqual(ok(saved));
+      expect(await save(grace.email)).toEqual(err('EmailTaken'));
+
+      expect(await repositories.users.findByIds([ada.id])).toEqual([saved]);
+      expect(await repositories.users.findCredentials(ada.email)).toBeNull();
     });
 
     it('matches % and _ literally', async () => {

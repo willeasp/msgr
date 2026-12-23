@@ -40,11 +40,10 @@ export function prismaEmailCodeRepository(
       const right = await db.emailCode.findUnique({
         where: { idHash, codeHash },
       });
+      if (!right) return null;
       // Only one of two at once deletes it, which is what makes it single-use.
-      const claimed = await db.emailCode.deleteMany({
-        where: { idHash, codeHash },
-      });
-      return right && claimed.count === 1 ? (right.email as Email) : null;
+      const claimed = await db.emailCode.deleteMany({ where: { idHash } });
+      return claimed.count === 1 ? (right.email as Email) : null;
     },
   };
 }
