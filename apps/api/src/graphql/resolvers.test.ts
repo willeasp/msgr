@@ -3,6 +3,7 @@ import { describe, expect, it, vi } from 'vitest';
 import type { Dependencies } from '../application/ports.js';
 import { GiphyMedia, type Gif } from '../domain/gif.js';
 import type { Url } from '../domain/link.js';
+import { callBody } from '../domain/message.js';
 import type { Email, User } from '../domain/user.js';
 import {
   createTestApp,
@@ -1252,6 +1253,82 @@ describe('typing', () => {
       data: { typing: { chatId: direct.id, user: { name: 'Ada' } } },
     });
     expect(await toLinus).toBe('nothing');
+  });
+});
+
+describe('calls', () => {
+  const START = `mutation ($id: ID!) { startCall(chatId: $id) { id call { id } } }`;
+  const CHATS = `{ chats { call { startedBy { name } people { name } ringing } } }`;
+
+  it('ring for the other person until they turn them down, live', async () => {
+    const { app, ada, grace, direct } = await world();
+    const query =
+      'subscription { callChanged { id title call { ringing people { name } } } }';
+    const stream = await feed(app, grace, query);
+    const ringing = nextEvent(stream);
+
+    const started = await execute(app, START, {
+      as: ada,
+      variables: { id: direct.id },
+    });
+    const { call } = started.data?.['startCall'] as { call: { id: string } };
+
+    expect(await ringing).toEqual({
+      data: {
+        callChanged: {
+          id: direct.id,
+          title: 'Ada',
+          call: { ringing: true, people: [{ name: 'Ada' }] },
+        },
+      },
+    });
+    const seen = (as: User) =>
+      execute(app, CHATS, { as }).then(
+        ({ data }) =>
+          (data?.['chats'] as { call: unknown }[]).filter(({ call }) => call)[0]
+      );
+    const on = { startedBy: { name: 'Ada' }, people: [{ name: 'Ada' }] };
+    expect(await seen(ada)).toEqual({ call: { ...on, ringing: false } });
+    expect(await seen(grace)).toEqual({ call: { ...on, ringing: true } });
+
+    const over = nextEvent(stream);
+    await execute(app, 'mutation ($id: ID!) { declineCall(callId: $id) }', {
+      as: grace,
+      variables: { id: call.id },
+    });
+    expect(await over).toMatchObject({ data: { callChanged: { call: null } } });
+  });
+
+  it('leave a note in the history, in words for whoever knows nothing of calls', async () => {
+    const { app, ada, direct } = await world();
+    for (const seconds of [null, 725]) {
+      await app.deps.repositories.messages.append({
+        ...callBody({ seconds }),
+        chatId: direct.id,
+        senderId: ada.id,
+        createdAt: app.deps.clock(),
+      });
+    }
+    const { data } = await execute(
+      app,
+      `query ($id: ID!) { messages(chatId: $id) { content call { seconds } picture { width } } }`,
+      { as: ada, variables: { id: direct.id } }
+    );
+    expect(data?.['messages']).toEqual([
+      { content: 'Missed call', call: { seconds: null }, picture: null },
+      { content: 'Call, 12 min', call: { seconds: 725 }, picture: null },
+    ]);
+  });
+
+  it("hide someone else's chat as not found, and need a session", async () => {
+    const { app, linus, direct } = await world();
+    const variables = { id: direct.id };
+    expect(codeOf(await execute(app, START, { as: linus, variables }))).toBe(
+      'NOT_FOUND'
+    );
+    expect(codeOf(await execute(app, START, { variables }))).toBe(
+      'UNAUTHENTICATED'
+    );
   });
 });
 

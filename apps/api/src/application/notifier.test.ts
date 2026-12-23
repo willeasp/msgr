@@ -35,6 +35,7 @@ async function team(overrides: Partial<Dependencies> = {}) {
       picture: null,
       movie: null,
       sound: null,
+      call: null,
       createdAt: new Date(0),
     } satisfies Message);
   const notifier = createNotifier(app.deps);

@@ -66,6 +66,7 @@ describe('sending a message', () => {
       picture: null,
       movie: null,
       sound: null,
+      call: null,
       createdAt: sentAt,
     });
   });
@@ -277,6 +278,7 @@ describe('sending a picture', () => {
       chatId: chat.id,
       senderId: ada.id,
       content: null,
+      call: null,
       picture: {
         width: examplePicture().width,
         height: examplePicture().height,
@@ -351,6 +353,7 @@ describe('sending a movie', () => {
       chatId: chat.id,
       senderId: ada.id,
       content: null,
+      call: null,
       picture: null,
       movie: {
         width: exampleMovie().width,
@@ -414,6 +417,7 @@ describe('sending a sound', () => {
       picture: null,
       movie: null,
       sound: { frames: exampleSound().frames },
+      call: null,
       createdAt: expect.any(Date),
     });
     expect(captioned).toMatchObject({ content: 'listen' });
@@ -495,6 +499,7 @@ describe('sending what was put ahead of it', () => {
       chatId: chat.id,
       senderId: ada.id,
       content: null,
+      call: null,
       picture: {
         width: examplePicture().width,
         height: examplePicture().height,

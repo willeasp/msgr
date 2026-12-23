@@ -1,4 +1,5 @@
 import type { Brand } from './brand.js';
+import type { CallNote } from './call.js';
 import type { ChatId } from './chat.js';
 import { invalidInput, type InvalidInput } from './errors.js';
 import type { Movie, MovieSize } from './movie.js';
@@ -65,6 +66,20 @@ type Body<P, M, S> =
   | ({ readonly content: MessageContent } & (Attached<P, M, S> | Unattached))
   | ({ readonly content: null } & Attached<P, M, S>);
 
+/**
+ * A call's note (domain/call.ts), which the server posts when it's over, as
+ * whoever started it: nothing anyone wrote or attached.
+ */
+export type CallBody = Unattached & {
+  readonly content: null;
+  readonly call: CallNote;
+};
+export const callBody = (call: CallNote): CallBody => ({
+  ...unattached,
+  content: null,
+  call,
+});
+
 /** What a message says as it's sent: its picture, movie or sound whole. */
 export type MessageBody = Body<Picture, Movie, Sound>;
 
@@ -73,7 +88,9 @@ export type MessageBody = Body<Picture, Movie, Sound>;
  * their bytes, which are fetched on their own (`MessageRepository.findMedia`)
  * and only by whoever shows them.
  */
-export type KeptBody = Body<PictureSize, MovieSize, SoundLength>;
+export type KeptBody =
+  | (Body<PictureSize, MovieSize, SoundLength> & { readonly call: null })
+  | CallBody;
 
 export const MessageBody = {
   of<P, M, S>(
@@ -116,14 +133,17 @@ export type Message = Sent & KeptBody;
 /** A message accepted but not yet stored, its media whole: under its sender's chosen id, or a new one of the server's. */
 export type NewMessage = Omit<Sent, 'id'> & {
   readonly id?: MessageId;
-} & MessageBody;
+} & ((MessageBody & { readonly call?: null }) | CallBody);
 
 /** The part of a message that has bytes of its own. */
 export type MediaPart = 'picture' | 'movie' | 'sound';
 
 /** Which part of the message has bytes of its own; null for text alone. */
 export const mediaPartOf = (
-  message: Body<object, object, object> | Attached<object, object, object>
+  message:
+    | Body<object, object, object>
+    | Attached<object, object, object>
+    | Unattached
 ): MediaPart | null =>
   message.picture
     ? 'picture'

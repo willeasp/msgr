@@ -13,6 +13,7 @@ import {
 import type { Invite, InviteCode } from '../domain/invite.js';
 import {
   mediaPartOf,
+  callBody,
   MessageBody,
   MessageId,
   type Message,
@@ -458,7 +459,9 @@ export function createInMemoryRepositories(): {
 
 /** A message as kept: its media's sizes, without their bytes. */
 function keep(id: MessageId, sent: NewMessage): Message {
-  const { picture, movie, sound } = sent;
+  const { picture, movie, sound, call, chatId, senderId, createdAt } = sent;
+  const kept = { id, chatId, senderId, createdAt };
+  if (call) return { ...kept, ...callBody(call) };
   const body = MessageBody.of(
     sent.content,
     picture && { width: picture.width, height: picture.height },
@@ -466,13 +469,7 @@ function keep(id: MessageId, sent: NewMessage): Message {
     sound && { frames: sound.frames }
   );
   if (!body.ok) throw new Error(body.error.reason);
-  return {
-    id,
-    chatId: sent.chatId,
-    senderId: sent.senderId,
-    createdAt: sent.createdAt,
-    ...body.value,
-  };
+  return { ...kept, ...body.value, call: null };
 }
 
 /** Earlier in its chat's history: by time, then by id, as pages are ordered. */

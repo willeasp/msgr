@@ -88,6 +88,7 @@ const testConfig = {
   admins: [],
   storageLimit: null,
   giphyKey: null,
+  stunUrl: null,
 };
 
 describe('server', () => {
@@ -904,6 +905,7 @@ describe("a defect's own words", () => {
       admins: [],
       storageLimit: null,
       giphyKey: null,
+      stunUrl: null,
     });
     try {
       const token = await app.tokenFor(ada);
@@ -969,6 +971,7 @@ describe("a defect's own words", () => {
       admins: [],
       storageLimit: null,
       giphyKey: null,
+      stunUrl: null,
     });
     try {
       const response = await fetch(

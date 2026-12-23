@@ -14,10 +14,12 @@ import { GIF_PAGE, type Gif, type GifOffset } from '../domain/gif.js';
 import type { LinkPreview } from '../domain/link-preview.js';
 import type { Notification, PushSubscription } from '../domain/push.js';
 import { createScope } from '../application/scope.js';
+import { createSwitchboard } from '../application/switchboard.js';
 import type { InviteCode } from '../domain/invite.js';
 import type { ResetCode } from '../domain/password-reset.js';
 import { ok, type Result } from '../domain/result.js';
 import type { PasswordHash, User } from '../domain/user.js';
+import { createPubSubCallEvents } from '../infrastructure/call-events.js';
 import { createPubSubChatEvents } from '../infrastructure/chat-events.js';
 import { createPubSubProfileEvents } from '../infrastructure/profile-events.js';
 import { createPubSubTypingEvents } from '../infrastructure/typing-events.js';
@@ -156,7 +158,7 @@ export function nextEvent<T>(
 export function createTestApp(overrides: Partial<Dependencies> = {}) {
   const { repositories, fixtures } = createInMemoryRepositories();
   const clock = overrides.clock ?? tickingClock();
-  const deps: Dependencies = {
+  const ports: Omit<Dependencies, 'switchboard'> = {
     repositories,
     passwords: fakePasswordHasher,
     tokens: createJwtTokenService({ secret: TEST_JWT_SECRET, ttlSeconds: 60 }),
@@ -164,6 +166,7 @@ export function createTestApp(overrides: Partial<Dependencies> = {}) {
     chatEvents: createPubSubChatEvents(),
     profileEvents: createPubSubProfileEvents(),
     typingEvents: createPubSubTypingEvents(),
+    callEvents: createPubSubCallEvents(),
     clock,
     inviteCodes: sequentialInviteCodes(),
     resetCodes: sequentialResetCodes(),
@@ -175,10 +178,15 @@ export function createTestApp(overrides: Partial<Dependencies> = {}) {
     pushKey: TEST_PUSH_KEY,
     watching: createMemoryWatching(),
     liveSessions: createMemoryLiveSessions(),
+    stunUrl: null,
     admins: [],
     storageGauge: fakeStorageGauge(),
     storageLimit: null,
     ...overrides,
+  };
+  const deps: Dependencies = {
+    switchboard: createSwitchboard(ports),
+    ...ports,
   };
   return {
     deps,

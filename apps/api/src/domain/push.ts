@@ -1,4 +1,5 @@
 import type { Brand } from './brand.js';
+import { noteWords, RING_MS } from './call.js';
 import type { Chat, ChatAdded, ChatId } from './chat.js';
 import { invalidInput, type InvalidInput } from './errors.js';
 import type { Message } from './message.js';
@@ -75,6 +76,8 @@ export interface Notification {
   readonly title: string;
   readonly body: string;
   readonly chatId: ChatId;
+  /** Set for a call: how long it rings, after which there's no use saying so. */
+  readonly ringsFor?: number;
 }
 
 /** A notification for one person, with how many messages they have yet to read: their app's badge. */
@@ -120,10 +123,23 @@ export function messageNotification(
       ? 'Sent a movie.'
       : message.sound
       ? 'Sent a sound.'
+      : message.call
+      ? `${noteWords(message.call)}.`
       : 'Sent a picture.',
     chatId: chat.id,
   };
 }
+
+/** Someone is calling you, or a group you're in. */
+export const callNotification = (chat: Chat, by: User): Notification => ({
+  title:
+    chat.kind === 'direct'
+      ? `${by.name} is calling`
+      : `${by.name} is calling ${titleOf(chat, by)}`,
+  body: 'Open Msgr to answer.',
+  chatId: chat.id,
+  ringsFor: RING_MS / 1000,
+});
 
 /** Someone joined with your invite, or added you to a channel. */
 export function chatAddedNotification(

@@ -1,6 +1,7 @@
 import type { MessageRepository } from '../../application/ports.js';
 import { ChatId } from '../../domain/chat.js';
 import {
+  callBody,
   MessageBody,
   MessageId,
   type Message,
@@ -26,6 +27,7 @@ const messageFields = {
   movieHeight: true,
   movieFrames: true,
   soundFrames: true,
+  callSeconds: true,
   createdAt: true,
 } satisfies Prisma.MessageSelect;
 
@@ -99,7 +101,8 @@ export function prismaMessageRepository(db: PrismaClient): MessageRepository {
 
     async append(message) {
       const { id, chatId, senderId, createdAt, content } = message;
-      const body = { content, ...mediaColumns(message) };
+      const callSeconds = message.call ? message.call.seconds ?? 0 : null;
+      const body = { content, callSeconds, ...mediaColumns(message) };
       try {
         const [row] = await db.$transaction([
           db.message.create({
@@ -135,6 +138,10 @@ function toMessage(row: MessageRow): Message {
     senderId: UserId(row.senderId),
     createdAt: row.createdAt,
   };
+  // A call nobody answered lasted no time; one somebody did, a second at least.
+  if (row.callSeconds !== null) {
+    return { ...sent, ...callBody({ seconds: row.callSeconds || null }) };
+  }
   const body = MessageBody.of(
     row.content as MessageContent | null,
     pictureOf(row),
@@ -144,7 +151,7 @@ function toMessage(row: MessageRow): Message {
   if (!body.ok) {
     throw new Error(`Message ${row.id} breaks its CHECK: ${body.error.reason}`);
   }
-  return { ...sent, ...body.value };
+  return { ...sent, ...body.value, call: null };
 }
 
 // The CHECK keeps each part's size set exactly when its bytes are.

@@ -9,6 +9,7 @@ import {
 } from '../domain/chat.js';
 import { newInvite, type InviteCode } from '../domain/invite.js';
 import {
+  callBody,
   MessageId,
   type Message,
   type MessageContent,
@@ -784,6 +785,28 @@ export function repositoryContract(
           },
         ])
       );
+    });
+
+    it('stores the note a call leaves, answered or not, and reads it back unchanged', async () => {
+      const ada = await fixtures.user({ name: 'Ada' });
+      const grace = await fixtures.user({ name: 'Grace' });
+      const chat = await repositories.chats.saveDirect(pairOf(ada, grace));
+      const note = (seconds: number | null, minute: number) =>
+        appended({
+          chatId: chat.id,
+          senderId: ada.id,
+          ...callBody({ seconds }),
+          createdAt: new Date(Date.UTC(2030, 0, 1, 0, minute)),
+        });
+      const missed = await note(null, 1);
+      const answered = await note(725, 2);
+
+      expect(missed).toMatchObject({ content: null, call: { seconds: null } });
+      expect(answered).toMatchObject({ content: null, call: { seconds: 725 } });
+      expect(
+        await repositories.messages.findPages([chat.id], newest(5))
+      ).toEqual([missed, answered]);
+      expect(await repositories.messages.findMedia([missed.id])).toEqual([]);
     });
 
     it('finds messages by id, with and without pictures, movies and sounds, and skips unknown ids', async () => {

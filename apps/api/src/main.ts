@@ -1,8 +1,11 @@
 import { existsSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
+import type { Dependencies } from './application/ports.js';
+import { createSwitchboard } from './application/switchboard.js';
 import { parseConfig } from './config.js';
 import { startServer } from './graphql/server.js';
 import { createPubSubMessageEvents } from './infrastructure/message-events.js';
+import { createPubSubCallEvents } from './infrastructure/call-events.js';
 import { createPubSubChatEvents } from './infrastructure/chat-events.js';
 import { createPubSubProfileEvents } from './infrastructure/profile-events.js';
 import { createPubSubTypingEvents } from './infrastructure/typing-events.js';
@@ -75,39 +78,42 @@ ready.then(
 );
 
 const clock = () => new Date();
-const server = await startServer(
-  {
-    repositories: prismaRepositories(db),
-    passwords: createBcryptPasswordHasher(),
-    tokens: createJwtTokenService({
-      secret: config.value.jwtSecret,
-      ttlSeconds: config.value.sessionTtlSeconds,
-    }),
-    events: createPubSubMessageEvents(),
-    chatEvents: createPubSubChatEvents(),
-    profileEvents: createPubSubProfileEvents(),
-    typingEvents: createPubSubTypingEvents(),
+const ports: Omit<Dependencies, 'switchboard'> = {
+  repositories: prismaRepositories(db),
+  passwords: createBcryptPasswordHasher(),
+  tokens: createJwtTokenService({
+    secret: config.value.jwtSecret,
+    ttlSeconds: config.value.sessionTtlSeconds,
+  }),
+  events: createPubSubMessageEvents(),
+  chatEvents: createPubSubChatEvents(),
+  profileEvents: createPubSubProfileEvents(),
+  typingEvents: createPubSubTypingEvents(),
+  callEvents: createPubSubCallEvents(),
+  clock,
+  inviteCodes: randomInviteCodes,
+  resetCodes: randomResetCodes,
+  // Ten tries per email every fifteen minutes is plenty for a person and
+  // hopeless for someone guessing passwords.
+  throttle: createMemoryThrottle({
+    limit: 10,
+    windowMs: 15 * 60 * 1000,
     clock,
-    inviteCodes: randomInviteCodes,
-    resetCodes: randomResetCodes,
-    // Ten tries per email every fifteen minutes is plenty for a person and
-    // hopeless for someone guessing passwords.
-    throttle: createMemoryThrottle({
-      limit: 10,
-      windowMs: 15 * 60 * 1000,
-      clock,
-    }),
-    linkPreviewer: cachedLinkPreviewer(createLinkPreviewer(), clock),
-    giphy: giphyKey ? createGiphy({ apiKey: giphyKey }) : null,
-    pictures: zlibPictureCodec,
-    pushSender: push ? createWebPushSender(push) : noPushSender,
-    pushKey: push?.publicKey ?? null,
-    watching: createMemoryWatching(),
-    liveSessions: createMemoryLiveSessions(),
-    admins: config.value.admins,
-    storageGauge: prismaStorageGauge(db),
-    storageLimit: config.value.storageLimit,
-  },
+  }),
+  linkPreviewer: cachedLinkPreviewer(createLinkPreviewer(), clock),
+  giphy: giphyKey ? createGiphy({ apiKey: giphyKey }) : null,
+  pictures: zlibPictureCodec,
+  pushSender: push ? createWebPushSender(push) : noPushSender,
+  pushKey: push?.publicKey ?? null,
+  watching: createMemoryWatching(),
+  liveSessions: createMemoryLiveSessions(),
+  stunUrl: config.value.stunUrl,
+  admins: config.value.admins,
+  storageGauge: prismaStorageGauge(db),
+  storageLimit: config.value.storageLimit,
+};
+const server = await startServer(
+  { ...ports, switchboard: createSwitchboard(ports) },
   config.value,
   ready
 );

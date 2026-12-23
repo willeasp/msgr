@@ -6,6 +6,7 @@ import type { PictureSize } from './picture.js';
 import { invalidInput } from './errors.js';
 import { MessageId, type Message, type MessageContent } from './message.js';
 import {
+  callNotification,
   chatAddedNotification,
   messageNotification,
   PushSubscription,
@@ -96,6 +97,7 @@ const text = (content: string, chat: Chat = direct): Message => ({
   picture: null,
   movie: null,
   sound: null,
+  call: null,
   createdAt: new Date(0),
 });
 
@@ -122,13 +124,14 @@ describe('messageNotification', () => {
       picture,
       movie: null,
       sound: null,
+      call: null,
     };
     expect(messageNotification(alone, bob, direct).body).toBe(
       'Sent a picture.'
     );
     expect(
       messageNotification(
-        { ...text('look'), picture, movie: null, sound: null },
+        { ...text('look'), picture, movie: null, sound: null, call: null },
         bob,
         direct
       ).body
@@ -143,11 +146,12 @@ describe('messageNotification', () => {
       picture: null,
       movie,
       sound: null,
+      call: null,
     };
     expect(messageNotification(alone, bob, direct).body).toBe('Sent a movie.');
     expect(
       messageNotification(
-        { ...text('look'), picture: null, movie, sound: null },
+        { ...text('look'), picture: null, movie, sound: null, call: null },
         bob,
         direct
       ).body
@@ -162,15 +166,22 @@ describe('messageNotification', () => {
       picture: null,
       movie: null,
       sound,
+      call: null,
     };
     expect(messageNotification(alone, bob, direct).body).toBe('Sent a sound.');
     expect(
       messageNotification(
-        { ...text('listen'), picture: null, movie: null, sound },
+        { ...text('listen'), picture: null, movie: null, sound, call: null },
         bob,
         direct
       ).body
     ).toBe('listen');
+  });
+
+  it('says a call was missed', () => {
+    const none = { content: null, picture: null, movie: null, sound: null };
+    const missed: Message = { ...text('x'), ...none, call: { seconds: null } };
+    expect(messageNotification(missed, bob, direct).body).toBe('Missed call.');
   });
 
   it('cuts long text to 200 characters without splitting an emoji', () => {
@@ -206,5 +217,17 @@ describe('chatAddedNotification', () => {
       body: 'It’s in your Chats now.',
       chatId: general.id,
     });
+  });
+});
+
+describe('callNotification', () => {
+  it('says who is calling, and where unless it is only them, while it rings', () => {
+    expect(callNotification(direct, bob)).toEqual({
+      title: 'Bob is calling',
+      body: 'Open Msgr to answer.',
+      chatId: direct.id,
+      ringsFor: 45,
+    });
+    expect(callNotification(team, bob).title).toBe('Bob is calling Team');
   });
 });

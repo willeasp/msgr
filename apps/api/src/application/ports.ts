@@ -47,6 +47,8 @@ import type {
   UserId,
 } from '../domain/user.js';
 
+import type { Switchboard } from './switchboard.js';
+
 /*
  * The seams between the application and the outside world. Production wires
  * the adapters in `infrastructure/`; tests wire the in-memory ones in
@@ -272,6 +274,13 @@ export interface ChatEvents {
   subscribe(recipient: UserId): AsyncIterableIterator<ChatAdded>;
 }
 
+/** Tells everyone in a chat that its call began, changed or ended, live. */
+export interface CallEvents {
+  publish(chat: Chat): Promise<void>;
+  /** Each chat of `recipient`'s whose call isn't as it was. */
+  subscribe(recipient: UserId): AsyncIterableIterator<Chat>;
+}
+
 /** Tells a chat's other participants that someone is writing to it, live. */
 export interface TypingEvents {
   publish(event: Typing, recipients: readonly UserId[]): Promise<void>;
@@ -352,6 +361,9 @@ export interface Dependencies {
   readonly chatEvents: ChatEvents;
   readonly profileEvents: ProfileEvents;
   readonly typingEvents: TypingEvents;
+  readonly callEvents: CallEvents;
+  /** Every call that's on (ADR 0020). */
+  readonly switchboard: Switchboard;
   readonly clock: Clock;
   readonly inviteCodes: InviteCodes;
   readonly resetCodes: ResetCodes;
@@ -365,6 +377,8 @@ export interface Dependencies {
   readonly pushKey: string | null;
   readonly watching: Watching;
   readonly liveSessions: LiveSessions;
+  /** The STUN server callers ask for their own addresses, to reach each other directly; null for none. */
+  readonly stunUrl: string | null;
   /** Whoever may see the admin page and reset passwords. */
   readonly admins: readonly Email[];
   readonly storageGauge: StorageGauge;

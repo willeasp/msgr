@@ -69,6 +69,8 @@ model Message {
   /// A squashed sound, its codes from `encodeSound`; see domain/sound.ts.
   sound         Bytes?
   soundFrames   Int?        @db.SmallInt
+  /// Set for the note a call leaves, alone: its seconds, 0 when nobody answered; see domain/call.ts.
+  callSeconds   Int?
   senderId      String
   sender        User        @relation(fields: [senderId], references: [id], onDelete: Cascade)
   chatId        String
