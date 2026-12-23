@@ -20,7 +20,8 @@ code still works (`inviteRedeemable`), so the invite page can say so before the
 form; that tells a guesser nothing a sign-up attempt wouldn't. Signing up
 doesn't prove an email is yours, so an admin's (`ADMIN_EMAILS`) takes an invite
 from the command line: nobody else invited can claim it first. It answers any
-other as a taken email does, which tells nobody who the admins are.
+other as a taken email does, rather than say it's an admin's; someone who
+compares that with the people search, which doesn't find them, can still tell.
 
 **Passwords.** Hashed with bcrypt (cost 10). New passwords need at least 8
 characters and at most 72 bytes, bcrypt's limit, so nothing is silently cut

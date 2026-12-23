@@ -30,7 +30,8 @@ people who can already reach each other some other way.
 - An email in `ADMIN_EMAILS` signs up only with an invite from the command
   line. Signing up doesn't prove an address is yours, and an admin can now enter
   every account, so no one else invited may claim one before its owner does. The
-  answer is a taken email's, so it doesn't tell who the admins are.
+  answer is a taken email's: it doesn't say so outright, though someone could
+  work it out, which gets them nothing more.
 - Not every user can make one, as they can invites: it would let anyone take
   over anyone.
 - `npm run reset-password` prints the same link, for an admin locked out

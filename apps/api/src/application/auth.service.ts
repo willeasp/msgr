@@ -89,8 +89,7 @@ export function createAuthService(deps: Dependencies, loaders: Loaders) {
       if (!invite) return err(notFound('Invite'));
 
       const passwordHash = await passwords.hash(password.value);
-      // An admin's email answers as a taken one does, and as slowly, so nobody
-      // learns whose those are.
+      // An admin's email answers as a taken one does, rather than say what it is.
       const redeemed = Admin.mayJoin(email.value, invite, admins)
         ? await repositories.invites.redeem(
             code.value,
