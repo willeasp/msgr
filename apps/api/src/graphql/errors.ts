@@ -1,4 +1,3 @@
-import { unwrapResolverError } from '@apollo/server/errors';
 import type { ErrorRequestHandler } from 'express';
 import { GraphQLError, Kind, type GraphQLFormattedError } from 'graphql';
 import type { DomainError } from '../domain/errors.js';
@@ -58,10 +57,9 @@ export function maskDefects(
   formatted: GraphQLFormattedError,
   error: unknown
 ): GraphQLFormattedError {
-  if (formatted.extensions?.['code'] !== DEFECT_CODE) {
-    return formatted;
-  }
-  console.error(unwrapResolverError(error));
+  if (formatted.extensions?.['code'] !== DEFECT_CODE) return formatted;
+  if (isClients(error)) return { ...formatted, extensions: MISTAKE };
+  console.error(rootOf(error));
   return {
     message: DEFECT,
     path: formatted.path,
@@ -72,35 +70,54 @@ export function maskDefects(
 /** The same for subscriptions' events over the socket, whose errors carry no code yet. */
 export function maskDefect(error: GraphQLError): GraphQLError {
   if (error.extensions['code'] !== undefined) return error;
-  // A variable of the wrong type is the client's mistake, and its words quote
-  // what the client sent: answered as over HTTP, and never logged.
-  if (error.nodes?.[0]?.kind === Kind.VARIABLE_DEFINITION) {
+  if (isClients(error)) {
     return new GraphQLError(error.message, {
       nodes: error.nodes,
-      extensions: { code: 'BAD_USER_INPUT' },
+      extensions: MISTAKE,
     });
   }
-  console.error(error.originalError ?? error);
+  console.error(rootOf(error));
   return new GraphQLError(DEFECT, {
     path: error.path,
     extensions: { code: DEFECT_CODE },
   });
 }
 
+const MISTAKE = { code: 'BAD_USER_INPUT' };
+
+/** What went wrong at bottom: GraphQL wraps an error in ones that say where it was. */
+const rootOf = (error: unknown): unknown =>
+  error instanceof GraphQLError && error.originalError
+    ? rootOf(error.originalError)
+    : error;
+
+/**
+ * Whether GraphQL couldn't take a variable or an argument, which it points at,
+ * where a defect of ours is at a field. That's the client's mistake, answered
+ * as it is and never logged: its words quote what the client sent, a password
+ * as soon as anything.
+ */
+const isClients = (error: unknown): boolean =>
+  error instanceof GraphQLError &&
+  ((error.nodes?.[0] !== undefined && error.nodes[0].kind !== Kind.FIELD) ||
+    isClients(error.originalError));
+
 /**
  * The same for whatever fails outside an operation. What the client got wrong
  * (a body too long, cut short or not JSON, a file that isn't there) is
  * answered with its status and not logged: it's no defect of ours.
  */
-export const answerFailure: ErrorRequestHandler = (error, _req, res, next) => {
-  // Too late to say so: Express cuts the answer short.
-  if (res.headersSent) return next(error);
+export const answerFailure: ErrorRequestHandler = (error, _req, res, _next) => {
   const status = clientErrorStatus(error);
   if (status === null) console.error(error);
-  res
-    .set('Cache-Control', 'no-store')
-    .status(status ?? 500)
-    .end();
+  // Too late to say so: cut the answer short, or it would pass as whole.
+  if (res.headersSent) res.destroy();
+  else {
+    res
+      .set('Cache-Control', 'no-store')
+      .status(status ?? 500)
+      .end();
+  }
 };
 
 /** The 4xx status of what a client got wrong (Express's and body-parser's errors say), if it is that. */

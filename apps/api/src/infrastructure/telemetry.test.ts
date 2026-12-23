@@ -1,4 +1,5 @@
 import { trace } from '@opentelemetry/api';
+import { GraphQLError } from 'graphql';
 import { createServer } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { afterEach, describe, expect, it, vi } from 'vitest';
@@ -130,6 +131,19 @@ describe('telemetry', () => {
         `${String(body)}\n    at send (/app/x.js:1:2)`
       );
     }
+    expect(await telemetry.everything()).not.toContain('Secret');
+    await telemetry.stop();
+  });
+
+  it("leaves out the value GraphQL couldn't send", async () => {
+    silence();
+    const telemetry = recordTelemetry();
+    console.error(
+      new GraphQLError('ID cannot represent value: { name: "Ada Secret" }')
+    );
+    expect((await telemetry.logs())[0]?.body).toBe(
+      'GraphQLError: ID cannot represent value'
+    );
     expect(await telemetry.everything()).not.toContain('Secret');
     await telemetry.stop();
   });

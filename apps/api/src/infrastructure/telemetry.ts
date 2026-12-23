@@ -268,9 +268,11 @@ const words = (said: unknown): string =>
  * An error's words, less what people wrote. Prisma quotes the query it was
  * given and Postgres the row it refused: messages, names, password hashes. Of
  * theirs goes only which call it was, with Postgres's code or Prisma's last
- * line, which names a field or the server but never a value.
+ * line, which names a field or the server but never a value. GraphQL quotes a
+ * value it couldn't send, after a colon.
  */
 function tellable({ name, message }: Error): string {
+  if (name === 'GraphQLError') return message.split(': ')[0] ?? '';
   if (!name.startsWith('PrismaClient')) return message;
   const call = /`prisma\.[\w$.]+\(\)`/.exec(message)?.[0] ?? 'Prisma';
   const refused = /\bcode: ["`](\w{5})["`]/i.exec(message)?.[1];

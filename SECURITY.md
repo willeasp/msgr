@@ -153,7 +153,7 @@ time: logging out removes it, and signing in moves it to whoever signed in.
 go to Grafana Cloud ([ADR 20](docs/adr/0020-telemetry-says-what-happened-never-to-whom.md)).
 They say which kind of request ran, how long it took and how it went, never who
 made it, what it held or its address, since addresses hold reset and invite
-codes. No name, email, id, message or IP address is put in them, nothing a client
+codes. We put no name, email, id, message or IP address in them, nothing a client
 sends becomes a metric's or a trace's name, and a trace never joins one a client
 claims to be in. Logs carry what the server writes to its console: words and
 stacks, never an error's other properties, with email addresses taken out. What

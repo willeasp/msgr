@@ -126,6 +126,16 @@ describe('what the server measures', () => {
         'mutation { login(email: "a@b.c", password: "hunter2") { user { id } } }',
     });
     await post({ query: '{ nothingLikeThis }' });
+    // An argument GraphQL can't take: its error quotes all of it.
+    const refused = await post({
+      query: `mutation ($name: String = "x") {
+        signUp(input: { inviteCode: "hunter2", name: $name, email: "a@b.c", password: "hunter2" }) { user { id } }
+      }`,
+      variables: { name: null },
+    });
+    expect(await refused.json()).toMatchObject({
+      errors: [{ extensions: { code: 'BAD_USER_INPUT' } }],
+    });
     // Not JSON: the client's own doing, so nothing to log.
     expect((await post('{"password": hunter2')).status).toBe(400);
     expect(logged).not.toHaveBeenCalled();
@@ -139,6 +149,7 @@ describe('what the server measures', () => {
     expect(failed).toEqual(
       expect.arrayContaining([
         { operation: 'mutation login', outcome: 'UNAUTHENTICATED' },
+        { operation: 'mutation signUp', outcome: 'BAD_USER_INPUT' },
         { operation: 'invalid', outcome: 'GRAPHQL_VALIDATION_FAILED' },
         { operation: 'query channels', outcome: 'INTERNAL_SERVER_ERROR' },
       ])

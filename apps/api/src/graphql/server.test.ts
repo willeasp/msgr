@@ -906,6 +906,11 @@ describe('what a client gets wrong', () => {
       expect((await events.next()).value).toMatchObject({
         errors: [{ extensions: { code: 'BAD_USER_INPUT' } }],
       });
+      await expect(
+        client.iterate({ query: '{ "not a field" }' }).next()
+      ).rejects.toMatchObject([
+        { message: expect.stringMatching(/^Syntax Error/) },
+      ]);
       expect(logged).not.toHaveBeenCalled();
     } finally {
       logged.mockRestore();

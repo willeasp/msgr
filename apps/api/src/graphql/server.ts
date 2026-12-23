@@ -157,8 +157,8 @@ export async function startServer(
         let document: DocumentNode;
         try {
           document = parse(payload.query);
-        } catch {
-          return undefined; // graphql-ws reports the syntax error itself
+        } catch (error) {
+          return [error as GraphQLError]; // Or graphql-ws logs it as ours.
         }
         const operation = getOperationAST(document, payload.operationName);
         if (operation?.operation !== 'subscription') {
