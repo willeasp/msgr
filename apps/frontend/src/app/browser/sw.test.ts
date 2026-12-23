@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { runInNewContext } from 'node:vm';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 
 /*
  * public/sw.js, run as the browser would after a build wrote its VERSION and
@@ -61,11 +61,20 @@ function cacheStorage(network: Network) {
   };
 }
 
+/** A page open in the browser. */
+const openPage = (path: string) => ({
+  url: `${ORIGIN}${path}`,
+  // Never done while the worker activates, which it waits for, as in browsers.
+  navigate: vi.fn((_url: string) => new Promise<void>(() => undefined)),
+});
+type Page = ReturnType<typeof openPage>;
+
 /** One build of the service worker, installed and (if that works) activated. */
 async function deploy(
   env: ReturnType<typeof cacheStorage>,
   version: string,
-  shell: string[]
+  shell: string[],
+  pages: Page[] = []
 ) {
   const listeners = new Map<string, (event: unknown) => void>();
   const self = {
@@ -73,7 +82,10 @@ async function deploy(
     addEventListener: (type: string, listener: (event: unknown) => void) =>
       listeners.set(type, listener),
     skipWaiting: async () => undefined,
-    clients: { claim: async () => undefined },
+    clients: {
+      claim: async () => undefined,
+      matchAll: async () => pages,
+    },
   };
   runInNewContext(
     SOURCE.replace(
@@ -156,6 +168,32 @@ describe('the shell (public/sw.js)', () => {
       expect(await ask(route, { mode: 'navigate' })).toContain('index-v1.js');
     }
     expect(await ask('/assets/index-v1.js')).toBe('app v1');
+  });
+
+  it('opens a link again that the shell before did not know, and only then', async () => {
+    const network: Network = { files: new Map(), down: new Set() };
+    const env = cacheStorage(network);
+    const reset = openPage('/reset/abc');
+    const chat = openPage('/c123');
+    const pages = [reset, chat];
+
+    // Its first visit ever: the page came from the server, so it knows.
+    await deploy(env, 'v1', build(network, 'v1'), pages);
+    expect(reset.navigate).not.toHaveBeenCalled();
+
+    // As a shell from before the link kept it.
+    const active = await env.caches.open('msgr-active');
+    await active.put(
+      '/msgr-active.json',
+      new Response(JSON.stringify({ current: 'v1', previous: null }))
+    );
+    await deploy(env, 'v2', build(network, 'v2'), pages);
+    expect(reset.navigate.mock.calls).toEqual([[reset.url]]);
+
+    // The next shell takes over a page that knew: what's typed there stays.
+    await deploy(env, 'v3', build(network, 'v3'), pages);
+    expect(reset.navigate).toHaveBeenCalledTimes(1);
+    expect(chat.navigate).not.toHaveBeenCalled();
   });
 
   it('keeps the shell an open page runs, even after an update failed to install', async () => {

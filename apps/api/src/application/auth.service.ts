@@ -1,3 +1,4 @@
+import { Admin } from '../domain/admin.js';
 import {
   invalidCredentials,
   invalidInput,
@@ -31,7 +32,15 @@ export interface Welcome extends Session {
 }
 
 export function createAuthService(deps: Dependencies, loaders: Loaders) {
-  const { repositories, passwords, tokens, throttle, clock, chatEvents } = deps;
+  const {
+    repositories,
+    passwords,
+    tokens,
+    throttle,
+    clock,
+    chatEvents,
+    admins,
+  } = deps;
   const notifier = createNotifier(deps);
   return {
     /** Every failure looks the same, so the response never reveals which emails exist. */
@@ -52,8 +61,10 @@ export function createAuthService(deps: Dependencies, loaders: Loaders) {
       );
       if (!credentials || !verified) return err(invalidCredentials());
 
-      const { user } = credentials;
-      return ok({ user, token: await tokens.issue(user.id) });
+      return ok({
+        user: credentials.user,
+        token: await tokens.issue(credentials),
+      });
     },
 
     /** Spends an invite on a new account and signs it in. */
@@ -74,8 +85,12 @@ export function createAuthService(deps: Dependencies, loaders: Loaders) {
 
       // Checked before hashing, so made-up codes cost nothing.
       const now = clock();
-      if (!(await repositories.invites.isRedeemable(code.value, now))) {
-        return err(notFound('Invite'));
+      const invite = await repositories.invites.findRedeemable(code.value, now);
+      if (!invite) return err(notFound('Invite'));
+      if (!Admin.mayJoin(email.value, invite, admins)) {
+        return err(
+          invalidInput('email', 'This email can’t be used with this invite')
+        );
       }
 
       const redeemed = await repositories.invites.redeem(
@@ -107,14 +122,18 @@ export function createAuthService(deps: Dependencies, loaders: Loaders) {
         // Not awaited: signing up needn't wait for push services.
         void notifier.chatAdded(event, user, invitedBy);
       }
-      return ok({ user, token: await tokens.issue(user.id), chat });
+      const token = await tokens.issue({ user, sessionVersion: 0 });
+      return ok({ user, token, chat });
     },
 
     /** The user behind a session token, or `null` for an anonymous viewer. */
     async authenticate(token: string | undefined): Promise<User | null> {
       if (!token) return null;
-      const userId = await tokens.verify(token);
-      return userId ? loaders.user.load(userId) : null;
+      const claim = await tokens.verify(token);
+      const user = claim && (await repositories.users.findBySession(claim));
+      // The operation is about to ask for them by id.
+      if (user) loaders.user.prime(user.id, user);
+      return user;
     },
   };
 }

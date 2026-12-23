@@ -89,6 +89,13 @@ export function repositoryContract(
     return pair.value;
   };
 
+  const browser = (name: string, key = 'a') =>
+    ({
+      endpoint: `https://fcm.googleapis.com/fcm/send/${name}`,
+      p256dh: key.repeat(87),
+      auth: key.repeat(22),
+    } as PushSubscription);
+
   describe('users', () => {
     it('finds users by id and skips unknown ids', async () => {
       const ada = await fixtures.user({ name: 'Ada' });
@@ -107,7 +114,7 @@ export function repositoryContract(
 
       expect(
         await repositories.users.findCredentials(email('ada@example.com'))
-      ).toEqual({ user: ada, passwordHash: 'digest' });
+      ).toEqual({ user: ada, sessionVersion: 0, passwordHash: 'digest' });
       expect(
         await repositories.users.findCredentials(email('nobody@example.com'))
       ).toBeNull();
@@ -371,7 +378,7 @@ export function repositoryContract(
       expect(await passwordResets.findUser(code(1), later(1))).toEqual(ada);
       expect(
         await passwordResets.redeem(code(1), digest('new'), later(1))
-      ).toEqual(ada);
+      ).toEqual({ user: ada, sessionVersion: 1 });
       expect(
         await passwordResets.redeem(code(1), digest('newer'), later(1))
       ).toBeNull();
@@ -380,6 +387,30 @@ export function repositoryContract(
       expect(await passwordOf(ada)).toBe('hash-of-new');
       expect(await passwordOf(grace)).toBe('hash-of-hers');
       expect(await passwordResets.findUser(code(2), later(1))).toEqual(grace);
+    });
+
+    it('end the sessions their user had, and what those notified', async () => {
+      const { users, passwordResets, pushSubscriptions } = repositories;
+      const ada = await fixtures.user({ name: 'Ada' });
+      const grace = await fixtures.user({ name: 'Grace' });
+      const session = (user: User, sessionVersion: number) =>
+        users.findBySession({ userId: user.id, sessionVersion });
+      await pushSubscriptions.save(ada.id, browser('ada-phone'));
+      await pushSubscriptions.save(grace.id, browser('grace-phone'));
+      await passwordResets.save(newPasswordReset(code(1), ada.id, now));
+      expect(await session(ada, 0)).toEqual(ada);
+
+      await passwordResets.redeem(code(1), digest('new'), later(1));
+
+      expect(await session(ada, 0)).toBeNull();
+      expect(await session(ada, 1)).toEqual(ada);
+      expect(await users.findCredentials(ada.email)).toMatchObject({
+        sessionVersion: 1,
+      });
+      expect(await session(grace, 0)).toEqual(grace);
+      expect(
+        await pushSubscriptions.findByUserIds([ada.id, grace.id])
+      ).toMatchObject([{ userId: grace.id }]);
     });
 
     it('let in only one of two at once', async () => {
@@ -394,7 +425,9 @@ export function repositoryContract(
         )
       );
 
-      expect(both.filter((user) => user !== null)).toEqual([ada]);
+      expect(both.filter((account) => account !== null)).toEqual([
+        { user: ada, sessionVersion: 1 },
+      ]);
       expect(await passwordOf(ada)).toBe(
         both[0] ? 'hash-of-one' : 'hash-of-two'
       );
@@ -446,6 +479,9 @@ export function repositoryContract(
     it('spends an invite once, on the user it creates', async () => {
       const ada = await fixtures.user({ name: 'Ada' });
       await repositories.invites.create(newInvite(code(1), ada.id, now));
+      expect(
+        await repositories.invites.findRedeemable(code(1), later(1))
+      ).toEqual({ invitedBy: ada.id });
 
       const grace = await repositories.invites.redeem(
         code(1),
@@ -470,14 +506,18 @@ export function repositoryContract(
       });
       expect(
         await repositories.users.findCredentials(email('grace@example.com'))
-      ).toEqual({ user: grace.value.user, passwordHash: 'hash-of-Grace' });
+      ).toEqual({
+        user: grace.value.user,
+        sessionVersion: 0,
+        passwordHash: 'hash-of-Grace',
+      });
       expect(again).toEqual({ ok: false, error: 'InviteUnavailable' });
       expect(
         await repositories.users.findCredentials(email('linus@example.com'))
       ).toBeNull();
-      expect(await repositories.invites.isRedeemable(code(1), later(1))).toBe(
-        false
-      );
+      expect(
+        await repositories.invites.findRedeemable(code(1), later(1))
+      ).toEqual(null);
     });
 
     it('says nobody sent an invite made from the command line', async () => {
@@ -495,12 +535,12 @@ export function repositoryContract(
     it('refuses an expired or unknown invite', async () => {
       await repositories.invites.create(newInvite(code(2), null, now));
 
-      expect(await repositories.invites.isRedeemable(code(2), later(6))).toBe(
-        true
-      );
-      expect(await repositories.invites.isRedeemable(code(2), later(8))).toBe(
-        false
-      );
+      expect(
+        await repositories.invites.findRedeemable(code(2), later(6))
+      ).toEqual({ invitedBy: null });
+      expect(
+        await repositories.invites.findRedeemable(code(2), later(8))
+      ).toEqual(null);
       expect(
         await repositories.invites.redeem(code(2), newcomer('Ada'), later(8))
       ).toEqual({ ok: false, error: 'InviteUnavailable' });
@@ -516,9 +556,9 @@ export function repositoryContract(
       expect(
         await repositories.invites.redeem(code(4), newcomer('Ada'), later(1))
       ).toEqual({ ok: false, error: 'EmailTaken' });
-      expect(await repositories.invites.isRedeemable(code(4), later(1))).toBe(
-        true
-      );
+      expect(
+        await repositories.invites.findRedeemable(code(4), later(1))
+      ).toEqual({ invitedBy: null });
     });
   });
 
@@ -1335,12 +1375,6 @@ export function repositoryContract(
   });
 
   describe('push subscriptions', () => {
-    const browser = (name: string, key = 'a') =>
-      ({
-        endpoint: `https://fcm.googleapis.com/fcm/send/${name}`,
-        p256dh: key.repeat(87),
-        auth: key.repeat(22),
-      } as PushSubscription);
     const byEndpoint = <T extends { readonly subscription: PushSubscription }>(
       found: readonly T[]
     ) =>

@@ -24,13 +24,20 @@ test('an admin sends a link to someone who forgot their password, and it signs t
     nora,
     '{ me { email } }'
   );
+  // Signed in elsewhere already, as whoever knows her old password might be.
+  const elsewhere = await anotherPerson(browser);
+  await elsewhere.context().addCookies((await nora.storageState()).cookies);
   await nora.dispose();
+  await elsewhere.goto('/');
+  await expect(chatsWindow(elsewhere)).toBeVisible();
 
   await page.goto('/');
   await chooseMenu(page, 'Special', 'Reset a Password…');
   const dialog = page.getByRole('dialog', { name: 'Reset a Password' });
   await dialog.getByLabel('Who forgot their password?').fill(me.email);
-  await dialog.getByText('Nora', { exact: true }).click();
+  // By keyboard: the Return that chooses her mustn't also press Done.
+  await dialog.getByRole('button', { name: 'Nora' }).press('Enter');
+  await expect(dialog.getByText(`(${me.email})`)).toBeVisible();
   const link = (await dialog.getByText('/reset/').textContent()) ?? '';
 
   const phone = await anotherPerson(browser);
@@ -38,10 +45,14 @@ test('an admin sends a link to someone who forgot their password, and it signs t
   await expect(
     phone.getByRole('heading', { name: 'Hello, Nora.' })
   ).toBeVisible();
-  await phone.getByLabel('New password', { exact: true }).fill('a-fresh-start');
+  const field = phone.getByLabel('New password', { exact: true });
+  await field.fill('a-fresh-start');
   await phone.getByRole('button', { name: 'Save and Sign In' }).click();
   await expect(chatsWindow(phone)).toBeVisible();
   await expect(menuBar(phone).getByText('Nora')).toBeVisible();
+
+  // Which signs her out elsewhere, there and then.
+  await expect(elsewhere).toHaveURL(/\/login$/);
 
   // Nobody but an admin is offered it.
   await menuBar(phone)

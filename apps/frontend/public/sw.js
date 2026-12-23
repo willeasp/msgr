@@ -14,8 +14,10 @@ const SHELL = [];
 
 const PREFIX = 'msgr-shell-';
 const CURRENT = PREFIX + VERSION;
-/** Which shell is active and which was before it: `{ current, previous }`. */
+/** Which shell is active, which was before it, and the LINKS it opens: `{ current, previous, links }`. */
 const ACTIVE = ['msgr-active', '/msgr-active.json'];
+/** Links people are sent that not every shell has known. */
+const LINKS = ['/reset/'];
 /** Answered by the server alone, never from the shell: media included. */
 const SERVER = ['/graphql', '/healthz', '/media/', '/avatars/', '/giphy/'];
 
@@ -50,7 +52,9 @@ self.addEventListener('activate', (event) =>
         was?.current === VERSION ? was.previous : was?.current ?? null;
       await meta.put(
         ACTIVE[1],
-        new Response(JSON.stringify({ current: VERSION, previous }))
+        new Response(
+          JSON.stringify({ current: VERSION, previous, links: LINKS })
+        )
       );
       const keep = [CURRENT, PREFIX + previous];
       await Promise.all(
@@ -59,6 +63,18 @@ self.addEventListener('activate', (event) =>
           .map((name) => caches.delete(name))
       );
       await self.clients.claim();
+      // The shell before answered the visit that fetched this one, and shows
+      // "not found" for a link it didn't know: open that again, from here.
+      // Never awaited: the page loads through this worker, once it's active.
+      const unknown = was
+        ? LINKS.filter((link) => !was.links?.includes(link))
+        : [];
+      if (unknown.length === 0) return;
+      for (const page of await self.clients.matchAll({ type: 'window' })) {
+        const { pathname } = new URL(page.url);
+        if (unknown.some((link) => pathname.startsWith(link)))
+          page.navigate?.(page.url).catch(() => undefined);
+      }
     })()
   )
 );

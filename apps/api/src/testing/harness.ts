@@ -22,6 +22,7 @@ import { createPubSubChatEvents } from '../infrastructure/chat-events.js';
 import { createPubSubProfileEvents } from '../infrastructure/profile-events.js';
 import { createPubSubTypingEvents } from '../infrastructure/typing-events.js';
 import { createPubSubMessageEvents } from '../infrastructure/message-events.js';
+import { createMemoryLiveSessions } from '../infrastructure/live-sessions.js';
 import { createMemoryThrottle } from '../infrastructure/throttle.js';
 import { createJwtTokenService } from '../infrastructure/token-service.js';
 import { createMemoryWatching } from '../infrastructure/watching.js';
@@ -173,6 +174,7 @@ export function createTestApp(overrides: Partial<Dependencies> = {}) {
     pushSender: recordingPushSender().sender,
     pushKey: TEST_PUSH_KEY,
     watching: createMemoryWatching(),
+    liveSessions: createMemoryLiveSessions(),
     admins: [],
     storageGauge: fakeStorageGauge(),
     storageLimit: null,

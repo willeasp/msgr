@@ -13,6 +13,9 @@ model User {
   email             String             @unique
   name              String
   password          String
+  /// The number a session must carry to be good. A password reset raises it,
+  /// which ends every session from before.
+  sessionVersion    Int                @default(0)
   /// A 64×64 picture, raw-DEFLATEd like a message's; null for the default.
   avatar            Bytes?
   chats             Chat[]             @relation("ChatParticipants")

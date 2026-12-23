@@ -59,6 +59,33 @@ describe('password resets', () => {
     expect((await login('forgotten')).ok).toBe(false);
   });
 
+  it('sign them out everywhere else, live feeds included', async () => {
+    const { app, ada, grace, resets, makeLink } = await graceForgot();
+    const { auth } = app.services();
+    const elsewhere = expectOk(
+      await auth.login({ email: grace.email, password: 'forgotten' })
+    );
+    const [hers, adas] = [vi.fn(), vi.fn()];
+    app.deps.liveSessions.hold(grace.id, hers);
+    app.deps.liveSessions.hold(ada.id, adas);
+    const { code } = await makeLink();
+
+    expect(await auth.authenticate(elsewhere.token)).toEqual(grace);
+    expect(hers).not.toHaveBeenCalled();
+    const here = expectOk(
+      await resets().redeem({ code, password: 'nanoseconds' })
+    );
+
+    expect(await auth.authenticate(elsewhere.token)).toBeNull();
+    expect(await auth.authenticate(here.token)).toEqual(grace);
+    expect(hers).toHaveBeenCalledTimes(1);
+    expect(adas).not.toHaveBeenCalled();
+    const next = expectOk(
+      await auth.login({ email: grace.email, password: 'nanoseconds' })
+    );
+    expect(await auth.authenticate(next.token)).toEqual(grace);
+  });
+
   it('work once', async () => {
     const { resets, makeLink } = await graceForgot();
     const { code } = await makeLink();

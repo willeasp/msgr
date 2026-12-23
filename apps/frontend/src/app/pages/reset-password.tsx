@@ -43,14 +43,9 @@ const RESET_PASSWORD = gql(`
   }
 `);
 
-/** What to tell someone whose new password wasn't taken. */
-function explain(error: unknown): string {
-  const first = CombinedGraphQLErrors.is(error) ? error.errors[0] : undefined;
-  if (first?.extensions?.['code'] === 'NOT_FOUND') {
-    return 'This link has been used or has expired. Ask for a new one.';
-  }
-  return first?.message ?? 'Could not reach Msgr. Try again in a moment.';
-}
+/** The server's own answer to a password it didn't take, if it gave one. */
+const refusal = (error: unknown) =>
+  CombinedGraphQLErrors.is(error) ? error.errors[0] : undefined;
 
 /**
  * Where a password reset's link lands: "/reset/:code". Whoever is signed in
@@ -61,28 +56,35 @@ export function ResetPasswordPage() {
   const changeSession = useSessionChange();
   const reset = useQuery(PASSWORD_RESET_USER, { variables: { code } });
   const [password, setPassword] = useState('');
-  const [error, setError] = useState<string | null>(null);
 
   // The session arrives as an httpOnly cookie.
-  const [resetPassword, { loading }] = useMutation(RESET_PASSWORD, {
+  const [resetPassword, { loading, error }] = useMutation(RESET_PASSWORD, {
     onCompleted: () => changeSession('/'),
-    onError: (failure) => setError(explain(failure)),
   });
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    setError(null);
     // Nothing the last person sent may go once the cookie is someone else's.
     forgetOutbox();
     try {
       await resetPassword({ variables: { code, password } });
     } catch {
-      // Shown by onError.
+      // Shown from `error`.
     }
   };
 
-  if (reset.loading) return <LoadingState label="Connecting" fill />;
-  if (reset.data?.passwordResetUser === null) return <SpentLink />;
+  // Only the first time: asked again on coming back from another app, the
+  // form keeps what's typed.
+  if (reset.loading && !reset.data) {
+    return <LoadingState label="Connecting" fill />;
+  }
+  // Spent since it opened, too: likely by the first try, whose answer was lost.
+  if (
+    reset.data?.passwordResetUser === null ||
+    refusal(error)?.extensions?.['code'] === 'NOT_FOUND'
+  ) {
+    return <SpentLink />;
+  }
   const user = reset.data?.passwordResetUser;
 
   return (
@@ -107,7 +109,10 @@ export function ResetPasswordPage() {
           <form onSubmit={handleSubmit} className={styles.form}>
             {error && (
               <div role="alert">
-                <AlertBanner>{error}</AlertBanner>
+                <AlertBanner>
+                  {refusal(error)?.message ??
+                    'Could not reach Msgr. Try again in a moment.'}
+                </AlertBanner>
               </div>
             )}
             {/* Never seen: tells a password manager whose password this is. */}

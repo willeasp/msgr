@@ -127,8 +127,8 @@ counts (`apps/e2e/tests/renders.spec.ts`) and the first load's size
 Sign-up is invite-only ([ADR 0003](adr/0003-invite-only-accounts.md)). The
 session is an httpOnly cookie and the app shares the API's origin
 ([ADR 0002](adr/0002-one-origin-one-session-cookie.md)). Someone who forgot
-their password gets a link from an admin
-([ADR 0019](adr/0019-admins-reset-passwords.md)).
+their password gets a link from an admin, and using it ends their other
+sessions ([ADR 0019](adr/0019-admins-reset-passwords.md)).
 [SECURITY.md](../SECURITY.md) describes what is protected and what isn't.
 
 ## Chats

@@ -19,7 +19,7 @@ export interface Config {
     readonly privateKey: string;
     readonly subject: string;
   } | null;
-  /** Whoever may see the admin page: `ADMIN_EMAILS`, comma-separated. */
+  /** Whoever may see the admin page and reset passwords: `ADMIN_EMAILS`, comma-separated. */
   readonly admins: readonly Email[];
   /** The database plan's allowance in bytes, from `STORAGE_LIMIT_MB`; null when unset. */
   readonly storageLimit: number | null;

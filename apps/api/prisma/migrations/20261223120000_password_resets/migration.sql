@@ -11,3 +11,8 @@ CREATE TABLE "PasswordReset" (
 CREATE UNIQUE INDEX "PasswordReset_codeHash_key" ON "PasswordReset"("codeHash");
 
 ALTER TABLE "PasswordReset" ADD CONSTRAINT "PasswordReset_userId_fkey" FOREIGN KEY ("userId") REFERENCES "User"("id") ON DELETE CASCADE ON UPDATE CASCADE;
+
+-- Every session carries this number and is good only while it's still the
+-- user's: a reset raises it, ending those from before. Sessions already out
+-- carry none, which counts as 0.
+ALTER TABLE "User" ADD COLUMN "sessionVersion" INTEGER NOT NULL DEFAULT 0;

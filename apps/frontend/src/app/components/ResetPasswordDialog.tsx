@@ -26,15 +26,19 @@ const CREATE_PASSWORD_RESET = gql(`
 
 const MIN_QUERY_LENGTH = 2;
 
+type Person = {
+  readonly id: string;
+  readonly name: string;
+  readonly email: string;
+};
+
 /**
  * Makes a link for someone who forgot their password to choose a new one.
  * From Special → Reset a Password…, which only admins have.
  */
 export function ResetPasswordDialog() {
   const { close } = useModals();
-  const [person, setPerson] = useState<{ id: string; name: string } | null>(
-    null
-  );
+  const [person, setPerson] = useState<Person | null>(null);
   useHotkeys('Escape', () => close(), { enableOnFormTags: true });
 
   return (
@@ -48,11 +52,7 @@ export function ResetPasswordDialog() {
   );
 }
 
-function FindPerson({
-  onChoose,
-}: {
-  onChoose: (person: { id: string; name: string }) => void;
-}) {
+function FindPerson({ onChoose }: { onChoose: (person: Person) => void }) {
   const { close } = useModals();
   const [query, setQuery] = useState('');
   const isSearching = query.length >= MIN_QUERY_LENGTH;
@@ -106,7 +106,7 @@ function FindPerson({
 }
 
 /** Makes the link as it shows, as Invite a Friend… does. */
-function LinkFor({ person }: { person: { id: string; name: string } }) {
+function LinkFor({ person }: { person: Person }) {
   const { close } = useModals();
   const [copied, setCopied] = useState(false);
   const [createReset, { data, error }] = useMutation(CREATE_PASSWORD_RESET);
@@ -143,8 +143,9 @@ function LinkFor({ person }: { person: { id: string; name: string } }) {
       ) : (
         <>
           <p>
-            Send this link to <PixelText text={person.name} />. It lets them
-            choose a new password, once.
+            Send this link to <PixelText text={person.name} /> ({person.email}).
+            It lets them choose a new password, once, and signs them out
+            everywhere else.
           </p>
           <p className={inviteStyles.link}>{link}</p>
           <Muted>

@@ -24,7 +24,14 @@ export type PasswordResetService = ReturnType<
 >;
 
 export function createPasswordResetService(
-  { repositories, passwords, tokens, resetCodes, clock }: Dependencies,
+  {
+    repositories,
+    passwords,
+    tokens,
+    resetCodes,
+    clock,
+    liveSessions,
+  }: Dependencies,
   loaders: Loaders
 ) {
   return {
@@ -47,7 +54,7 @@ export function createPasswordResetService(
       return repositories.passwordResets.findUser(code.value, clock());
     },
 
-    /** Spends the code on a new password, and signs its user in. */
+    /** Spends the code on a new password, and signs its user in: here, and nowhere else any more. */
     async redeem(input: {
       readonly code: string;
       readonly password: string;
@@ -63,13 +70,14 @@ export function createPasswordResetService(
         return err(notFound('PasswordReset'));
       }
 
-      const user = await repositories.passwordResets.redeem(
+      const account = await repositories.passwordResets.redeem(
         code.value,
         await passwords.hash(password.value),
         now
       );
-      if (!user) return err(notFound('PasswordReset'));
-      return ok({ user, token: await tokens.issue(user.id) });
+      if (!account) return err(notFound('PasswordReset'));
+      liveSessions.end(account.user.id);
+      return ok({ user: account.user, token: await tokens.issue(account) });
     },
   };
 }

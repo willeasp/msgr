@@ -94,8 +94,9 @@ keyboard, notifications, layout) is checked here.
       `apps/api/.env`, sign in as Test User and pick Special → Reset a
       Password…. Find Bob and copy the link (on a phone, Share… opens the
       phone's own sheet). In a private window it greets Bob; choose a password
-      and you're in as him. Opened again, the link has been used, and
-      `password123` no longer signs him in. Nobody but an admin has the item.
+      and you're in as him, and signed out wherever he was signed in before.
+      Opened again, the link has been used, and `password123` no longer signs
+      him in. Nobody but an admin has the item.
 - [ ] **From the command line:** `npm run reset-password -- bob@example.com`
       prints a working link.
 

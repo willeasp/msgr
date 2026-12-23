@@ -12,6 +12,7 @@ import {
   validate,
   type DocumentNode,
 } from 'graphql';
+import { CloseCode } from 'graphql-ws';
 import { useServer } from 'graphql-ws/use/ws';
 import { readdirSync } from 'node:fs';
 import { createServer } from 'node:http';
@@ -103,6 +104,8 @@ export async function startServer(
     res.set('Cache-Control', 'no-store').status(204).end();
   });
 
+  /** The sockets already closing with their viewer's sessions. */
+  const held = new WeakSet<object>();
   const subscriptions = useServer(
     {
       schema,
@@ -141,14 +144,27 @@ export async function startServer(
           ? { ...result, errors: result.errors.map(maskDefect) }
           : undefined,
       // One context per subscription, alive across many events: batch, don't cache.
-      context: ({ connectionParams, extra }) =>
-        createContext(deps, {
+      context: async ({ connectionParams, extra: { request, socket } }) => {
+        const context = await createContext(deps, {
           token:
             stringOrUndefined(connectionParams?.['token']) ??
-            cookieValue(extra.request.headers.cookie, COOKIE),
+            cookieValue(request.headers.cookie, COOKIE),
           cookie: noCookie,
           cache: false,
-        }),
+        });
+        // Once for all its subscriptions: they share the one session.
+        if (context.viewer && !held.has(socket)) {
+          held.add(socket);
+          socket.once(
+            'close',
+            deps.liveSessions.hold(context.viewer.id, () =>
+              // The page comes back, finds itself signed out and says so.
+              socket.close(CloseCode.Forbidden, 'Signed out')
+            )
+          );
+        }
+        return context;
+      },
     },
     // Sockets carry subscriptions, a few hundred bytes; messages go over HTTP.
     new WebSocketServer({

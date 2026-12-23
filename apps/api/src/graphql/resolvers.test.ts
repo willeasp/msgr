@@ -24,7 +24,9 @@ import { schema } from './server.js';
 type TestApp = ReturnType<typeof createTestApp>;
 
 async function contextFor(app: TestApp, viewer?: User) {
-  const token = viewer ? await app.deps.tokens.issue(viewer.id) : undefined;
+  const token = viewer
+    ? await app.deps.tokens.issue({ user: viewer, sessionVersion: 0 })
+    : undefined;
   const cookie = { set: vi.fn(), clear: vi.fn() };
   return createContext(app.deps, { token, cookie, cache: true });
 }
@@ -601,7 +603,7 @@ describe('chats', () => {
         expect.objectContaining({ title: 'Team' }),
       ],
     });
-    expect(spies.users).toHaveBeenCalledTimes(2); // the viewer, then everyone else
+    expect(spies.users).toHaveBeenCalledTimes(1); // the viewer came with their session
     expect(spies.pages).toHaveBeenCalledTimes(1);
     expect(spies.chats).toHaveBeenCalledTimes(1);
   });

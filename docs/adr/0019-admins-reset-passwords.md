@@ -22,6 +22,14 @@ people who can already reach each other some other way.
   a week, since it opens an account that already holds something.
 - Each person has at most one (`PasswordReset`, keyed by the user): a new one
   replaces it, so a link sent to the wrong chat is undone by making another.
+- Using one ends every session its person had. Sessions stay stateless tokens
+  (ADR 3), but carry their user's `sessionVersion`, which a reset raises, and
+  the viewer is looked up by both; a token without one, from before this, counts
+  as the first. Their open sockets are closed (`LiveSessions`, in process memory
+  like the PubSub) and their browsers no longer notified, until they sign in.
+- An email in `ADMIN_EMAILS` signs up only with an invite from the command
+  line. Signing up doesn't prove an address is yours, and an admin can now enter
+  every account, so no one else invited may claim one before its owner does.
 - Not every user can make one, as they can invites: it would let anyone take
   over anyone.
 - `npm run reset-password` prints the same link, for an admin locked out
@@ -33,5 +41,8 @@ people who can already reach each other some other way.
 - Being an admin now means being able to enter any account, not only seeing
   the storage page. Whoever ran the server could always do so through the
   database; an admin who doesn't run it now can too.
-- Sessions are stateless (ADR 3), so a reset doesn't sign out other browsers.
+- Someone made an admin later signs up first, then goes on `ADMIN_EMAILS`.
+- A phone may open the link in the shell it kept from before there were resets,
+  which shows "not found"; the new service worker opens such a page again as it
+  takes over (`LINKS`, `public/sw.js`).
 - The person has to ask someone, and wait for them. Fine among friends.

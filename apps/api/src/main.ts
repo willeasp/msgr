@@ -9,6 +9,7 @@ import { createPubSubTypingEvents } from './infrastructure/typing-events.js';
 import { cachedLinkPreviewer } from './infrastructure/cached-link-previewer.js';
 import { randomInviteCodes } from './infrastructure/invite-codes.js';
 import { createGiphy } from './infrastructure/giphy.js';
+import { createMemoryLiveSessions } from './infrastructure/live-sessions.js';
 import { createLinkPreviewer } from './infrastructure/link-previewer.js';
 import { createBcryptPasswordHasher } from './infrastructure/password-hasher.js';
 import {
@@ -102,6 +103,7 @@ const server = await startServer(
     pushSender: push ? createWebPushSender(push) : noPushSender,
     pushKey: push?.publicKey ?? null,
     watching: createMemoryWatching(),
+    liveSessions: createMemoryLiveSessions(),
     admins: config.value.admins,
     storageGauge: prismaStorageGauge(db),
     storageLimit: config.value.storageLimit,

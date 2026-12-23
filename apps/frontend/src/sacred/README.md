@@ -44,6 +44,8 @@ Kept small so upstream diffs stay readable:
 - `page/ModalContext.tsx` keeps the actions (`useModals`) and the stack
   (`useModalStack`) in contexts of their own, the actions made once, so
   opening a dialog re-renders only what shows the stack.
+- `ActionListItem` prevents Enter's default as it does Space's: a dialog the
+  item opens may put the focus on a button, which the same key would press.
 - `common/utilities.ts` keeps only the helpers these components call.
 - `modules/hotkeys.ts` replaces upstream's vendored `react-hotkeys-hook` with
   the one call it needs, `useHotkeys(keys, callback, options)`.

@@ -15,11 +15,11 @@ describe('invites', () => {
       expiresAt: new Date('2030-01-08T00:00:00.000Z'),
     });
     expect(
-      await app.deps.repositories.invites.isRedeemable(
+      await app.deps.repositories.invites.findRedeemable(
         invite.code,
         new Date('2030-01-07T23:59:59.000Z')
       )
-    ).toBe(true);
+    ).toEqual({ invitedBy: ada.id });
   });
 
   it('says whether an invite can still sign someone up, the same for used, expired and made-up ones', async () => {

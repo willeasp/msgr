@@ -34,6 +34,7 @@ import type { PictureCodec } from '../domain/picture.js';
 import type { Typing } from '../domain/typing.js';
 import type { Upload } from '../domain/upload.js';
 import type {
+  Account,
   Credentials,
   Email,
   NewPassword,
@@ -56,6 +57,8 @@ import type {
 export interface UserRepository {
   findByIds(ids: readonly UserId[]): Promise<User[]>;
   findCredentials(email: Email): Promise<Credentials | null>;
+  /** Whoever a session is for; null once a password reset has ended it. */
+  findBySession(claim: SessionClaim): Promise<User | null>;
   /** Replaces the user's name and picture; the user as they are now. */
   saveProfile(id: UserId, profile: Profile): Promise<User>;
   /** Name or email contains `term` (case-insensitive), ordered by name. */
@@ -164,8 +167,11 @@ export interface ReadRepository {
 
 export interface InviteRepository {
   create(invite: Invite): Promise<void>;
-  /** Unused, and not yet expired at `at`. */
-  isRedeemable(code: InviteCode, at: Date): Promise<boolean>;
+  /** Who sent the invite, while it's unused and, at `at`, not yet expired; else null. */
+  findRedeemable(
+    code: InviteCode,
+    at: Date
+  ): Promise<Pick<Invite, 'invitedBy'> | null>;
   /**
    * Spends the invite on a new user, atomically: if anything fails, nothing
    * changes. A used, expired or unknown invite is `InviteUnavailable`.
@@ -189,14 +195,15 @@ export interface PasswordResetRepository {
   /** Whose reset the code is; null once it's used, replaced or, at `at`, expired. */
   findUser(code: ResetCode, at: Date): Promise<User | null>;
   /**
-   * Spends the reset on a new password for its user, atomically; null, and
+   * Spends the reset on a new password for its user, atomically, ending every
+   * session they had and letting go of the browsers those notified. Null, and
    * nothing changed, for a used, replaced, expired or unknown one.
    */
   redeem(
     code: ResetCode,
     passwordHash: PasswordHash,
     at: Date
-  ): Promise<User | null>;
+  ): Promise<Account | null>;
 }
 
 /** A browser's push subscription, and the user it notifies. */
@@ -234,10 +241,24 @@ export interface PasswordHasher {
   verify(password: string, hash: PasswordHash | null): Promise<boolean>;
 }
 
+/** What a session's token says: who it's for, and the number it was issued under. */
+export interface SessionClaim {
+  readonly userId: UserId;
+  readonly sessionVersion: number;
+}
+
 export interface TokenService {
-  issue(userId: UserId): Promise<SessionToken>;
-  /** The token's user, or `null` for anything forged, expired or malformed. */
-  verify(token: string): Promise<UserId | null>;
+  issue(account: Account): Promise<SessionToken>;
+  /** What the token says, or `null` for anything forged, expired or malformed. */
+  verify(token: string): Promise<SessionClaim | null>;
+}
+
+/** What people's sessions hold open in this process, which mustn't outlast them: their live feeds. */
+export interface LiveSessions {
+  /** Has `close` called if `userId`'s sessions end, until the returned function is called. */
+  hold(userId: UserId, close: () => void): () => void;
+  /** Closes everything `userId`'s sessions hold. */
+  end(userId: UserId): void;
 }
 
 export interface MessageEvents {
@@ -343,7 +364,8 @@ export interface Dependencies {
   /** The VAPID public key browsers subscribe with; null while push is off. */
   readonly pushKey: string | null;
   readonly watching: Watching;
-  /** Whoever may see the admin page. */
+  readonly liveSessions: LiveSessions;
+  /** Whoever may see the admin page and reset passwords. */
   readonly admins: readonly Email[];
   readonly storageGauge: StorageGauge;
   /** The database plan's allowance, in bytes; null when none is set. */

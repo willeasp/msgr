@@ -31,13 +31,14 @@ export function prismaPasswordResetRepository(
         // Only one of two at once deletes it, which is what makes it single-use.
         const claimed = await tx.passwordReset.deleteMany({ where: live });
         if (!reset || claimed.count === 0) return null;
-        return toUser(
-          await tx.user.update({
-            where: { id: reset.userId },
-            data: { password: passwordHash },
-            select: userFields,
-          })
-        );
+        const { userId } = reset;
+        await tx.pushSubscription.deleteMany({ where: { userId } });
+        const { sessionVersion, ...user } = await tx.user.update({
+          where: { id: userId },
+          data: { password: passwordHash, sessionVersion: { increment: 1 } },
+          select: { ...userFields, sessionVersion: true },
+        });
+        return { user: toUser(user), sessionVersion };
       }),
   };
 }

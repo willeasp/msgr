@@ -20,7 +20,12 @@ export function createInviteService({
     /** Whether a code can still sign someone up. Used, expired and made-up look the same. */
     async isRedeemable(raw: string): Promise<boolean> {
       const code = InviteCode.parse(raw);
-      return code.ok && repositories.invites.isRedeemable(code.value, clock());
+      if (!code.ok) return false;
+      const invite = await repositories.invites.findRedeemable(
+        code.value,
+        clock()
+      );
+      return invite !== null;
     },
   };
 }

@@ -116,6 +116,11 @@ export function createInMemoryRepositories(): {
       findCredentials: async (email) =>
         [...users.values()].find(({ user }) => user.email === email) ?? null,
 
+      findBySession: async ({ userId, sessionVersion }) => {
+        const account = users.get(userId);
+        return account?.sessionVersion === sessionVersion ? account.user : null;
+      },
+
       search: async (term, { limit }) => {
         const needle = term.toLowerCase();
         return [...users.values()]
@@ -228,7 +233,10 @@ export function createInMemoryRepositories(): {
         invites.set(invite.code, { invite, used: false });
       },
 
-      isRedeemable: async (code, at) => redeemable(code, at),
+      findRedeemable: async (code, at) => {
+        const invite = redeemable(code, at) && invites.get(code)?.invite;
+        return invite ? { invitedBy: invite.invitedBy } : null;
+      },
 
       redeem: async (code, { email, name, passwordHash }, at) => {
         const record = invites.get(code);
@@ -237,7 +245,7 @@ export function createInMemoryRepositories(): {
           return err('EmailTaken');
         }
         const user: User = { id: UserId(nextId()), email, name, avatar: null };
-        users.set(user.id, { user, passwordHash });
+        users.set(user.id, { user, passwordHash, sessionVersion: 0 });
         invites.set(code, { ...record, used: true });
         return ok({ user, invitedBy: record.invite.invitedBy });
       },
@@ -256,11 +264,16 @@ export function createInMemoryRepositories(): {
 
       redeem: async (code, passwordHash, at) => {
         const reset = liveReset(code, at);
-        const user = reset && users.get(reset.userId)?.user;
-        if (!user) return null;
+        const account = reset && users.get(reset.userId);
+        if (!account) return null;
+        const { user } = account;
+        const sessionVersion = account.sessionVersion + 1;
         resets.delete(user.id);
-        users.set(user.id, { user, passwordHash });
-        return user;
+        users.set(user.id, { user, passwordHash, sessionVersion });
+        for (const [endpoint, { userId }] of pushSubscriptions) {
+          if (userId === user.id) pushSubscriptions.delete(endpoint);
+        }
+        return { user, sessionVersion };
       },
     },
 
@@ -420,7 +433,7 @@ export function createInMemoryRepositories(): {
         name,
         avatar: null,
       };
-      users.set(user.id, { user, passwordHash });
+      users.set(user.id, { user, passwordHash, sessionVersion: 0 });
       return user;
     },
 

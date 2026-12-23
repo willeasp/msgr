@@ -123,8 +123,14 @@ export interface NewUser {
   readonly passwordHash: PasswordHash;
 }
 
-export interface Credentials {
+/** Someone a session can be started for. */
+export interface Account {
   readonly user: User;
+  /** The number their sessions carry. A password reset raises it, ending those from before. */
+  readonly sessionVersion: number;
+}
+
+export interface Credentials extends Account {
   readonly passwordHash: PasswordHash;
 }
 

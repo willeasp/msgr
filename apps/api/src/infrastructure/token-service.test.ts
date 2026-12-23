@@ -1,26 +1,46 @@
+import { SignJWT } from 'jose';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { UserId } from '../domain/user.js';
+import { UserId, type User } from '../domain/user.js';
 import { createJwtTokenService } from './token-service.js';
 
+const secret = 'a-secret-long-enough-for-hs256-signing';
 const tokens = createJwtTokenService({
-  secret: 'a-secret-long-enough-for-hs256-signing',
+  secret,
   ttlSeconds: 60,
 });
+
+const ada = { id: UserId('ada') } as User;
 
 afterEach(() => {
   vi.useRealTimers();
 });
 
 describe('JWT token service', () => {
-  it('round-trips the user id', async () => {
-    const token = await tokens.issue(UserId('ada'));
+  it('round-trips the user id and the session version', async () => {
+    const token = await tokens.issue({ user: ada, sessionVersion: 3 });
 
-    expect(await tokens.verify(token)).toBe('ada');
+    expect(await tokens.verify(token)).toEqual({
+      userId: 'ada',
+      sessionVersion: 3,
+    });
+  });
+
+  it('takes a token from before sessions had a version for one of the first', async () => {
+    const before = await new SignJWT()
+      .setProtectedHeader({ alg: 'HS256' })
+      .setSubject('ada')
+      .setExpirationTime('60s')
+      .sign(new TextEncoder().encode(secret));
+
+    expect(await tokens.verify(before)).toEqual({
+      userId: 'ada',
+      sessionVersion: 0,
+    });
   });
 
   it('rejects an expired token', async () => {
     vi.useFakeTimers({ toFake: ['Date'] });
-    const token = await tokens.issue(UserId('ada'));
+    const token = await tokens.issue({ user: ada, sessionVersion: 0 });
 
     vi.advanceTimersByTime(61_000);
 
