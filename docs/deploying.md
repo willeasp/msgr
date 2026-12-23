@@ -19,6 +19,16 @@ Ours runs on [Render](https://render.com)'s free web service, described by `rend
 
    Open the link, sign up, and invite everyone else from **File → Invite a Friend…**.
 
+## When someone forgets their password
+
+Give them a new one from your machine, against the production database:
+
+```bash
+DATABASE_URL='<neon connection string>' npm run reset-password -- their@email.com
+```
+
+It prints a random password to send them; the old one stops working at once. In a fresh clone, run `npm ci && npm run db:generate && npx nx build @msgr/media` first.
+
 ## The free plans
 
 - The app sleeps after 15 minutes without visitors, and the next visit takes about a minute to wake it. An uptime monitor that calls `/healthz` every 10 minutes keeps it awake (that's all of Render's 750 free hours, on this one service). Once the server is up, `/healthz` answers from memory, so Neon still sleeps and wakes in a second. Either way the app opens at once from its own shell on the device and waits for the server, and open tabs reconnect by themselves.

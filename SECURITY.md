@@ -161,7 +161,9 @@ time: logging out removes it, and signing in moves it to whoever signed in.
 - **Read receipts can't be turned off.** Having a chat open on a visible page
   marks it read, and everyone in the chat can see when, a channel's members
   included. Typing is told to them as it happens, though never stored.
-- **No account recovery or deletion** yet.
+- **No account recovery in the app**, and no deletion yet. Whoever holds the
+  database can give someone a new, random password (`npm run reset-password`)
+  and so knows it. Sessions they already had stay signed in.
 
 ## Running it safely
 

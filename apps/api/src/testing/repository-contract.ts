@@ -154,6 +154,35 @@ export function repositoryContract(
       ).toEqual({ ...ada, name: 'Countess', avatar: null });
     });
 
+    it('saves a password for one email alone, and for nobody unknown', async () => {
+      const ada = await fixtures.user({
+        name: 'Ada',
+        email: 'ada@example.com',
+        passwordHash: 'old' as PasswordHash,
+      });
+      const grace = await fixtures.user({
+        name: 'Grace',
+        email: 'grace@navy.mil',
+        passwordHash: 'hers' as PasswordHash,
+      });
+      const { users } = repositories;
+      const digest = 'new' as PasswordHash;
+
+      expect(await users.savePassword(ada.email, digest)).toEqual(ada);
+      expect(
+        await users.savePassword(email('nobody@example.com'), digest)
+      ).toBeNull();
+
+      expect(await users.findCredentials(ada.email)).toEqual({
+        user: ada,
+        passwordHash: 'new',
+      });
+      expect(await users.findCredentials(grace.email)).toEqual({
+        user: grace,
+        passwordHash: 'hers',
+      });
+    });
+
     it('matches % and _ literally', async () => {
       await fixtures.user({ name: 'Percy' });
       const search = (query: string) =>

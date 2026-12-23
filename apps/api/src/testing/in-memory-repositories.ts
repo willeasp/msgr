@@ -130,6 +130,15 @@ export function createInMemoryRepositories(): {
         users.set(id, { ...record, user });
         return user;
       },
+
+      savePassword: async (email, passwordHash) => {
+        const user = [...users.values()].find(
+          (u) => u.user.email === email
+        )?.user;
+        if (!user) return null;
+        users.set(user.id, { user, passwordHash });
+        return user;
+      },
     },
 
     chats: {

@@ -13,6 +13,7 @@ npm run lint                # includes the API's layer rule (see below)
 npm run codegen             # after any change to apps/api/src/graphql/schema.ts
 npm run db:migrate          # after any change to apps/api/prisma/schema.prisma
 npm run invite              # print a single-use sign-up link (the first account starts here)
+npm run reset-password -- <email>   # a new random password for someone who forgot theirs
 npm run e2e                 # build, then Playwright against the production build (needs the test Postgres below)
 npm run screenshots         # the same, remaking the README's pictures in docs/screenshots
 npm run measure             # the same, printing what using a chat costs: renders, main-thread time, layouts, memory

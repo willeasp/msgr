@@ -90,6 +90,8 @@ keyboard, notifications, layout) is checked here.
 - [ ] **Short password:** under 8 characters isn't accepted.
 - [ ] **First invite from the command line:** `npm run invite` prints a working
       link.
+- [ ] **Forgotten password:** `npm run reset-password -- bob@example.com` prints
+      a new password. It signs Bob in; `password123` no longer does.
 
 ## 4. Direct chats
 

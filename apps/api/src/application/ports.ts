@@ -57,6 +57,8 @@ export interface UserRepository {
   findCredentials(email: Email): Promise<Credentials | null>;
   /** Replaces the user's name and picture; the user as they are now. */
   saveProfile(id: UserId, profile: Profile): Promise<User>;
+  /** Replaces the password of whoever has this email; null if nobody does. */
+  savePassword(email: Email, passwordHash: PasswordHash): Promise<User | null>;
   /** Name or email contains `term` (case-insensitive), ordered by name. */
   search(
     term: SearchTerm,

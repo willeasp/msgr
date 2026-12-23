@@ -151,22 +151,23 @@ Read more:
 <details>
 <summary><b>Scripts</b></summary>
 
-| Script                | What it does                                                              |
-| --------------------- | ------------------------------------------------------------------------- |
-| `npm run dev`         | API and app in parallel (`dev:api`, `dev:frontend`)                       |
-| `npm run test`        | Every test; the Postgres contract also runs if `TEST_DATABASE_URL` is set |
-| `npm run e2e`         | Build, then browser tests in a fresh `msgr_e2e` database (see CLAUDE.md)  |
-| `npm run screenshots` | Build, then remake this README's pictures in `docs/screenshots`           |
-| `npm run typecheck`   | Type check both apps (runs codegen first)                                 |
-| `npm run lint`        | Lint both apps, including the API's layer rule                            |
-| `npm run build`       | Build both apps                                                           |
-| `npm run codegen`     | Generate GraphQL types for the API and the app                            |
-| `npm run db:start`    | Start the Prisma dev database                                             |
-| `npm run db:migrate`  | Apply migrations (and create one after a schema change)                   |
-| `npm run db:generate` | Generate the Prisma client                                                |
-| `npm run db:seed`     | Reset chats and seed test data                                            |
-| `npm run db:setup`    | migrate + generate + seed                                                 |
-| `npm run invite`      | Print a single-use sign-up link                                           |
+| Script                              | What it does                                                              |
+| ----------------------------------- | ------------------------------------------------------------------------- |
+| `npm run dev`                       | API and app in parallel (`dev:api`, `dev:frontend`)                       |
+| `npm run test`                      | Every test; the Postgres contract also runs if `TEST_DATABASE_URL` is set |
+| `npm run e2e`                       | Build, then browser tests in a fresh `msgr_e2e` database (see CLAUDE.md)  |
+| `npm run screenshots`               | Build, then remake this README's pictures in `docs/screenshots`           |
+| `npm run typecheck`                 | Type check both apps (runs codegen first)                                 |
+| `npm run lint`                      | Lint both apps, including the API's layer rule                            |
+| `npm run build`                     | Build both apps                                                           |
+| `npm run codegen`                   | Generate GraphQL types for the API and the app                            |
+| `npm run db:start`                  | Start the Prisma dev database                                             |
+| `npm run db:migrate`                | Apply migrations (and create one after a schema change)                   |
+| `npm run db:generate`               | Generate the Prisma client                                                |
+| `npm run db:seed`                   | Reset chats and seed test data                                            |
+| `npm run db:setup`                  | migrate + generate + seed                                                 |
+| `npm run invite`                    | Print a single-use sign-up link                                           |
+| `npm run reset-password -- <email>` | Give someone who forgot theirs a new, random password                     |
 
 </details>
 
@@ -177,7 +178,7 @@ Read more:
 apps/
 ├── api/
 │   ├── prisma/              # schema, migrations, seed
-│   ├── scripts/             # create-invite (npm run invite)
+│   ├── scripts/             # create-invite, reset-password (npm run …)
 │   └── src/
 │       ├── domain/          # pure types and rules (functional core)
 │       ├── application/     # use cases, ports, DataLoaders
