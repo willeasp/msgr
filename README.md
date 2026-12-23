@@ -22,7 +22,7 @@
 
 ## What it does
 
-- **Invite-only.** Nobody can join without a link from someone already in. **File → Invite a Friend…** makes one; it works once and lasts a week. Whoever joins with it lands in a chat with you, and you get told they joined.
+- **Invite-only.** Nobody can join without a link from someone already in. **File → Invite a Friend…** makes one, to copy, share or have emailed; it works once and lasts a week. Whoever joins with it lands in a chat with you, and you get told they joined.
 - **No passwords.** Give your email, type the code that arrives, and you're in, for 30 days at a time. The code still works if your phone puts Msgr away while you read it.
 - **Direct chats, groups and `#channels`.** Start a chat with anyone from **File → New Chat…** or <kbd>Ctrl</kbd>&nbsp;<kbd>K</kbd>. Make a channel with **File → New Channel…** and bring people in with **Add People…**, or join one from **File → Join Channel…** or by typing `/join #name` in the message box.
 - **Live.** Messages arrive the moment they're sent, and the chat list reorders itself. Yours shows the moment you press Send, the wristwatch beside it until it's there, and the next can follow at once; one that couldn't be sent says so, with Try Again. When the connection drops, the chat's title bar says it's reconnecting, and it catches up once it's back.

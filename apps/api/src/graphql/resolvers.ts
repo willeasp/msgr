@@ -90,6 +90,8 @@ export const resolvers: Resolvers = {
     signUp: (_, _args, ctx) => unwrap(ctx.services.auth.signUp()),
     createInvite: (_, __, ctx) =>
       ctx.services.invites.create(requireViewer(ctx)),
+    emailInvite: async (_, input, ctx) =>
+      unwrap(await ctx.services.invites.email(requireViewer(ctx), input)),
     createSignInLink: (_, { userId }, ctx) => createSignInLink(ctx, userId),
     changeEmail: async (_, { userId, email }, ctx) => {
       const admin = adminOf(ctx);

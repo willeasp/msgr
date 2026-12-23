@@ -1,5 +1,6 @@
 import type { Brand } from './brand.js';
 import { invalidInput, type InvalidInput } from './errors.js';
+import type { Mail } from './mail.js';
 import { err, ok, type Result } from './result.js';
 import { isSecret } from './secret.js';
 import type { Email } from './user.js';
@@ -60,12 +61,6 @@ export const wrongCode = (): InvalidInput =>
     'code',
     'That code is wrong or too old. Check it, or send a new one.'
   );
-
-/** An email's words. Plain text: nothing in it to track, escape or draw wrong. */
-export interface Mail {
-  readonly subject: string;
-  readonly text: string;
-}
 
 /** What a code arrives in: first in the subject, to be read off a phone's lock screen. */
 export const codeMail = (code: EmailCode): Mail => ({

@@ -40,6 +40,11 @@ proved that an account's email was its person's.
   is many times what a few friends need. The mail is plain text, with no link
   and nothing to track. Production doesn't start without the two settings,
   since nobody could sign in; development prints mail in the terminal.
+- **Msgr can email an invite too**, from Invite a Friend…, to someone who isn't
+  here yet, in the inviter's name. That mail does have a link, the invite's own,
+  which opening doesn't spend. Copying and sharing the link stay, and need no
+  mail. Anyone signed in can have it write to anyone, so a person sends six
+  every four hours and an address is sent no more.
 - **An admin's link stays, as the way in when mail isn't.** What was a
   password reset is a **sign-in link**: Special → Send a Sign-In Link…, or
   `npm run sign-in-link`. It signs its person in when they press the button,

@@ -108,6 +108,7 @@ const server = await startServer(
       windowMs: 15 * 60 * 1000,
       clock,
     }),
+    site: config.value.corsOrigin,
     // Six codes per email every four hours: enough for someone whose mail is
     // slow, too few to fill an inbox or the mail service's daily allowance.
     codeThrottle: createMemoryThrottle({

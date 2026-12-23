@@ -30,6 +30,12 @@ an account, so it doesn't tell who's here, and every code that doesn't work is
 refused in the same words. The mail is plain text, with nothing to follow or
 track.
 
+**Invites by email.** Anyone signed in can have Msgr email an invite's link, in
+their name, to someone who isn't here yet; it says so of someone who is, whom
+anyone signed in can search for anyway. Each person can send six every four
+hours, and each address is sent six at most. Whoever reads that mail can join
+with it, as with any invite, but only by proving an email of their own.
+
 **Guessing and flooding.** An email is sent at most six codes every four hours,
 and an invite, which can write to anyone, sends at most six too. That's 30
 guesses at most among a hundred million. What's counted is kept in memory, for at

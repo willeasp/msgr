@@ -400,6 +400,8 @@ export const typeDefs = /* GraphQL */ `
       )
     "A single-use invite from the viewer, valid for a week."
     createInvite: Invite!
+    "Emails an invite's link to someone new, in the viewer's name."
+    emailInvite(code: String!, email: String!): Boolean!
     "A single-use way in for someone else, valid for a day, in place of any they had. Null unless the viewer is one of the server's admins, as Query.admin."
     createSignInLink(userId: ID!): SignInLink
     "Gives someone another email, for the codes they sign in with to go to. Null unless the viewer is an admin, as Query.admin."

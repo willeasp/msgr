@@ -1,5 +1,6 @@
 import type { Brand } from './brand.js';
 import { notFound, type NotFound } from './errors.js';
+import type { Mail } from './mail.js';
 import { err, ok, type Result } from './result.js';
 import { isSecret } from './secret.js';
 import type { UserId } from './user.js';
@@ -32,3 +33,18 @@ export const newInvite = (
   invitedBy,
   expiresAt: new Date(now.getTime() + INVITE_LIFETIME_MS),
 });
+
+/** What an invite's link is emailed in, from whoever `name` is. */
+export const inviteMail = (name: string, link: string): Mail => {
+  // On one line, whatever they call themselves: it's in the subject.
+  const inviter = name.replace(/\s+/g, ' ');
+  return {
+    subject: `${inviter} invited you to Msgr`,
+    text: `${inviter} invited you to Msgr, a small chat for friends. Open this link to join:
+
+${link}
+
+It works once, within a week of being made. If you don't know who this is from, you needn't do anything.
+`,
+  };
+};

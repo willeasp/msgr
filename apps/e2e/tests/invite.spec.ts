@@ -5,6 +5,7 @@ import {
   chatWindow,
   chooseMenu,
   joinByEmail,
+  mailTo,
   signIn,
 } from './support';
 
@@ -36,6 +37,35 @@ test('a used invite link takes whoever joined back to their chats, and tells any
   await stranger.goto(link ?? '');
   await expect(stranger.getByText(SPENT)).toBeVisible();
   await expect(stranger.getByLabel('Name')).toBeHidden();
+});
+
+test('Msgr emails an invite to someone new, who joins from it', async ({
+  page,
+  browser,
+}) => {
+  const email = `rosa-${Date.now()}@example.com`;
+  await signIn(page, 'alice@example.com');
+  await chooseMenu(page, 'File', 'Invite a Friend…');
+  const dialog = page.getByRole('dialog', { name: 'Invite a Friend' });
+  const to = dialog.getByLabel('Or email it to');
+
+  await to.fill('bob@example.com');
+  await to.press('Enter');
+  await expect(dialog.getByRole('alert')).toHaveText(
+    'Bob Smith is here already, with this email'
+  );
+
+  await to.fill(email);
+  await dialog.getByRole('button', { name: 'Send', exact: true }).click();
+  await expect(dialog.getByRole('status')).toContainText(`Emailed to ${email}`);
+
+  const [mail] = await mailTo(email);
+  expect(mail?.subject).toBe('Alice Johnson invited you to Msgr');
+  const link = /^http\S+$/m.exec(mail?.text ?? '')?.[0] ?? '';
+  const rosa = await anotherPerson(browser);
+  await rosa.goto(link);
+  await joinByEmail(rosa, 'Rosa', email);
+  await expect(chatWindow(rosa, 'Alice Johnson')).toBeVisible();
 });
 
 test('a made-up invite link looks spent, and offers a way to sign in', async ({

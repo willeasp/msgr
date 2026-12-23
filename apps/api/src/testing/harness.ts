@@ -16,8 +16,9 @@ import { GIF_PAGE, type Gif, type GifOffset } from '../domain/gif.js';
 import type { LinkPreview } from '../domain/link-preview.js';
 import type { Notification, PushSubscription } from '../domain/push.js';
 import { createScope } from '../application/scope.js';
-import type { CodeRequestId, EmailCode, Mail } from '../domain/email-code.js';
+import type { CodeRequestId, EmailCode } from '../domain/email-code.js';
 import type { InviteCode } from '../domain/invite.js';
+import type { Mail } from '../domain/mail.js';
 import type { SignInLinkCode } from '../domain/sign-in-link.js';
 import { ok, type Result } from '../domain/result.js';
 import type { Email, PasswordHash, User } from '../domain/user.js';
@@ -192,6 +193,7 @@ export function createTestApp(overrides: Partial<Dependencies> = {}) {
     signInLinkCodes: sequentialLinkCodes(),
     emailCodes: sequentialEmailCodes(),
     mailer: recordingMailer().mailer,
+    site: 'https://msgr.example',
     throttle: createMemoryThrottle({ limit: 10, windowMs: 60_000, clock }),
     codeThrottle: createMemoryThrottle({ limit: 6, windowMs: 60_000, clock }),
     linkPreviewer: fakeLinkPreviewer(),

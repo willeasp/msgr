@@ -12,7 +12,6 @@ import type {
   CodeRequest,
   CodeRequestId,
   EmailCode,
-  Mail,
 } from '../domain/email-code.js';
 import type { Unavailable } from '../domain/errors.js';
 import type {
@@ -24,6 +23,7 @@ import type {
 import type { Invite, InviteCode } from '../domain/invite.js';
 import type { LinkPreview } from '../domain/link-preview.js';
 import type { Url } from '../domain/link.js';
+import type { Mail } from '../domain/mail.js';
 import type {
   MediaPart,
   Message,
@@ -379,7 +379,9 @@ export interface Dependencies {
   readonly emailCodes: EmailCodes;
   readonly mailer: Mailer;
   readonly throttle: Throttle;
-  /** Counts codes asked for: each is an email sent, and a few more guesses. */
+  /** The address people open the app at, for the links in its mail. */
+  readonly site: string;
+  /** Counts what's emailed: codes, each a few more guesses too, and invites. */
   readonly codeThrottle: Throttle;
   readonly linkPreviewer: LinkPreviewer;
   /** Null while GIFs are off: the server has no GIPHY_API_KEY. */

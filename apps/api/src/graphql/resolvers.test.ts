@@ -202,9 +202,12 @@ describe('invites', () => {
   it('keeps inviting behind sign-in', async () => {
     const { app } = await world();
 
-    expect(
-      codeOf(await execute(app, 'mutation { createInvite { code } }'))
-    ).toBe('UNAUTHENTICATED');
+    for (const operation of [
+      'mutation { createInvite { code } }',
+      'mutation { emailInvite(code: "any", email: "linus@example.com") }',
+    ]) {
+      expect(codeOf(await execute(app, operation))).toBe('UNAUTHENTICATED');
+    }
   });
 
   it('reports a spent invite as not found, without a cookie', async () => {

@@ -79,7 +79,11 @@ keyboard, notifications, layout) is checked here.
 ## 3. Invites and sign-up
 
 - [ ] **Make an invite:** File → Invite a Friend… shows a link and an expiry date
-      a week out. Copy Link changes to "Copied".
+      a week out. Copy Link changes to "Copied"; on a phone, Share… opens the
+      phone's own sheet.
+- [ ] **Email an invite:** in the same dialog, give an email nobody here has and
+      press Send. The mail (printed where the API runs) is from you by name and
+      has the link. An email someone here has is refused, by their name.
 - [ ] **Join:** open the link in a fresh private window and you see "You're
       invited." Give a new name and email, then the code sent there. You land in
       a chat with whoever invited you, signed in as the new person.

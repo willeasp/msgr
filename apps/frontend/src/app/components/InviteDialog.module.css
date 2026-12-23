@@ -1,0 +1,16 @@
+.form {
+  display: grid;
+  gap: calc(var(--line) * 0.5);
+  margin-top: var(--line);
+}
+
+.row {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  align-items: end;
+  gap: 1ch;
+}
+
+.sent {
+  margin-top: var(--line);
+}
