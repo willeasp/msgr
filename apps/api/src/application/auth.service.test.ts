@@ -5,6 +5,8 @@ import { UserId, type Email } from '../domain/user.js';
 import { createMemoryThrottle } from '../infrastructure/throttle.js';
 import { createJwtTokenService } from '../infrastructure/token-service.js';
 import { newInvite, type InviteCode } from '../domain/invite.js';
+import { mailRefused } from '../domain/mail.js';
+import { err } from '../domain/result.js';
 import {
   createTestApp,
   expectOk,
@@ -99,7 +101,7 @@ describe('signing in with a code', () => {
   });
 
   it('takes no longer when there is someone to write to', async () => {
-    const never = new Promise<void>(() => undefined);
+    const never = new Promise<never>(() => undefined);
     const { fixtures, auth } = mailedApp({ mailer: { send: () => never } });
     await fixtures.user({ name: 'Ada' });
 
@@ -120,6 +122,23 @@ describe('signing in with a code', () => {
       expect(log).toHaveBeenCalledWith('Emailing a code failed', down)
     );
     log.mockRestore();
+  });
+
+  it('says that no mail can go to an address, but not which, nor as an error of ours', async () => {
+    const error = vi.spyOn(console, 'error').mockReturnValue(undefined);
+    const warn = vi.spyOn(console, 'warn').mockReturnValue(undefined);
+    const { fixtures, auth } = mailedApp({
+      mailer: { send: async () => err(mailRefused()) },
+    });
+    await fixtures.user({ name: 'Ada' });
+
+    expectOk(await auth().sendCode({ email: 'ada@example.com' }));
+
+    await vi.waitFor(() =>
+      expect(warn.mock.calls).toEqual([['No mail can go to an address']])
+    );
+    expect(error).not.toHaveBeenCalled();
+    vi.restoreAllMocks();
   });
 
   it('is no use to another browser, which never heard the request', async () => {

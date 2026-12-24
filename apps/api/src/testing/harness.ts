@@ -12,17 +12,22 @@ import type {
   SignInLinkCodes,
   StorageGauge,
 } from '../application/ports.js';
+import type { Config } from '../config.js';
 import type { StorageUsage } from '../domain/storage.js';
 import { GIF_PAGE, type Gif, type GifOffset } from '../domain/gif.js';
 import type { LinkPreview } from '../domain/link-preview.js';
-import type { Notification, PushSubscription } from '../domain/push.js';
+import {
+  pushGone,
+  type Notification,
+  type PushSubscription,
+} from '../domain/push.js';
 import { createScope } from '../application/scope.js';
 import { createSwitchboard } from '../application/switchboard.js';
 import type { CodeRequestId, EmailCode } from '../domain/email-code.js';
 import type { InviteCode } from '../domain/invite.js';
 import type { Mail } from '../domain/mail.js';
 import type { SignInLinkCode } from '../domain/sign-in-link.js';
-import { ok, type Result } from '../domain/result.js';
+import { err, ok, type Result } from '../domain/result.js';
 import type { Email, PasswordHash, User } from '../domain/user.js';
 import { createPubSubCallEvents } from '../infrastructure/call-events.js';
 import { createPubSubChatEvents } from '../infrastructure/chat-events.js';
@@ -42,7 +47,7 @@ export const TEST_JWT_SECRET = 'test-secret-that-is-at-least-32-characters';
 export const APP_ORIGIN = 'http://localhost:4200';
 
 /** What `startServer` needs to know, for one. */
-export const testConfig = {
+export const testConfig: Config = {
   port: 0,
   corsOrigin: APP_ORIGIN,
   jwtSecret: TEST_JWT_SECRET,
@@ -54,6 +59,7 @@ export const testConfig = {
   storageLimit: null,
   giphyKey: null,
   stunUrl: null,
+  telemetry: null,
   mail: null,
 };
 
@@ -109,7 +115,7 @@ export const fakeBrowser = (name: string) =>
     auth: 'a'.repeat(22),
   } as PushSubscription);
 
-/** Records every push instead of sending it; answers 'gone' for the endpoints in `gone`. */
+/** Records every push instead of sending it; those in `gone` have nobody to reach. */
 export function recordingPushSender(gone: readonly string[] = []) {
   const sent: {
     endpoint: string;
@@ -119,7 +125,7 @@ export function recordingPushSender(gone: readonly string[] = []) {
   const sender: PushSender = {
     send: async ({ endpoint }, { notification, unread }) => {
       sent.push({ endpoint, notification, unread });
-      return gone.includes(endpoint) ? 'gone' : 'sent';
+      return gone.includes(endpoint) ? err(pushGone()) : ok('sent');
     },
   };
   return { sender, sent };
@@ -152,7 +158,10 @@ export const codeFor = (requestId: string) => requestId.slice(-8);
 export function recordingMailer() {
   const sent: (Mail & { to: Email })[] = [];
   const mailer: Mailer = {
-    send: async (to, mail) => void sent.push({ to, ...mail }),
+    send: async (to, mail) => {
+      sent.push({ to, ...mail });
+      return ok('sent');
+    },
   };
   return { mailer, sent };
 }
@@ -211,6 +220,7 @@ export function createTestApp(overrides: Partial<Dependencies> = {}) {
     profileEvents: createPubSubProfileEvents(),
     typingEvents: createPubSubTypingEvents(),
     callEvents: createPubSubCallEvents(),
+    countCall: () => undefined,
     clock,
     inviteCodes: sequentialInviteCodes(),
     signInLinkCodes: sequentialLinkCodes(),

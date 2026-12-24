@@ -216,4 +216,77 @@ describe('parseConfig', () => {
       ],
     });
   });
+
+  describe('telemetry', () => {
+    const endpoint = 'https://otlp-gateway-prod-eu-west-2.grafana.net/otlp';
+    const telemetryOf = (env: Record<string, string>) => {
+      const config = parseConfig(env);
+      return config.ok ? config.value.telemetry : config.error;
+    };
+
+    it('is off until it has somewhere to go', () => {
+      expect(telemetryOf({})).toBeNull();
+      expect(
+        telemetryOf({
+          OTEL_EXPORTER_OTLP_ENDPOINT: ' ',
+          OTEL_EXPORTER_OTLP_HEADERS: '',
+        })
+      ).toBeNull();
+    });
+
+    it('reads what Grafana Cloud shows, its space written either way', () => {
+      for (const space of ['%20', ' ']) {
+        expect(
+          telemetryOf({
+            OTEL_EXPORTER_OTLP_ENDPOINT: `${endpoint}/`,
+            OTEL_EXPORTER_OTLP_HEADERS: `Authorization=Basic${space}MTIzOmdsYw==, X-Other=1`,
+            RENDER_GIT_COMMIT: '4407b97c0ffee',
+          })
+        ).toEqual({
+          endpoint,
+          headers: { Authorization: 'Basic MTIzOmdsYw==', 'X-Other': '1' },
+          version: '4407b97',
+        });
+      }
+    });
+
+    it('sends its token only over https, or to this machine', () => {
+      expect(
+        telemetryOf({ OTEL_EXPORTER_OTLP_ENDPOINT: 'http://localhost:4318' })
+      ).toEqual({
+        endpoint: 'http://localhost:4318',
+        headers: {},
+        version: null,
+      });
+      for (const elsewhere of ['http://grafana.example/otlp', 'grafana']) {
+        expect(telemetryOf({ OTEL_EXPORTER_OTLP_ENDPOINT: elsewhere })).toEqual(
+          [
+            'OTEL_EXPORTER_OTLP_ENDPOINT must be an https address, such as https://otlp-gateway-prod-eu-west-2.grafana.net/otlp',
+          ]
+        );
+      }
+    });
+
+    it('says what is wrong with the headers without repeating them', () => {
+      for (const headers of [
+        'glc_secret',
+        'Authorization=%zz',
+        '=glc_secret',
+      ]) {
+        expect(
+          telemetryOf({
+            OTEL_EXPORTER_OTLP_ENDPOINT: endpoint,
+            OTEL_EXPORTER_OTLP_HEADERS: headers,
+          })
+        ).toEqual([
+          'OTEL_EXPORTER_OTLP_HEADERS must be name=value pairs, comma-separated, as Grafana Cloud shows them',
+        ]);
+      }
+      expect(
+        telemetryOf({ OTEL_EXPORTER_OTLP_HEADERS: 'Authorization=glc_secret' })
+      ).toEqual([
+        'OTEL_EXPORTER_OTLP_HEADERS needs OTEL_EXPORTER_OTLP_ENDPOINT: set both, or neither to turn telemetry off',
+      ]);
+    });
+  });
 });

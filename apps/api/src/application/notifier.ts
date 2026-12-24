@@ -48,19 +48,20 @@ export function createNotifier({
       );
     await Promise.all(
       browsers.map(async ({ userId, subscription }) => {
-        try {
-          const outcome = await pushSender.send(subscription, {
-            notification,
-            unread: unread(userId),
-          });
-          if (outcome === 'gone') {
-            await repositories.pushSubscriptions.remove(
-              subscription.endpoint,
-              userId
-            );
-          }
-        } catch (error) {
-          console.error('A push failed', error);
+        const outcome = await pushSender.send(subscription, {
+          notification,
+          unread: unread(userId),
+        });
+        if (outcome.ok) return;
+        if (outcome.error.type === 'PushGone') {
+          await repositories.pushSubscriptions.remove(
+            subscription.endpoint,
+            userId
+          );
+        } else {
+          // Not an error: whoever registers a browser that can't work would
+          // set off an alert.
+          console.warn(`A push failed: ${outcome.error.why}`);
         }
       })
     );

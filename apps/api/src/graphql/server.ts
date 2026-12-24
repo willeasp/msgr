@@ -12,7 +12,7 @@ import {
   validate,
   type DocumentNode,
 } from 'graphql';
-import { CloseCode } from 'graphql-ws';
+import { CloseCode, MessageType } from 'graphql-ws';
 import { useServer } from 'graphql-ws/use/ws';
 import { readdirSync } from 'node:fs';
 import { createServer, type IncomingMessage } from 'node:http';
@@ -26,22 +26,33 @@ import {
   type Context,
   type SessionCookie,
 } from './context.js';
-import { boundedQueries } from './bounded-queries.js';
+import { boundedQueries, PARSE_OPTIONS } from './bounded-queries.js';
 import { serveCalls } from './calls.js';
-import { maskDefect, maskDefects } from './errors.js';
+import { answerFailure, maskDefect, maskDefects } from './errors.js';
 import { serveGiphy } from './gifs.js';
 import { serveMedia } from './media.js';
 import { oneThingPerMutation } from './one-thing-per-mutation.js';
 import { resolvers } from './resolvers.js';
+import { keepableText } from './scalars.js';
 import { typeDefs } from './schema.js';
+import { measureOperations, traceRequests } from './telemetry.js';
 import { serveUpgrades, socketServer } from './upgrades.js';
 
-export const schema = makeExecutableSchema({ typeDefs, resolvers });
+export const schema = makeExecutableSchema({
+  typeDefs,
+  resolvers: { ...keepableText, ...resolvers },
+});
 
 const PATH = '/graphql';
 const COOKIE = 'token';
 /** Subscriptions one socket may hold; the app holds 6. */
 export const MAX_SUBSCRIPTIONS = 20;
+/** Messages of the socket's protocol that a client may not send. */
+const SERVERS_OWN = new Set([
+  MessageType.ConnectionAck,
+  MessageType.Next,
+  MessageType.Error,
+]);
 
 /**
  * Scripts, styles, fonts and connections only from this address; images may
@@ -80,6 +91,7 @@ export async function startServer(
   const app = express();
   const httpServer = createServer(app);
   app.disable('x-powered-by');
+  app.use(traceRequests());
 
   app.use((_, res, next) => {
     res.set({
@@ -106,10 +118,23 @@ export async function startServer(
   });
 
   // Sockets carry subscriptions, a few hundred bytes; messages go over HTTP.
-  const feeds = socketServer(64 * 1024);
+  const feeds = socketServer('feed', 64 * 1024);
   const subscriptions = useServer(
     {
       schema,
+      // Logged by graphql-ws as failures of ours, unless it can't read them,
+      // which closes the socket: what only a server says, and an id too long
+      // for the reason it gives when one is used twice.
+      jsonMessageReviver: (key, value) => {
+        if (
+          key === '' &&
+          (SERVERS_OWN.has(value?.type) ||
+            !/^[\w-]{1,64}$/.test(value?.id ?? '0'))
+        ) {
+          throw new Error('No client says that');
+        }
+        return value;
+      },
       // Browsers always say which site opened a socket. Refuse every site but
       // ours, or any page could open one riding the visitor's session cookie.
       onConnect: async (ctx) => {
@@ -145,9 +170,9 @@ export async function startServer(
         }
         let document: DocumentNode;
         try {
-          document = parse(payload.query);
-        } catch {
-          return undefined; // graphql-ws reports the syntax error itself
+          document = parse(payload.query, PARSE_OPTIONS);
+        } catch (error) {
+          return [error as GraphQLError]; // Or graphql-ws logs it as ours.
         }
         const operation = getOperationAST(document, payload.operationName);
         if (operation?.operation !== 'subscription') {
@@ -185,13 +210,25 @@ export async function startServer(
     ),
   ]);
 
+  // A frame that isn't one is the client's mistake, for which `ws` has closed
+  // the socket already; graphql-ws logs it as ours, so we listen in its place.
+  feeds.on('connection', (socket) => {
+    socket.removeAllListeners('error').on('error', (error) => {
+      if (!('code' in error && String(error.code).startsWith('WS_ERR_'))) {
+        console.error('A socket failed:', error);
+      }
+    });
+  });
+
   const apollo = new ApolloServer<Context>({
     schema,
+    parseOptions: PARSE_OPTIONS,
     validationRules: [oneThingPerMutation, boundedQueries],
     formatError: maskDefects,
     // main.ts stops the server itself, after any migration under way.
     stopOnTerminationSignals: false,
     plugins: [
+      measureOperations(),
       ApolloServerPluginDrainHttpServer({ httpServer }),
       {
         async serverWillStart() {
@@ -251,6 +288,7 @@ export async function startServer(
   serveGiphy(app, deps, sessionOf);
 
   if (config.staticDir) serveApp(app, resolve(config.staticDir));
+  app.use(answerFailure);
 
   await new Promise<void>((done) => httpServer.listen(config.port, done));
   const { port } = httpServer.address() as AddressInfo;
@@ -386,7 +424,12 @@ function cookieValue(
 ): string | undefined {
   for (const pair of header?.split(';') ?? []) {
     const [key, ...value] = pair.trim().split('=');
-    if (key === name) return decodeURIComponent(value.join('='));
+    if (key !== name) continue;
+    try {
+      return decodeURIComponent(value.join('='));
+    } catch {
+      return undefined; // No session of ours is written like that.
+    }
   }
   return undefined;
 }

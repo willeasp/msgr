@@ -1,3 +1,4 @@
+import type { CallOutcome } from '../domain/call.js';
 import type {
   ChannelChat,
   ChannelName,
@@ -23,11 +24,16 @@ import type {
 import type { Invite, InviteCode } from '../domain/invite.js';
 import type { LinkPreview } from '../domain/link-preview.js';
 import type { Url } from '../domain/link.js';
-import type { Mail } from '../domain/mail.js';
+import type { Mail, MailRefused } from '../domain/mail.js';
 import type { MediaPart } from '../domain/media.js';
 import type { Message, MessageId, NewMessage } from '../domain/message.js';
 import type { Page } from '../domain/page.js';
-import type { Push, PushSubscription } from '../domain/push.js';
+import type {
+  Push,
+  PushFailed,
+  PushGone,
+  PushSubscription,
+} from '../domain/push.js';
 import type { Read, Unread, UnreadTotal } from '../domain/read.js';
 import type { Result } from '../domain/result.js';
 import type { SignInLink, SignInLinkCode } from '../domain/sign-in-link.js';
@@ -294,6 +300,9 @@ export interface CallEvents {
   subscribe(recipient: UserId): AsyncIterableIterator<Chat>;
 }
 
+/** Counts a call that's over: how it went, and how long it was from when someone answered. Never whose. */
+export type CountCall = (outcome: CallOutcome, seconds: number) => void;
+
 /** Tells a chat's other participants that someone is writing to it, live. */
 export interface TypingEvents {
   publish(event: Typing, recipients: readonly UserId[]): Promise<void>;
@@ -315,8 +324,10 @@ export interface Watching {
 
 /** Sends one notification to one browser through its push service. */
 export interface PushSender {
-  /** 'gone' when the push service says the browser unsubscribed. Other failures throw. */
-  send(subscription: PushSubscription, push: Push): Promise<'sent' | 'gone'>;
+  send(
+    subscription: PushSubscription,
+    push: Push
+  ): Promise<Result<'sent', PushGone | PushFailed>>;
 }
 
 export type Clock = () => Date;
@@ -356,7 +367,7 @@ export type EmailCodes = () => Pick<CodeRequest, 'id' | 'code'>;
 
 /** Sends an email. Throws if it couldn't be handed over. */
 export interface Mailer {
-  send(to: Email, mail: Mail): Promise<void>;
+  send(to: Email, mail: Mail): Promise<Result<'sent', MailRefused>>;
 }
 
 /** A fresh, unguessable sign-in link code. */
@@ -383,6 +394,7 @@ export interface Ports {
   readonly profileEvents: ProfileEvents;
   readonly typingEvents: TypingEvents;
   readonly callEvents: CallEvents;
+  readonly countCall: CountCall;
   readonly clock: Clock;
   readonly inviteCodes: InviteCodes;
   readonly signInLinkCodes: SignInLinkCodes;

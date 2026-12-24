@@ -13,10 +13,12 @@ import {
   isOver,
   joinCall,
   leaveCall,
+  outcomeOf,
   SEATS,
   startCall,
   stopRinging,
   type Call,
+  type CallNote,
   type Seat,
 } from '../domain/call.js';
 import type { Chat, ChatId } from '../domain/chat.js';
@@ -96,7 +98,7 @@ interface LiveCall {
 }
 
 export function createSwitchboard(ports: Ports) {
-  const { repositories, events, callEvents, clock, stunUrl } = ports;
+  const { repositories, events, callEvents, countCall, clock, stunUrl } = ports;
   const notifier = createNotifier(ports);
   const calls = new Map<ChatId, LiveCall>();
 
@@ -136,18 +138,25 @@ export function createSwitchboard(ports: Ports) {
     live.ringing = null;
   }
 
-  /** Lets go of everything the call holds, closing every line. */
-  function close(live: LiveCall, why: CallEnd | null) {
+  /**
+   * Lets go of everything the call holds, closing every line, and counts it;
+   * null when it's cut short. Answers with the note it leaves, if any.
+   */
+  function close(live: LiveCall, why: CallEnd | null): CallNote | null {
     calls.delete(live.chat.id);
     quiet(live);
     clearInterval(live.beating);
     for (const person of live.people.values()) letGo(person, why);
+    const note = callNote(live.call, clock());
+    countCall(why ? outcomeOf(note) : 'interrupted', note?.seconds ?? 0);
+    return note;
   }
 
   function end(live: LiveCall, why: CallEnd) {
-    close(live, why);
+    const note = close(live, why);
     announce(live);
-    void leaveNote(live).catch((error) =>
+    if (!note) return;
+    void leaveNote(live, note).catch((error) =>
       console.error('A call left no note', error)
     );
   }
@@ -156,9 +165,7 @@ export function createSwitchboard(ports: Ports) {
    * Posts to the chat how long the call was, or that it was missed, and
    * tells whoever missed it.
    */
-  async function leaveNote({ call, chat }: LiveCall) {
-    const note = callNote(call, clock());
-    if (!note) return;
+  async function leaveNote({ call, chat }: LiveCall, note: CallNote) {
     const message = await repositories.messages.append({
       ...callBody(note),
       chatId: chat.id,

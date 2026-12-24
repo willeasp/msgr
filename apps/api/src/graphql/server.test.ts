@@ -1,10 +1,21 @@
 import { randomBytes, randomUUID } from 'node:crypto';
+import { once } from 'node:events';
 import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { brotliCompressSync, deflateRawSync, gzipSync } from 'node:zlib';
-import { createClient, type Client } from 'graphql-ws';
-import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
+import { CloseCode, createClient, type Client } from 'graphql-ws';
+import {
+  afterAll,
+  afterEach,
+  beforeAll,
+  beforeEach,
+  describe,
+  expect,
+  it,
+  vi,
+  type MockInstance,
+} from 'vitest';
 import { WebSocket } from 'ws';
 import {
   byteLength,
@@ -45,6 +56,18 @@ const socketWith = (headers: Record<string, string>) =>
       super(address, protocols, { headers });
     }
   };
+
+const postTo = (
+  { url }: Server,
+  query: string,
+  cookie?: string,
+  variables?: object
+) =>
+  fetch(url, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json', ...(cookie && { cookie }) },
+    body: JSON.stringify({ query, variables }),
+  });
 
 const SCRIPT = 'console.log("msgr")';
 
@@ -101,14 +124,7 @@ describe('server', () => {
   let ada: User;
 
   const post = (query: string, cookie?: string, variables?: object) =>
-    fetch(server.url, {
-      method: 'POST',
-      headers: {
-        'content-type': 'application/json',
-        ...(cookie && { cookie }),
-      },
-      body: JSON.stringify({ query, variables }),
-    });
+    postTo(server, query, cookie, variables);
 
   beforeAll(async () => {
     ada = await app.fixtures.user({
@@ -566,22 +582,6 @@ describe('server', () => {
     }
   });
 
-  it('closes a WebSocket that sends more than a subscription needs', async () => {
-    const socket = new WebSocket(
-      server.url.replace(/^http/, 'ws'),
-      'graphql-transport-ws',
-      { headers: { origin: APP_ORIGIN } }
-    );
-    await new Promise((resolve) => socket.once('open', resolve));
-    const closed = new Promise<number>((resolve) =>
-      socket.once('close', resolve)
-    );
-
-    socket.send('x'.repeat(256 * 1024));
-
-    expect(await closed).toBe(1009);
-  });
-
   it('answers a ping of the protocol’s own, as it owes one', async () => {
     const socket = new WebSocket(
       server.url.replace(/^http/, 'ws'),
@@ -900,6 +900,163 @@ describe('the built app, compressed', () => {
   });
 });
 
+// Its words are the client's, and anyone could fill the log, or mail an alert.
+describe('what a client gets wrong is answered, and never logged:', () => {
+  let server: Server;
+  let client: Client;
+  let logged: MockInstance<typeof console.error>;
+
+  beforeAll(async () => {
+    // As it runs for real: Express logs nothing in a test.
+    vi.stubEnv('NODE_ENV', 'production');
+    server = await startServer(createTestApp().deps, {
+      ...testConfig,
+      staticDir: builtApp(),
+    });
+  });
+  afterAll(async () => {
+    vi.unstubAllEnvs();
+    await server.stop();
+  });
+  beforeEach(() => {
+    logged = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    client = createClient({
+      url: server.url.replace(/^http/, 'ws'),
+      webSocketImpl: socketWith({ cookie: 'token=%zz' }),
+    });
+  });
+  afterEach(async () => {
+    await client.dispose();
+    const calls = logged.mock.calls;
+    logged.mockRestore();
+    expect(calls).toEqual([]);
+  });
+
+  /** Over HTTP. */
+  const ask = async (query: string, variables?: object) => {
+    const answer = await postTo(server, query, undefined, variables);
+    return { status: answer.status, body: await answer.json() };
+  };
+  /** Over the socket. */
+  const subscribe = (query: string, variables?: Record<string, unknown>) =>
+    client.iterate({ query, variables }).next();
+  /** A socket that speaks the protocol by hand. */
+  const socket = async () => {
+    const opened = new WebSocket(
+      server.url.replace(/^http/, 'ws'),
+      'graphql-transport-ws'
+    );
+    await once(opened, 'open');
+    return opened;
+  };
+
+  it('a file that isn’t there, and an address that isn’t one', async () => {
+    const site = server.url.replace(/\/graphql$/, '');
+    for (const [path, status] of [
+      ['/assets/index-gone.js', 404],
+      ['/assets/%zz', 400],
+    ] as const) {
+      const answer = await fetch(`${site}${path}`);
+      expect(answer.status).toBe(status);
+      expect(await answer.text()).toBe('');
+    }
+  });
+
+  it('a query that can’t be read', async () => {
+    await expect(subscribe('{ "not a field" }')).rejects.toMatchObject([
+      { message: expect.stringMatching(/^Syntax Error/) },
+    ]);
+  });
+
+  it.each([
+    ['read', '{a'.repeat(7_000)],
+    ['checked', `subscription {${'...{'.repeat(6_000)}a${'}'.repeat(6_001)}`],
+  ])(
+    'a query nested until the stack overflows as it’s %s',
+    async (_, query) => {
+      const errors = [{ message: expect.stringContaining('1000 tokens') }];
+      await expect(subscribe(query)).rejects.toMatchObject(errors);
+      expect(await ask(query)).toMatchObject({ status: 400, body: { errors } });
+    }
+  );
+
+  it.each([
+    ['something else', { not: 'text' }],
+    ['a NUL, which Postgres can’t hold', 'a\0b'],
+    ['half a character, which Prisma can’t send', '\ud83d'],
+  ])('text or an id that is %s', async (_, sent) => {
+    const errors = [{ extensions: { code: 'BAD_USER_INPUT' } }];
+    expect(
+      await ask(
+        'mutation ($email: String!) { login(email: $email, password: "x") { token } }',
+        { email: sent }
+      )
+    ).toMatchObject({ body: { errors } });
+    expect(
+      await subscribe('subscription ($chat: ID!) { watching(chatId: $chat) }', {
+        chat: sent,
+      })
+    ).toMatchObject({ value: { errors } });
+  });
+
+  it('the same text written in the query itself', async () => {
+    expect(
+      await ask(
+        'mutation { login(email: "a\\u0000b", password: "x") { token } }'
+      )
+    ).toMatchObject({ status: 400 });
+  });
+
+  it('what only a server says', async () => {
+    const mistaken = await socket();
+    mistaken.send('{"type":"connection_ack"}');
+    const [code] = await once(mistaken, 'close');
+    expect(code).toBe(CloseCode.BadRequest);
+  });
+
+  it('two subscriptions under one id, too long to be told of', async () => {
+    const mistaken = await socket();
+    mistaken.send('{"type":"connection_init"}');
+    await once(mistaken, 'message');
+    const subscription = JSON.stringify({
+      type: 'subscribe',
+      id: 'x'.repeat(200),
+      payload: { query: 'subscription { messageReceived { id } }' },
+    });
+    mistaken.send(subscription);
+    mistaken.send(subscription);
+    const [code] = await once(mistaken, 'close');
+    expect(code).toBe(CloseCode.BadRequest);
+  });
+
+  it('more than a subscription needs', async () => {
+    const mistaken = await socket();
+    mistaken.send('x'.repeat(256 * 1024));
+    const [code] = await once(mistaken, 'close');
+    expect(code).toBe(1009);
+  });
+
+  it('never reading the answers, which would fill the memory: it’s let go', async () => {
+    const rude = await socket();
+    rude.on('error', () => undefined);
+    rude.send('{"type":"connection_init"}');
+    await once(rude, 'message');
+    const gone = once(rude, 'close');
+    rude.pause();
+    // Each comes back whole, until the network holds no more.
+    const ping = JSON.stringify({
+      type: 'ping',
+      payload: { said: 'x'.repeat(30_000) },
+    });
+    while (rude.readyState === WebSocket.OPEN) {
+      await new Promise((written) => rude.send(ping, written));
+    }
+    rude.resume();
+    const [code] = await gone;
+    expect(code).toBe(1006); // Cut off, without a goodbye.
+  });
+});
+
 describe("a defect's own words", () => {
   it('stay on the server, logged, while the client hears only that something went wrong', async () => {
     const app = createTestApp();
@@ -915,14 +1072,9 @@ describe("a defect's own words", () => {
     try {
       const token = await app.tokenFor(ada);
       const ask = (query: string) =>
-        fetch(server.url, {
-          method: 'POST',
-          headers: {
-            'content-type': 'application/json',
-            cookie: `token=${token}`,
-          },
-          body: JSON.stringify({ query }),
-        }).then((response) => response.json());
+        postTo(server, query, `token=${token}`).then((response) =>
+          response.json()
+        );
 
       expect(await ask('{ chats { id } }')).toEqual({
         data: null,

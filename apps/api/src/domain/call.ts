@@ -122,6 +122,16 @@ export function callNote(call: Call, now: Date): CallNote | null {
   return { seconds: Math.max(1, Math.round(lasted / 1000)), missedBy };
 }
 
+/**
+ * How a call went: someone joined whoever started it, it rang in vain, it
+ * didn't ring and nobody came, or the server stopped while it was on.
+ */
+export type CallOutcome = 'answered' | 'missed' | 'alone' | 'interrupted';
+
+/** How a call that ended by itself went, by the note it left. */
+export const outcomeOf = (note: CallNote | null): CallOutcome =>
+  !note ? 'alone' : note.seconds === null ? 'missed' : 'answered';
+
 /** What a note says: "Missed call", "Call, 48 sec", "Call, 12 min" or "Call, 1 hr 5 min". */
 export function noteWords({ seconds }: Pick<CallNote, 'seconds'>): string {
   if (seconds === null) return 'Missed call';

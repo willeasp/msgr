@@ -36,6 +36,19 @@ export interface Config {
   readonly giphyKey: string | null;
   /** Where callers learn their own addresses, from `STUN_URL`; null for nowhere: then only those on one network reach each other directly. */
   readonly stunUrl: string | null;
+  /**
+   * Where metrics, traces and logs go (ADR 0022), from OpenTelemetry's own
+   * `OTEL_EXPORTER_OTLP_ENDPOINT` and `OTEL_EXPORTER_OTLP_HEADERS`; null keeps
+   * them to this process.
+   */
+  readonly telemetry: {
+    /** The address each signal's own path (`/v1/traces`, …) goes after. */
+    readonly endpoint: string;
+    /** What lets us in there, such as `Authorization`. */
+    readonly headers: Readonly<Record<string, string>>;
+    /** The release running, as its commit; null when the host doesn't say. */
+    readonly version: string | null;
+  } | null;
 }
 
 const SESSION_TTL_SECONDS = 30 * 24 * 60 * 60;
@@ -153,6 +166,7 @@ export function parseConfig(
       'STUN_URL must look like stun:stun.example.com:3478, or be empty for none'
     );
   }
+  const telemetry = parseTelemetry(env, problems);
 
   if (problems.length > 0) return err(problems);
   return ok({
@@ -182,5 +196,65 @@ export function parseConfig(
     storageLimit: limitMb === null ? null : Math.round(limitMb * 1024 * 1024),
     giphyKey,
     stunUrl,
+    telemetry,
   });
 }
+
+/** Never repeats a header in a problem: it holds the token. */
+function parseTelemetry(
+  env: Readonly<Record<string, string | undefined>>,
+  problems: string[]
+): Config['telemetry'] {
+  const endpoint = env['OTEL_EXPORTER_OTLP_ENDPOINT']?.trim() ?? '';
+  const rawHeaders = env['OTEL_EXPORTER_OTLP_HEADERS']?.trim() ?? '';
+  if (!endpoint) {
+    if (rawHeaders) {
+      problems.push(
+        'OTEL_EXPORTER_OTLP_HEADERS needs OTEL_EXPORTER_OTLP_ENDPOINT: set both, or neither to turn telemetry off'
+      );
+    }
+    return null;
+  }
+  // Its token travels with every export, so never in the clear, except to a
+  // Grafana on this very machine.
+  const url = URL.canParse(endpoint) ? new URL(endpoint) : null;
+  if (
+    url?.protocol !== 'https:' &&
+    !(url?.protocol === 'http:' && LOOPBACK.has(url.hostname))
+  ) {
+    problems.push(
+      'OTEL_EXPORTER_OTLP_ENDPOINT must be an https address, such as https://otlp-gateway-prod-eu-west-2.grafana.net/otlp'
+    );
+  }
+  // `Authorization=Basic%20abc==`, comma-separated, as Grafana Cloud shows it.
+  const headers: Record<string, string> = {};
+  for (const pair of rawHeaders.split(',')) {
+    if (!pair.trim()) continue;
+    const [first = '', ...rest] = pair.split('=');
+    const name = decoded(first);
+    const value = decoded(rest.join('='));
+    if (!/^[A-Za-z0-9-]+$/.test(name) || !/^[\x20-\x7e]+$/.test(value)) {
+      problems.push(
+        'OTEL_EXPORTER_OTLP_HEADERS must be name=value pairs, comma-separated, as Grafana Cloud shows them'
+      );
+      break;
+    }
+    headers[name] = value;
+  }
+  return {
+    endpoint: endpoint.replace(/\/+$/, ''),
+    headers,
+    version: env['RENDER_GIT_COMMIT']?.slice(0, 7) || null,
+  };
+}
+
+const LOOPBACK = new Set(['localhost', '127.0.0.1', '[::1]']);
+
+/** Percent-decoded and trimmed; empty when it can't be, for the check after it. */
+const decoded = (text: string): string => {
+  try {
+    return decodeURIComponent(text).trim();
+  } catch {
+    return '';
+  }
+};

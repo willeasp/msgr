@@ -1,5 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import type { Chat } from '../domain/chat.js';
+import { pushFailed } from '../domain/push.js';
+import { err } from '../domain/result.js';
 import type { User } from '../domain/user.js';
 import {
   createTestApp,
@@ -8,7 +10,7 @@ import {
 } from '../testing/harness.js';
 import { keptMessage, newMessage } from '../testing/messages.js';
 import { createNotifier } from './notifier.js';
-import type { Dependencies } from './ports.js';
+import type { Dependencies, PushSender } from './ports.js';
 
 async function team(overrides: Partial<Dependencies> = {}) {
   const push = recordingPushSender([browser('grace-old-phone').endpoint]);
@@ -103,23 +105,30 @@ describe('notifying about a message', () => {
     ]);
   });
 
-  it('never fails because a push did', async () => {
-    const quiet = vi
+  it('says that a push failed, but not as an error of ours, unless it is one', async () => {
+    const warned = vi
+      .spyOn(console, 'warn')
+      .mockImplementation(() => undefined);
+    const logged = vi
       .spyOn(console, 'error')
       .mockImplementation(() => undefined);
-    const { notifier, ada, chat, message } = await team({
-      pushSender: {
-        send: async () => {
-          throw new Error('push service down');
-        },
-      },
-    });
+    const notified = async (send: PushSender['send']) => {
+      const { notifier, ada, chat, message } = await team({
+        pushSender: { send },
+      });
+      await notifier.message(message(ada, 'hi'), chat, ada);
+    };
 
-    await expect(
-      notifier.message(message(ada, 'hi'), chat, ada)
-    ).resolves.toBeUndefined();
-    expect(quiet).toHaveBeenCalled();
-    quiet.mockRestore();
+    await notified(async () => err(pushFailed('its service answered 403')));
+    expect(warned).toHaveBeenCalledWith(
+      'A push failed: its service answered 403'
+    );
+    expect(logged).not.toHaveBeenCalled();
+
+    await notified(() => Promise.reject(new Error('No VAPID key')));
+    expect(logged).toHaveBeenCalledOnce();
+    warned.mockRestore();
+    logged.mockRestore();
   });
 
   it('still notifies when the unread count fails, leaving the badge be', async () => {

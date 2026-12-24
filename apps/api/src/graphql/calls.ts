@@ -6,6 +6,7 @@ import {
   LINE_CLOSED,
   MAX_PACKET,
   opened,
+  type CallEnd,
   type CallSignal,
 } from '@msgr/media';
 import type { RawData, WebSocket } from 'ws';
@@ -14,13 +15,8 @@ import type { Joined, Line, Place } from '../application/switchboard.js';
 import { CallSaid, Seat } from '../domain/call.js';
 import type { User } from '../domain/user.js';
 import { createContext, noCookie } from './context.js';
-import {
-  BEHIND,
-  isDeaf,
-  refuse,
-  socketServer,
-  type Upgrade,
-} from './upgrades.js';
+import { measureLines } from './telemetry.js';
+import { BEHIND, refuse, socketServer, type Upgrade } from './upgrades.js';
 
 /*
  * A line to a call (ADR 0020): a WebSocket at /calls/:callId, behind the
@@ -55,7 +51,8 @@ export function serveCalls(
   tokenOf: (request: IncomingMessage) => string | undefined,
   isOurs: (request: IncomingMessage) => boolean
 ): Upgrade {
-  const sockets = socketServer(MAX_SAID);
+  const sockets = socketServer('call', MAX_SAID);
+  const measured = measureLines();
 
   async function admit(
     request: IncomingMessage,
@@ -78,7 +75,7 @@ export function serveCalls(
       // listens for, such as a frame too long, ends the whole process.
       socket.on('error', () => socket.terminate());
       sockets.emit('connection', socket, request);
-      const line = lineOver(socket);
+      const line = lineOver(socket, measured);
       if (url.searchParams.get('version') !== String(CALL_VERSION)) {
         return line.close('outdated');
       }
@@ -138,8 +135,7 @@ export function serveCalls(
     });
     socket.on('close', (code) => {
       forget();
-      const left = code === LINE_CLOSED.done || code === LINE_CLOSED.gone;
-      closed = (its) => (left ? its.hangUp() : its.lost());
+      closed = (its) => (hungUp(code) ? its.hangUp() : its.lost());
       if (place) closed(place);
     });
     joining.then(
@@ -166,21 +162,39 @@ export function serveCalls(
   };
 }
 
-export const lineOver = (
-  socket: Pick<WebSocket, 'bufferedAmount' | 'send' | 'close' | 'terminate'>
-): Line => ({
-  say(signal: CallSignal) {
-    if (!isDeaf(socket)) socket.send(JSON.stringify(signal));
-  },
-  pass(seat, packet) {
-    if (socket.bufferedAmount < BEHIND) socket.send(addressed(seat, packet));
-  },
-  close(why) {
-    if (why) socket.close(LINE_CLOSED.over, why);
-    // Whoever lost it may not hear a goodbye; whoever can comes back.
-    else socket.close(1012);
-  },
-});
+/**
+ * A line over the socket. It's counted once it closes, by what we said or else
+ * as its page did, and so is each packet that isn't dropped.
+ */
+export function lineOver(
+  socket: Pick<WebSocket, 'bufferedAmount' | 'send' | 'close' | 'once'>,
+  measured: ReturnType<typeof measureLines>
+): Line {
+  let said: CallEnd | null = null;
+  socket.once('close', (code: number) =>
+    measured.closed(said ?? (hungUp(code) ? 'left' : 'lost'))
+  );
+  return {
+    say(signal: CallSignal) {
+      socket.send(JSON.stringify(signal));
+    },
+    pass(seat, packet) {
+      if (socket.bufferedAmount >= BEHIND) return;
+      socket.send(addressed(seat, packet));
+      measured.passed(packet.length);
+    },
+    close(why) {
+      said ??= why;
+      if (why) socket.close(LINE_CLOSED.over, why);
+      // Whoever lost it may not hear a goodbye; whoever can comes back.
+      else socket.close(1012);
+    },
+  };
+}
+
+/** Whether a page closed its line with this because its person has gone. */
+const hungUp = (code: number) =>
+  code === LINE_CLOSED.done || code === LINE_CLOSED.gone;
 
 function saidIn(bytes: Buffer): CallSaid | null {
   try {
