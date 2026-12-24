@@ -6,6 +6,8 @@ import { GiphyMedia, type Gif } from '../domain/gif.js';
 import type { Url } from '../domain/link.js';
 import type { Email, User } from '../domain/user.js';
 import {
+  recordingMailer,
+  codeFor,
   createTestApp,
   expectOk,
   fakeBrowser,
@@ -136,18 +138,27 @@ describe('authentication', () => {
 });
 
 describe('invites', () => {
-  const SIGN_UP = `
-    mutation ($code: String!) {
-      signUp(input: {
-        inviteCode: $code
-        name: "Margaret"
-        email: "margaret@example.com"
-        password: "apollo-guidance"
-      }) { token user { name } chat { title } }
+  const JOIN = `
+    mutation ($input: JoinInput!) {
+      join(input: $input) { token user { name } chat { title } }
     }
   `;
+  /** Margaret joins with an invite, by the code emailed to her. */
+  const join = async (app: TestApp, inviteCode: string) => {
+    const joining = { inviteCode, name: 'Margaret' };
+    const asked = await execute(
+      app,
+      'mutation ($input: SendCodeInput!) { sendCode(input: $input) }',
+      { variables: { input: { email: 'margaret@example.com', joining } } }
+    );
+    if (asked.errors) return asked;
+    const requestId = asked.data?.['sendCode'] as string;
+    return execute(app, JOIN, {
+      variables: { input: { ...joining, requestId, code: codeFor(requestId) } },
+    });
+  };
 
-  it('lets a member invite someone, who signs up into a session cookie', async () => {
+  it('lets a member invite someone, who joins into a session cookie', async () => {
     const { app, ada } = await world();
 
     const invite = await execute(
@@ -156,18 +167,18 @@ describe('invites', () => {
       { as: ada }
     );
     const code = (invite.data?.['createInvite'] as { code: string }).code;
-    const signUp = await execute(app, SIGN_UP, { variables: { code } });
+    const joined = await join(app, code);
 
     expect(invite.data?.['createInvite']).toEqual({
       code,
       expiresAt: expect.any(String),
     });
-    expect(signUp.data?.['signUp']).toMatchObject({
+    expect(joined.data?.['join']).toMatchObject({
       user: { name: 'Margaret' },
       chat: { title: 'Ada' },
     });
-    expect(signUp.cookie.set).toHaveBeenCalledWith(
-      (signUp.data?.['signUp'] as { token: string }).token
+    expect(joined.cookie.set).toHaveBeenCalledWith(
+      (joined.data?.['join'] as { token: string }).token
     );
   });
 
@@ -182,7 +193,7 @@ describe('invites', () => {
       )
     );
 
-    await execute(app, SIGN_UP, { variables: { code } });
+    await join(app, code);
 
     expect(await toAda).toEqual({
       data: {
@@ -198,17 +209,20 @@ describe('invites', () => {
   it('keeps inviting behind sign-in', async () => {
     const { app } = await world();
 
-    expect(
-      codeOf(await execute(app, 'mutation { createInvite { code } }'))
-    ).toBe('UNAUTHENTICATED');
+    for (const operation of [
+      'mutation { createInvite { code } }',
+      'mutation { emailInvite(email: "linus@example.com") }',
+    ]) {
+      expect(codeOf(await execute(app, operation))).toBe('UNAUTHENTICATED');
+    }
   });
 
   it('reports a spent invite as not found, without a cookie', async () => {
     const { app, ada } = await world();
     const { code } = await app.services().invites.create(ada);
-    await execute(app, SIGN_UP, { variables: { code } });
+    await join(app, code);
 
-    const again = await execute(app, SIGN_UP, { variables: { code } });
+    const again = await join(app, code);
 
     expect(codeOf(again)).toBe('NOT_FOUND');
     expect(again.cookie.set).not.toHaveBeenCalled();
@@ -223,63 +237,170 @@ describe('invites', () => {
       });
 
     expect((await ask()).data).toEqual({ inviteRedeemable: true });
-    await execute(app, SIGN_UP, { variables: { code } });
+    await join(app, code);
     expect((await ask()).data).toEqual({ inviteRedeemable: false });
+  });
+
+  it('tells whoever holds an emailed invite which email it lets in', async () => {
+    const mail = recordingMailer();
+    const { app, ada } = await world({ mailer: mail.mailer });
+    const open = await app.services().invites.create(ada);
+    const { data } = await execute(
+      app,
+      'mutation { emailInvite(email: " Rosa@example.com") }',
+      { as: ada }
+    );
+    expect(data).toEqual({ emailInvite: 'rosa@example.com' });
+    const emailed = /invite\/(\S+)/.exec(mail.sent[0]?.text ?? '')?.[1] ?? '';
+
+    for (const [code, email] of [
+      [emailed, 'rosa@example.com'],
+      [open.code, null],
+      ['made-up', null],
+    ]) {
+      const asked = await execute(
+        app,
+        'query ($code: String!) { inviteEmail(code: $code) }',
+        { variables: { code } }
+      );
+      expect(asked.data).toEqual({ inviteEmail: email });
+    }
   });
 });
 
-describe('password resets', () => {
-  const CREATE = `mutation ($userId: ID!) {
-    createPasswordReset(userId: $userId) { code expiresAt }
+describe('codes by email', () => {
+  it('sign someone in, and keep their session in the cookie', async () => {
+    const { app, ada } = await world();
+    const asked = await execute(
+      app,
+      'mutation ($input: SendCodeInput!) { sendCode(input: $input) }',
+      { variables: { input: { email: ada.email } } }
+    );
+    const requestId = asked.data?.['sendCode'] as string;
+    const signIn = (code: string) =>
+      execute(
+        app,
+        `mutation ($input: SignInInput!) {
+          signIn(input: $input) { token user { name } }
+        }`,
+        { variables: { input: { requestId, code } } }
+      );
+
+    const wrong = await signIn('99999999');
+    const right = await signIn(codeFor(requestId));
+
+    expect(codeOf(wrong)).toBe('BAD_USER_INPUT');
+    expect(wrong.cookie.set).not.toHaveBeenCalled();
+    const session = right.data?.['signIn'] as { token: string };
+    expect(session).toMatchObject({ user: { name: 'Ada' } });
+    expect(right.cookie.set).toHaveBeenCalledWith(session.token);
+  });
+});
+
+describe("changing someone's email", () => {
+  const CHANGE = `mutation ($userId: ID!) {
+    changeEmail(userId: $userId, email: "hopper@example.com") { name email }
   }`;
-  const RESET = `mutation ($code: String!, $password: String!) {
-    resetPassword(code: $code, password: $password) { token user { name } }
+
+  it('is for an admin, and nobody else, signed in or not', async () => {
+    const { app, ada, grace } = await world({
+      admins: ['ada@example.com' as Email],
+    });
+    const variables = { userId: grace.id };
+    const save = vi.spyOn(app.deps.repositories.users, 'saveEmail');
+
+    for (const as of [grace, undefined]) {
+      expect((await execute(app, CHANGE, { as, variables })).data).toEqual({
+        changeEmail: null,
+      });
+    }
+    expect(save).not.toHaveBeenCalled();
+
+    expect((await execute(app, CHANGE, { as: ada, variables })).data).toEqual({
+      changeEmail: { name: grace.name, email: 'hopper@example.com' },
+    });
+  });
+});
+
+describe('sign-in links', () => {
+  const CREATE = `mutation ($userId: ID!) {
+    createSignInLink(userId: $userId) { code expiresAt }
+  }`;
+  const USE = `mutation ($code: String!) {
+    useSignInLink(code: $code) { token user { name } }
   }`;
   const adaRuns = () => world({ admins: ['ada@example.com' as Email] });
 
-  it('let an admin send someone a link that signs them in with a new password', async () => {
+  it('let an admin send someone a way in', async () => {
     const { app, ada, grace } = await adaRuns();
 
     const made = await execute(app, CREATE, {
       as: ada,
       variables: { userId: grace.id },
     });
-    const { code } = made.data?.['createPasswordReset'] as { code: string };
+    const { code } = made.data?.['createSignInLink'] as { code: string };
     const whose = await execute(
       app,
-      'query ($code: String!) { passwordResetUser(code: $code) { name email } }',
+      'query ($code: String!) { signInLinkUser(code: $code) { name email } }',
       { variables: { code } }
     );
-    const reset = await execute(app, RESET, {
-      variables: { code, password: 'nanoseconds' },
-    });
+    const used = await execute(app, USE, { variables: { code } });
 
-    expect(whose.data?.['passwordResetUser']).toEqual({
+    expect(whose.data?.['signInLinkUser']).toEqual({
       name: grace.name,
       email: grace.email,
     });
-    const session = reset.data?.['resetPassword'] as { token: string };
+    const session = used.data?.['useSignInLink'] as { token: string };
     expect(session).toMatchObject({ user: { name: grace.name } });
-    expect(reset.cookie.set).toHaveBeenCalledWith(session.token);
-    const again = await execute(app, RESET, {
-      variables: { code, password: 'nanoseconds' },
-    });
+    expect(used.cookie.set).toHaveBeenCalledWith(session.token);
+    const again = await execute(app, USE, { variables: { code } });
     expect(codeOf(again)).toBe('NOT_FOUND');
     expect(again.cookie.set).not.toHaveBeenCalled();
   });
 
   it('are made by nobody but an admin, signed in or not', async () => {
     const { app, ada, grace } = await adaRuns();
-    const save = vi.spyOn(app.deps.repositories.passwordResets, 'save');
+    const save = vi.spyOn(app.deps.repositories.signInLinks, 'save');
 
     for (const as of [grace, undefined]) {
-      const made = await execute(app, CREATE, {
-        as,
-        variables: { userId: ada.id },
-      });
-      expect(made.data).toEqual({ createPasswordReset: null });
+      for (const field of ['createSignInLink', 'createPasswordReset']) {
+        const made = await execute(
+          app,
+          `mutation ($userId: ID!) { ${field}(userId: $userId) { code } }`,
+          { as, variables: { userId: ada.id } }
+        );
+        expect(made.data).toEqual({ [field]: null });
+      }
     }
     expect(save).not.toHaveBeenCalled();
+  });
+
+  it('still work for an app from when they reset a password', async () => {
+    const { app, ada, grace } = await adaRuns();
+
+    const made = await execute(
+      app,
+      'mutation ($id: ID!) { createPasswordReset(userId: $id) { code } }',
+      { as: ada, variables: { id: grace.id } }
+    );
+    const { code } = made.data?.['createPasswordReset'] as { code: string };
+    const whose = await execute(
+      app,
+      'query ($code: String!) { passwordResetUser(code: $code) { name } }',
+      { variables: { code } }
+    );
+    const used = await execute(
+      app,
+      `mutation ($code: String!) {
+        resetPassword(code: $code, password: "nanoseconds") { user { name } }
+      }`,
+      { variables: { code } }
+    );
+
+    expect(whose.data?.['passwordResetUser']).toEqual({ name: grace.name });
+    expect(used.data?.['resetPassword']).toEqual({
+      user: { name: grace.name },
+    });
   });
 });
 
@@ -443,7 +564,7 @@ describe('throttling', () => {
 
     expect(codeOf(result)).toBe('TOO_MANY_REQUESTS');
     expect(result.errors?.[0]?.message).toBe(
-      'Too many attempts. Wait a few minutes and try again.'
+      'Too many attempts. Wait a while and try again.'
     );
   });
 });

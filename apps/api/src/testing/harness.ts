@@ -1,13 +1,15 @@
 import type {
   Clock,
   Dependencies,
+  EmailCodes,
   Ports,
   Giphy,
   InviteCodes,
   LinkPreviewer,
+  Mailer,
   PasswordHasher,
   PushSender,
-  ResetCodes,
+  SignInLinkCodes,
   StorageGauge,
 } from '../application/ports.js';
 import type { Config } from '../config.js';
@@ -17,10 +19,12 @@ import type { LinkPreview } from '../domain/link-preview.js';
 import type { Notification, PushSubscription } from '../domain/push.js';
 import { createScope } from '../application/scope.js';
 import { createSwitchboard } from '../application/switchboard.js';
+import type { CodeRequestId, EmailCode } from '../domain/email-code.js';
 import type { InviteCode } from '../domain/invite.js';
-import type { ResetCode } from '../domain/password-reset.js';
+import type { Mail } from '../domain/mail.js';
+import type { SignInLinkCode } from '../domain/sign-in-link.js';
 import { ok, type Result } from '../domain/result.js';
-import type { PasswordHash, User } from '../domain/user.js';
+import type { Email, PasswordHash, User } from '../domain/user.js';
 import { createPubSubCallEvents } from '../infrastructure/call-events.js';
 import { createPubSubChatEvents } from '../infrastructure/chat-events.js';
 import { createPubSubProfileEvents } from '../infrastructure/profile-events.js';
@@ -52,13 +56,13 @@ export const testConfig: Config = {
   giphyKey: null,
   stunUrl: null,
   telemetry: null,
+  mail: null,
 };
 
 /** A hasher without bcrypt's cost: the "digest" is just a prefixed password. */
 export const fakeHash = (password: string) =>
   `fake-hash:${password}` as PasswordHash;
 export const fakePasswordHasher: PasswordHasher = {
-  hash: async (password) => fakeHash(password),
   verify: async (password, hash) => hash === fakeHash(password),
 };
 
@@ -134,10 +138,31 @@ export function sequentialInviteCodes(): InviteCodes {
   return () => `invite${String(++issued).padStart(16, '0')}` as InviteCode;
 }
 
-/** Valid, predictable password reset codes: `reset00000000000000001`, then `…02`. */
-export function sequentialResetCodes(): ResetCodes {
+/** Valid, predictable requests: `request000000000000001` and `00000001`, then `…02`. */
+export function sequentialEmailCodes(): EmailCodes {
   let issued = 0;
-  return () => `reset${String(++issued).padStart(17, '0')}` as ResetCode;
+  return () => ({
+    id: `request${String(++issued).padStart(15, '0')}` as CodeRequestId,
+    code: String(issued).padStart(8, '0') as EmailCode,
+  });
+}
+
+/** The code `sequentialEmailCodes` made for a request: its number. */
+export const codeFor = (requestId: string) => requestId.slice(-8);
+
+/** Records every email instead of sending it. */
+export function recordingMailer() {
+  const sent: (Mail & { to: Email })[] = [];
+  const mailer: Mailer = {
+    send: async (to, mail) => void sent.push({ to, ...mail }),
+  };
+  return { mailer, sent };
+}
+
+/** Valid, predictable sign-in link codes: `link000000000000000001`, then `…02`. */
+export function sequentialLinkCodes(): SignInLinkCodes {
+  let issued = 0;
+  return () => `link${String(++issued).padStart(18, '0')}` as SignInLinkCode;
 }
 
 /** Starts at `start` and advances one second per reading, so ordering is deterministic. */
@@ -190,8 +215,13 @@ export function createTestApp(overrides: Partial<Dependencies> = {}) {
     callEvents: createPubSubCallEvents(),
     clock,
     inviteCodes: sequentialInviteCodes(),
-    resetCodes: sequentialResetCodes(),
+    signInLinkCodes: sequentialLinkCodes(),
+    emailCodes: sequentialEmailCodes(),
+    mailer: recordingMailer().mailer,
+    site: 'https://msgr.example',
     throttle: createMemoryThrottle({ limit: 10, windowMs: 60_000, clock }),
+    mailThrottle: createMemoryThrottle({ limit: 6, windowMs: 60_000, clock }),
+    inviteMailThrottle: { attempt: () => true },
     linkPreviewer: fakeLinkPreviewer(),
     giphy: fakeGiphy(),
     pictures: zlibPictureCodec,
@@ -212,7 +242,7 @@ export function createTestApp(overrides: Partial<Dependencies> = {}) {
   return {
     deps,
     fixtures,
-    /** A session for a fixture's user, whose password was never reset. */
+    /** A session for a fixture's user, who never used a sign-in link. */
     tokenFor: (user: User) => deps.tokens.issue({ user, sessionVersion: 0 }),
     /** Fresh services and loaders, as one request would get them. */
     services: () => createScope(deps, { cache: true }).services,

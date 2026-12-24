@@ -18,7 +18,7 @@ export const typeDefs = /* GraphQL */ `
 
   type SignUpPayload {
     user: User!
-    "Also set as an httpOnly cookie, like login's."
+    "Also set as an httpOnly cookie, as AuthPayload's is."
     token: String!
     "The direct chat with whoever invited you, already started; null for an account nobody invited."
     chat: Chat
@@ -30,10 +30,38 @@ export const typeDefs = /* GraphQL */ `
     expiresAt: DateTime!
   }
 
-  "A single-use way back in for someone who forgot their password. Share it as <app address>/reset/<code>."
-  type PasswordReset {
+  "A single-use way back in for someone who can't get at their email. Share it as <app address>/reset/<code>."
+  type SignInLink {
     code: String!
     expiresAt: DateTime!
+  }
+
+  input SendCodeInput {
+    email: String!
+    "For someone new: with an invite, the email needs no account."
+    joining: JoiningInput
+  }
+
+  input JoiningInput {
+    inviteCode: String!
+    "Checked already here, so nobody fetches a code to hear their name won't do."
+    name: String!
+  }
+
+  input SignInInput {
+    "What sendCode answered."
+    requestId: ID!
+    "The eight digits from the email."
+    code: String!
+  }
+
+  input JoinInput {
+    inviteCode: String!
+    name: String!
+    "What sendCode answered, asked with this invite."
+    requestId: ID!
+    "The eight digits from the email, which prove whose it is."
+    code: String!
   }
 
   input SignUpInput {
@@ -308,8 +336,12 @@ export const typeDefs = /* GraphQL */ `
     linkPreview(messageId: ID!): LinkPreview
     "Whether an invite can still sign someone up. Used, expired and made-up codes all say false. Needs no sign-in."
     inviteRedeemable(code: String!): Boolean!
-    "Whoever a password reset lets back in, so its page can greet them; null for used, replaced, expired and made-up codes alike. Needs no sign-in."
+    "The one email an invite lets in, when it was emailed there. Null if anyone may join with it, or nobody. Needs no sign-in: only who holds the code can ask."
+    inviteEmail(code: String!): String
+    "Whoever a sign-in link lets back in, so its page can greet them; null for used, replaced, expired and made-up codes alike. Needs no sign-in."
+    signInLinkUser(code: String!): User
     passwordResetUser(code: String!): User
+      @deprecated(reason: "People sign in without passwords: signInLinkUser.")
     "The key browsers subscribe to Web Push with (VAPID, base64url); null while push is off. Needs no sign-in."
     pushKey: String
     "Whether GIFs can be searched: the server has a key for GIPHY. Needs no sign-in."
@@ -323,16 +355,37 @@ export const typeDefs = /* GraphQL */ `
   }
 
   type Mutation {
+    "Emails a code that signs in whoever has an account with the email or, with an invite, lets anyone join. The answer goes back with the code; it's the same whether or not there was anyone to write to. A code lasts 15 minutes and 5 tries."
+    sendCode(input: SendCodeInput!): ID!
+    "Signs in whoever the code was emailed to. Wrong, used and expired codes all fail alike, with BAD_USER_INPUT."
+    signIn(input: SignInInput!): AuthPayload!
+    "Spends an invite on a new account for the email the code proves, signs it in, and starts its chat with whoever invited it. Someone who had joined already is signed in, and the invite kept."
+    join(input: JoinInput!): SignUpPayload!
     login(email: String!, password: String!): AuthPayload!
+      @deprecated(
+        reason: "People sign in with a code by email: sendCode, then signIn."
+      )
     logout: Boolean!
-    "Creates an account from an invite, signs it in like login, and starts its chat with whoever invited it."
+    "Always refused, saying to reload: it never proved whose the email was."
     signUp(input: SignUpInput!): SignUpPayload!
+      @deprecated(
+        reason: "People join with a code by email: sendCode, then join."
+      )
     "A single-use invite from the viewer, valid for a week."
     createInvite: Invite!
-    "A single-use way for someone to choose a new password, valid for a day, in place of any they had. Null unless the viewer is one of the server's admins, as Query.admin."
-    createPasswordReset(userId: ID!): PasswordReset
-    "Spends a password reset on a new password, and signs its user in like login."
+    "Emails someone new an invite from the viewer that only that email can join with. Answers with the address it went to."
+    emailInvite(email: String!): String!
+    "A single-use way in for someone else, valid for a day, in place of any they had. Null unless the viewer is one of the server's admins, as Query.admin."
+    createSignInLink(userId: ID!): SignInLink
+    "Gives someone another email, for the codes they sign in with to go to. Null unless the viewer is an admin, as Query.admin."
+    changeEmail(userId: ID!, email: String!): User
+    "Spends a sign-in link: signs its user in here, and out everywhere else."
+    useSignInLink(code: String!): AuthPayload!
+    createPasswordReset(userId: ID!): SignInLink
+      @deprecated(reason: "People sign in without passwords: createSignInLink.")
+    "The password is ignored."
     resetPassword(code: String!, password: String!): AuthPayload!
+      @deprecated(reason: "People sign in without passwords: useSignInLink.")
     "The viewer's direct chat with a user, created on first contact; with their own id, their chat with themselves."
     findOrCreateChat(participantId: ID!): Chat!
     sendMessage(input: SendMessageInput!): Message!

@@ -14,7 +14,7 @@ import {
   graphql,
   liveConnection,
   newcomer,
-  signInAs,
+  requestAs,
   type GifSearch,
 } from './support';
 
@@ -22,16 +22,13 @@ import {
  * Attach → GIF… finds a GIF on GIPHY, through the server, and makes it a
  * movie on the device, in black and white, as Movie… does from a video.
  * GIPHY itself is faked (support.ts's fakeGiphy). Everyone here but the
- * inviter is new, so the specs cost the login throttle one sign-in in all.
+ * inviter is new.
  */
 
 let inviter: APIRequestContext;
 const people: APIRequestContext[] = [];
 test.beforeAll(async ({ playwright }) => {
-  inviter = await playwright.request.newContext({
-    baseURL: test.info().project.use.baseURL,
-  });
-  await signInAs(inviter, 'frank@example.com');
+  inviter = await requestAs(playwright, 'frank@example.com');
 });
 test.afterEach(async () => {
   await Promise.all(people.splice(0).map((person) => person.dispose()));

@@ -36,9 +36,7 @@ test('emoji arrive as pixel art, big when they are the whole message', async ({
   browser,
 }) => {
   const charlie = await anotherPerson(browser);
-  await page.goto('/login');
   await signIn(page, 'test@example.com');
-  await charlie.goto('/login');
   await signIn(charlie, 'charlie@example.com');
   await chatsWindow(page).getByText('Charlie Brown', { exact: true }).click();
   await chatsWindow(charlie).getByText('Test User', { exact: true }).click();
@@ -77,7 +75,6 @@ test('in forced colours, like Windows High Contrast, emoji stay visible', async 
 }) => {
   const page = await anotherPerson(browser);
   await page.emulateMedia({ forcedColors: 'active' });
-  await page.goto('/login');
   await signIn(page, 'diana@example.com');
   await chatsWindow(page).getByText('#general', { exact: true }).click();
 

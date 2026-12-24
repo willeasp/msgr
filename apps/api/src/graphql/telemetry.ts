@@ -13,8 +13,8 @@ import { DEFECT_CODE } from './errors.js';
 
 /*
  * What the server measures of its requests: which kind, how long, and how it
- * went, never whose, what they held or their addresses (ADR 0021). An address
- * may hold a password reset's code or a message's id, so a request is named by
+ * went, never whose, what they held or their addresses (ADR 0022). An address
+ * may hold a sign-in link's code or a message's id, so a request is named by
  * the route it took, and an operation by the schema's own field, never by the
  * name its client gave it: anyone could send a new one with every request.
  */

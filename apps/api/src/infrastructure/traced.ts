@@ -9,7 +9,7 @@ type AsyncPort<T> = {
 /**
  * `port`, with every call to it timed: how long it took and how it went, as a
  * metric, and as a span of the request it was made for. Never what it was
- * given or gave, which is people's (ADR 0021). It costs next to nothing while
+ * given or gave, which is people's (ADR 0022). It costs next to nothing while
  * telemetry is off.
  *
  * Wrap it once telemetry has started: what measures before then never does.

@@ -9,9 +9,9 @@ import { DialogButtons, MacDialog } from './MacDialog';
 import { PeopleSearch, type Person } from './PeopleSearch';
 import { PixelText } from './PixelText';
 
-const CREATE_PASSWORD_RESET = gql(`
-  mutation CreatePasswordReset($userId: ID!) {
-    createPasswordReset(userId: $userId) {
+const CREATE_SIGN_IN_LINK = gql(`
+  mutation CreateSignInLink($userId: ID!) {
+    createSignInLink(userId: $userId) {
       code
       expiresAt
     }
@@ -19,29 +19,29 @@ const CREATE_PASSWORD_RESET = gql(`
 `);
 
 /**
- * Makes a link for someone who forgot their password to choose a new one.
- * From Special → Reset a Password…, which only admins have.
+ * Makes a link that signs in someone who can't get at their email. From
+ * Special → Send a Sign-In Link…, which only admins have.
  */
-export function ResetPasswordDialog() {
+export function SignInLinkDialog() {
   const { close } = useModals();
   const [person, setPerson] = useState<Person | null>(null);
-  const [createReset, { data, error }] = useMutation(CREATE_PASSWORD_RESET);
+  const [createLink, { data, error }] = useMutation(CREATE_SIGN_IN_LINK);
   useHotkeys('Escape', () => close(), { enableOnFormTags: true });
 
-  const reset = data?.createPasswordReset;
+  const link = data?.createSignInLink;
   const makeLinkFor = (chosen: Person) => {
     setPerson(chosen);
     // A failure shows from `error`.
-    createReset({ variables: { userId: chosen.id } }).catch(() => undefined);
+    createLink({ variables: { userId: chosen.id } }).catch(() => undefined);
   };
 
   return (
-    <MacDialog title="Reset a Password" modal>
+    <MacDialog title="Send a Sign-In Link" modal>
       {!person ? (
         <>
           <PeopleSearch
-            label="Who forgot their password?"
-            name="reset_password_search"
+            label="Who can’t sign in?"
+            name="sign_in_link_search"
             hint="and choose who to make a link for"
             onChoose={makeLinkFor}
           />
@@ -54,28 +54,27 @@ export function ResetPasswordDialog() {
       ) : (
         <LinkToSend
           link={
-            reset ? `${window.location.origin}/reset/${reset.code}` : undefined
+            link ? `${window.location.origin}/reset/${link.code}` : undefined
           }
           // Null is for someone who is no longer an admin.
-          failed={error !== undefined || reset === null}
-          shareTitle="Choose a new Msgr password"
+          failed={error !== undefined || link === null}
+          shareTitle="Sign in to Msgr"
           note={
-            reset && (
+            link && (
               <>
                 It expires on{' '}
-                {new Date(reset.expiresAt).toLocaleString(undefined, {
+                {new Date(link.expiresAt).toLocaleString(undefined, {
                   weekday: 'long',
                   hour: 'numeric',
                   minute: '2-digit',
                 })}
-                . Until it’s used, their old password still works.
+                . Send it to nobody else: whoever opens it signs in as them.
               </>
             )
           }
         >
           Send this link to <PixelText text={person.name} /> ({person.email}).
-          It lets them choose a new password, once, and signs them out
-          everywhere else.
+          It signs them in, once, and signs them out everywhere else.
         </LinkToSend>
       )}
     </MacDialog>

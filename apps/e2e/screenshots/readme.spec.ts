@@ -54,8 +54,8 @@ async function screen(
     }
   }, JSON.stringify({ mode, tint }));
   const page = await context.newPage();
-  await page.goto('/login');
   if (email) await signIn(page, email);
+  else await page.goto('/login');
   return page;
 }
 

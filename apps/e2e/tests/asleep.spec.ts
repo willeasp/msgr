@@ -40,7 +40,6 @@ test('what you send while the connection is down still shows in the chat list', 
     await browser.newContext({ ...devices['Pixel 7'] })
   ).newPage();
   const connection = await liveConnection(page);
-  await page.goto('/login');
   await signIn(page, 'test@example.com');
   await chatsWindow(page).getByText('#general').click();
   await connection.cut();
@@ -72,12 +71,10 @@ test('what arrived while the connection was down shows once it is back, the chat
     await browser.newContext({ ...devices['Pixel 7'] })
   ).newPage();
   const connection = await liveConnection(page);
-  await page.goto('/login');
   await signIn(page, 'charlie@example.com');
   await connection.cut();
 
   const bob = await anotherPerson(browser);
-  await bob.goto('/login');
   await signIn(bob, 'bob@example.com');
   await chatsWindow(bob).getByText('#general').click();
   const chat = chatWindow(bob, '#general');
@@ -109,7 +106,6 @@ test('on waking, the clock and every "ago" catch up at once', async ({
   page,
 }) => {
   await page.clock.install();
-  await page.goto('/login');
   await signIn(page, 'alice@example.com');
   await chatsWindow(page).getByText('#general').click();
   const chat = chatWindow(page, '#general');

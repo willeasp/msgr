@@ -29,9 +29,7 @@ test('a file becomes a sound: part of it chosen, heard squashed, sent and played
   browser,
 }) => {
   const test = await anotherPerson(browser);
-  await page.goto('/login');
   await signIn(page, 'charlie@example.com');
-  await test.goto('/login');
   await signIn(test, 'test@example.com');
   await chatsWindow(page).getByText('Test User', { exact: true }).click();
   await chatsWindow(test).getByText('Charlie Brown', { exact: true }).click();
@@ -96,7 +94,6 @@ test('a sound is recorded from the microphone', async ({ browser }) => {
   // Chromium's pretend microphone beeps (playwright.config.ts).
   const context = await browser.newContext({ permissions: ['microphone'] });
   const page = await context.newPage();
-  await page.goto('/login');
   await signIn(page, 'alice@example.com');
   await chatsWindow(page).getByText('Test User', { exact: true }).click();
   const chat = chatWindow(page, 'Test User');
@@ -118,7 +115,6 @@ test('a sound is recorded from the microphone', async ({ browser }) => {
 });
 
 test('a file that is not a sound is turned away', async ({ page }) => {
-  await page.goto('/login');
   await signIn(page, 'alice@example.com');
   await chatsWindow(page).getByText('Test User', { exact: true }).click();
   const chat = chatWindow(page, 'Test User');
@@ -145,7 +141,6 @@ test('a file that is not a sound is turned away', async ({ page }) => {
 });
 
 test('a sound still plays after the page has been away', async ({ page }) => {
-  await page.goto('/login');
   await signIn(page, 'test@example.com');
   await chatsWindow(page).getByText('Charlie Brown', { exact: true }).click();
   const chat = chatWindow(page, 'Charlie Brown');

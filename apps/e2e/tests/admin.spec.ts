@@ -14,7 +14,6 @@ test('an admin sees how full the database is, and nobody else finds the page', a
   browser,
 }) => {
   // Erin is the e2e server's admin (ADMIN_EMAILS).
-  await page.goto('/login');
   await signIn(page, 'erin@example.com');
   await chooseMenu(page, 'Special', 'Storage…');
   await expect(page).toHaveURL(/\/admin$/);
@@ -32,7 +31,6 @@ test('an admin sees how full the database is, and nobody else finds the page', a
 
   // Anyone else: no menu item, and the address is as empty as any other.
   const other = await anotherPerson(browser);
-  await other.goto('/login');
   await signIn(other, 'charlie@example.com');
   await menuBar(other)
     .getByRole('button', { name: 'Special', exact: true })
@@ -50,14 +48,12 @@ test('messages keep arriving while the admin looks at storage', async ({
   page,
   browser,
 }) => {
-  await page.goto('/login');
   await signIn(page, 'erin@example.com');
   await chooseMenu(page, 'Special', 'Storage…');
   await expect(page.getByRole('region', { name: 'Storage' })).toBeVisible();
 
   // Bob writes to Erin for the first time: a chat her list has never seen.
   const bob = await anotherPerson(browser);
-  await bob.goto('/login');
   await signIn(bob, 'bob@example.com');
   await chooseMenu(bob, 'File', 'New Chat…');
   await bob.getByLabel('Find someone to message').fill('Erin');
@@ -96,7 +92,6 @@ test("an admin is told when the database can't be measured, can try again, and k
       },
     });
   });
-  await page.goto('/login');
   await signIn(page, 'erin@example.com');
   await chooseMenu(page, 'Special', 'Storage…');
 
@@ -156,7 +151,6 @@ const REPORT = {
   })),
 };
 
-// One sign-in for every width: the throttle counts each of the admin's logins.
 test('the storage report fits a phone, however narrow', async ({ page }) => {
   await page.route('**/graphql', async (route) => {
     const body = route.request().postDataJSON() as {
@@ -174,7 +168,6 @@ test('the storage report fits a phone, however narrow', async ({ page }) => {
       },
     });
   });
-  await page.goto('/login');
   await signIn(page, 'erin@example.com');
   await page.goto('/admin');
   const storage = page.getByRole('region', { name: 'Storage' });

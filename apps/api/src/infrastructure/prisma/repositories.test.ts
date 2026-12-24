@@ -21,7 +21,7 @@ import { toUser, userFields } from './user.repository.js';
 const url = process.env['TEST_DATABASE_URL'];
 
 const truncate = (db: PrismaClient) =>
-  db.$executeRaw`TRUNCATE "Invite", "ReadMark", "Message", "Chat", "User" CASCADE`;
+  db.$executeRaw`TRUNCATE "Invite", "ReadMark", "Message", "Chat", "User", "EmailCode" CASCADE`;
 
 describe.runIf(url)('prisma', () => {
   let db: PrismaClient;
@@ -136,7 +136,6 @@ describe.runIf(url)('prisma', () => {
         data: {
           name: 'Ada',
           email: 'ada@example.com',
-          password: 'unusable',
           avatar: new Uint8Array(100),
         },
       });
@@ -180,10 +179,10 @@ describe.runIf(url)('prisma', () => {
 });
 
 const prismaFixtures = (db: PrismaClient): Fixtures => ({
-  async user({ name, email = fixtureEmail(name), passwordHash }) {
+  async user({ name, email = fixtureEmail(name), passwordHash = null }) {
     return toUser(
       await db.user.create({
-        data: { name, email, password: passwordHash ?? 'unusable' },
+        data: { name, email, password: passwordHash },
         select: userFields,
       })
     );

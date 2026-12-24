@@ -5,7 +5,6 @@ test('Get Info on a message says who has read it, and when', async ({
   page,
   browser,
 }) => {
-  await page.goto('/login');
   await signIn(page, 'alice@example.com');
   await chatsWindow(page).getByText('Test User', { exact: true }).click();
   const chat = chatWindow(page, 'Test User');
@@ -34,7 +33,6 @@ test('Get Info on a message says who has read it, and when', async ({
 
   // Test User opens the chat, and so reads it.
   const reader = await anotherPerson(browser);
-  await reader.goto('/login');
   await signIn(reader, 'test@example.com');
   const marked = reader.waitForResponse((response) =>
     (response.request().postData() ?? '').includes('MarkRead')

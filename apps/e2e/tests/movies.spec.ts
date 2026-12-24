@@ -62,9 +62,7 @@ test('a video becomes a movie: part of it chosen, drawn on, sent, and looping li
   browser,
 }) => {
   const bob = await anotherPerson(browser);
-  await page.goto('/login');
   await signIn(page, 'diana@example.com');
-  await bob.goto('/login');
   await signIn(bob, 'bob@example.com');
   await chatsWindow(page).getByText('Project Team', { exact: true }).click();
   await chatsWindow(bob).getByText('Project Team', { exact: true }).click();
@@ -152,7 +150,6 @@ const inkAndPaper = (canvas: Locator) =>
   });
 
 test('a video longer than ten minutes is turned away', async ({ page }) => {
-  await page.goto('/login');
   await signIn(page, 'diana@example.com');
   await chatsWindow(page).getByText('Project Team', { exact: true }).click();
   const chat = chatWindow(page, 'Project Team');

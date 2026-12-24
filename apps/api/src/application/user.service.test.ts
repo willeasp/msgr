@@ -1,6 +1,12 @@
-import { describe, expect, it } from 'vitest';
-import { SearchTerm } from '../domain/user.js';
-import { createTestApp, expectOk, nextEvent } from '../testing/harness.js';
+import { describe, expect, it, vi } from 'vitest';
+import { SearchTerm, type Email } from '../domain/user.js';
+import {
+  codeFor,
+  createTestApp,
+  expectOk,
+  nextEvent,
+  recordingMailer,
+} from '../testing/harness.js';
 import { pictureInput } from '../testing/pictures.js';
 
 describe('user search', () => {
@@ -40,6 +46,80 @@ describe('user search', () => {
       ok: false,
       error: { type: 'InvalidInput', field: 'query' },
     });
+  });
+});
+
+describe("changing someone's email", () => {
+  /** Ada runs Msgr; Grace typed an email that isn't hers. */
+  async function graceMadeOneUp() {
+    const mail = recordingMailer();
+    const app = createTestApp({
+      admins: ['ada@example.com', 'ada@example.org'] as Email[],
+      mailer: mail.mailer,
+    });
+    const ada = await app.fixtures.user({ name: 'Ada' });
+    const grace = await app.fixtures.user({
+      name: 'Grace',
+      email: 'made-up@example.com',
+    });
+    const admin = app.services().admin.admit(ada);
+    if (!admin) throw new Error('Ada is an admin');
+    const change = (email: string, userId: string = grace.id) =>
+      app.services().users.changeEmail(admin, userId, email);
+    return { ...app, sent: mail.sent, ada, grace, change };
+  }
+
+  it('sends their codes there from then on, and leaves them signed in', async () => {
+    const { services, tokenFor, sent, grace, change } = await graceMadeOneUp();
+    const { auth } = services();
+    const session = await tokenFor(grace);
+    const old = expectOk(await auth.sendCode({ email: grace.email }));
+
+    const changed = expectOk(await change(' Grace@Example.com '));
+
+    expect(changed).toEqual({ ...grace, email: 'grace@example.com' });
+    expect(await services().auth.authenticate(session)).toEqual(changed);
+    // Whoever has the address she made up can't come in with its code.
+    expect(
+      await auth.signIn({ requestId: old, code: codeFor(old) })
+    ).toMatchObject({ ok: false });
+    const requestId = expectOk(await auth.sendCode({ email: changed.email }));
+    expect(
+      expectOk(await auth.signIn({ requestId, code: codeFor(requestId) })).user
+    ).toEqual(changed);
+    await vi.waitFor(() =>
+      expect(sent.map(({ to }) => to)).toEqual([grace.email, changed.email])
+    );
+  });
+
+  it('never takes an admin off the list by it', async () => {
+    const { services, ada, change } = await graceMadeOneUp();
+
+    expect(await change('typo@example.com', ada.id)).toMatchObject({
+      ok: false,
+      error: { type: 'InvalidInput', field: 'email' },
+    });
+
+    const moved = expectOk(await change('ada@example.org', ada.id));
+    expect(services().admin.admit(moved)).toEqual(moved);
+  });
+
+  it("refuses someone else's, one that is none, and someone who isn't here", async () => {
+    const { deps, ada, grace, change } = await graceMadeOneUp();
+
+    for (const email of [ada.email, 'grace']) {
+      expect(await change(email)).toMatchObject({
+        ok: false,
+        error: { type: 'InvalidInput', field: 'email' },
+      });
+    }
+    expect(await change('grace@example.com', 'nobody')).toEqual({
+      ok: false,
+      error: { type: 'NotFound', entity: 'User' },
+    });
+    expect(await deps.repositories.users.findByIds([grace.id])).toEqual([
+      grace,
+    ]);
   });
 });
 

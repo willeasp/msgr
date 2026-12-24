@@ -6,14 +6,12 @@ test('the title bar shows who is typing, with the watch, until they send', async
   browser,
 }) => {
   const writer = await anotherPerson(browser);
-  await writer.goto('/login');
   await signIn(writer, 'diana@example.com');
   await chatsWindow(writer).getByText('Project Team', { exact: true }).click();
   const composer = chatWindow(writer, 'Project Team').getByRole('textbox', {
     name: 'Message',
   });
 
-  await page.goto('/login');
   await signIn(page, 'test@example.com');
   await chatsWindow(page).getByText('Project Team', { exact: true }).click();
   // The title bar's, not the history's while it loads.

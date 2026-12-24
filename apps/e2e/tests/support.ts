@@ -13,9 +13,8 @@ import {
   type Page,
   type PlaywrightWorkerArgs,
 } from '@playwright/test';
-
-/** Every seeded account's password (apps/api/prisma/seed.ts). */
-export const SEEDED_PASSWORD = 'password123';
+import { MAIL_SERVER, type SentMail } from '../mail-server';
+import { sessionFor } from '../session';
 
 export const menuBar = (page: Page) => page.getByRole('banner');
 export const chatsWindow = (page: Page) =>
@@ -24,16 +23,72 @@ export const chatsWindow = (page: Page) =>
 export const chatWindow = (page: Page, title: string) =>
   page.getByRole('region', { name: title, exact: true });
 
-/** Fills the login form and presses Return, as a person would. */
-export async function signIn(
-  page: Page,
-  email: string,
-  password = SEEDED_PASSWORD
-) {
-  await page.getByLabel('Email').fill(email);
-  await page.getByLabel('Password').fill(password);
-  await page.getByLabel('Password').press('Enter');
+/** Signs `page` in as whoever has `email`, and shows their desktop. */
+export async function signIn(page: Page, email: string) {
+  await page.context().addCookies(await sessionCookies(email));
+  await page.goto('/');
   await expect(chatsWindow(page)).toBeVisible();
+}
+
+/** What a browser holds once whoever has `email` is signed in there. */
+export const sessionCookies = async (email: string) => [
+  {
+    name: 'token',
+    value: await sessionFor(email),
+    domain: 'localhost',
+    path: '/',
+    expires: -1,
+    httpOnly: true,
+    secure: false,
+    sameSite: 'Lax' as const,
+  },
+];
+
+/** Every mail to `address` so far, oldest first. */
+export const mailTo = async (address: string) => {
+  const response = await fetch(
+    `${MAIL_SERVER}/emails/${encodeURIComponent(address)}`
+  );
+  return (await response.json()) as SentMail[];
+};
+
+/** The code in the email to `address` that `asking` has the server send. */
+export async function emailedCode(
+  address: string,
+  asking: () => Promise<unknown>
+): Promise<string> {
+  const before = (await mailTo(address)).length;
+  await asking();
+  let mail: SentMail | undefined;
+  await expect
+    .poll(async () => (mail = (await mailTo(address))[before]), {
+      intervals: [20],
+    })
+    .toBeDefined();
+  return /^\d{8}$/m.exec(mail?.text ?? '')?.[0] ?? '';
+}
+
+/** Asks for a code on the login page; the one emailed. */
+export const askForCode = (page: Page, email: string) =>
+  emailedCode(email, async () => {
+    await page.getByLabel('Email').fill(email);
+    await page.getByLabel('Email').press('Enter');
+  });
+
+/** Signs in as a person does, on the login page: their email, then the code sent there. */
+export async function signInByEmail(page: Page, email: string) {
+  await page.getByLabel('Code').fill(await askForCode(page, email));
+  await expect(chatsWindow(page)).toBeVisible();
+}
+
+/** Joins as a person does, on an invite's page: a name, an email, then the code sent there. */
+export async function joinByEmail(page: Page, name: string, email: string) {
+  const code = await emailedCode(email, async () => {
+    await page.getByLabel('Name').fill(name);
+    await page.getByLabel('Email').fill(email);
+    await page.getByRole('button', { name: 'Email Me a Code' }).click();
+  });
+  await page.getByLabel('Code').fill(code);
 }
 
 /** Picks `item` from one of the menu bar's pull-down menus. */
@@ -87,19 +142,17 @@ export async function graphql<T>(
   return body.data;
 }
 
-/** Signs `request` in by the API: one login against the throttle, as any. */
-export async function signInAs(request: APIRequestContext, email: string) {
-  await graphql(
-    request,
-    'mutation ($email: String!, $password: String!) { login(email: $email, password: $password) { user { id } } }',
-    { email, password: SEEDED_PASSWORD }
-  );
-}
+/** Asks the API as whoever has `email`, apart from any page. */
+export const requestAs = async (
+  playwright: PlaywrightWorkerArgs['playwright'],
+  email: string
+): Promise<APIRequestContext> =>
+  playwright.request.newContext({
+    baseURL: test.info().project.use.baseURL,
+    storageState: { cookies: await sessionCookies(email), origins: [] },
+  });
 
-/**
- * Someone new, signed up by the API with an invite from whoever `inviter`
- * is: another person for a spec that signing up spares the login throttle.
- */
+/** Someone new, who joined by the API with an invite from whoever `inviter` is. */
 export async function newcomer(
   playwright: PlaywrightWorkerArgs['playwright'],
   inviter: APIRequestContext,
@@ -112,17 +165,21 @@ export async function newcomer(
   const request = await playwright.request.newContext({
     baseURL: test.info().project.use.baseURL,
   });
+  const joining = { inviteCode: createInvite.code, name };
+  const email = `${name.toLowerCase()}-${Date.now().toString(36)}@example.com`;
+  let requestId = '';
+  const code = await emailedCode(email, async () => {
+    const { sendCode } = await graphql<{ sendCode: string }>(
+      request,
+      'mutation ($input: SendCodeInput!) { sendCode(input: $input) }',
+      { input: { email, joining } }
+    );
+    requestId = sendCode;
+  });
   await graphql(
     request,
-    'mutation ($input: SignUpInput!) { signUp(input: $input) { user { id } } }',
-    {
-      input: {
-        inviteCode: createInvite.code,
-        name,
-        email: `${name.toLowerCase()}-${Date.now().toString(36)}@example.com`,
-        password: SEEDED_PASSWORD,
-      },
-    }
+    'mutation ($input: JoinInput!) { join(input: $input) { user { id } } }',
+    { input: { ...joining, requestId, code } }
   );
   return request;
 }

@@ -1,4 +1,4 @@
-# 21. Telemetry says what happened, never to whom
+# 22. Telemetry says what happened, never to whom
 
 Date: 2026-12-23 · Status: accepted
 
@@ -31,7 +31,7 @@ people write, or who they are.
   call to them.
 - **We measure by hand, not with OpenTelemetry's automatic instrumentation**,
   which records addresses and queries as they are. Here an address can hold a
-  password reset's code (whoever has it takes over the account), an invite's or
+  sign-in link's code (whoever has it takes over the account), an invite's or
   GIPHY's key. Requests are named by their route, operations by the schema's
   own first field, calls by the port's method. Nothing a client sends becomes a
   name: anyone could send a new one each time and use up the series.

@@ -1,6 +1,6 @@
 # 3. Invite-only accounts
 
-Date: 2026-10-09 · Status: accepted
+Date: 2026-10-09 · Status: accepted, amended by [21](0021-people-sign-in-with-a-code-by-email.md): no passwords, emails are proved, and Msgr can email an invite
 
 ## Context
 

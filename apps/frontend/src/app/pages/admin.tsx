@@ -1,21 +1,18 @@
 import { useQuery } from '@apollo/client/react';
 import { useNavigate } from 'react-router-dom';
 import { gql } from '../../lib/__generated__';
+import { refusalOf } from '../../lib/refusal';
 import type { StorageQuery } from '../../lib/__generated__/graphql';
 import { CONTENT_NAMES, formatBytes, share } from '../../lib/storage-report';
 import Button from '../../sacred/components/Button';
 import { AppNavigation } from '../components/AppNavigation';
+import { DialogPage, Notice } from '../components/DialogPage';
 import { BOMB, COMPUTER } from '../components/icons';
 import { LoadingState } from '../components/LoadingState';
-import {
-  DialogButtons,
-  DialogMessage,
-  MacDialog,
-} from '../components/MacDialog';
+import { DialogButtons, MacDialog } from '../components/MacDialog';
 import { Muted } from '../components/Muted';
 import { PixelIcon } from '../components/PixelIcon';
 import NotFound from './not-found';
-import page from './page.module.css';
 import styles from './admin.module.css';
 
 const STORAGE = gql(`
@@ -61,27 +58,23 @@ export function AdminPage() {
   if (!error && !data?.admin) return <NotFound />;
 
   return (
-    <div className={page.screen}>
-      <AppNavigation />
-      <main className={page.desktop}>
-        {data?.admin ? (
-          <StorageDialog storage={data.admin.storage} />
-        ) : (
-          <MacDialog title="Storage">
-            <DialogMessage icon={BOMB}>
-              <p className={page.title}>The database couldn't be measured.</p>
-              <Muted>{error?.message}</Muted>
-            </DialogMessage>
-            <DialogButtons>
-              <BackToChats />
-              <Button autoFocus onClick={() => void refetch()}>
-                Try Again
-              </Button>
-            </DialogButtons>
-          </MacDialog>
-        )}
-      </main>
-    </div>
+    <DialogPage menuBar={<AppNavigation />}>
+      {data?.admin ? (
+        <StorageDialog storage={data.admin.storage} />
+      ) : (
+        <MacDialog title="Storage">
+          <Notice icon={BOMB} title="The database couldn't be measured.">
+            {error && refusalOf(error).message}
+          </Notice>
+          <DialogButtons>
+            <BackToChats />
+            <Button autoFocus onClick={() => void refetch()}>
+              Try Again
+            </Button>
+          </DialogButtons>
+        </MacDialog>
+      )}
+    </DialogPage>
   );
 }
 

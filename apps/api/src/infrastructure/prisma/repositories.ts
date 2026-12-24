@@ -1,9 +1,10 @@
 import type { Repositories } from '../../application/ports.js';
 import { prismaChatRepository } from './chat.repository.js';
 import type { PrismaClient } from './client.js';
+import { prismaEmailCodeRepository } from './email-code.repository.js';
 import { prismaInviteRepository } from './invite.repository.js';
 import { prismaMessageRepository } from './message.repository.js';
-import { prismaPasswordResetRepository } from './password-reset.repository.js';
+import { prismaSignInLinkRepository } from './sign-in-link.repository.js';
 import { prismaReadRepository } from './read.repository.js';
 import { prismaUploadRepository } from './upload.repository.js';
 import { prismaPushSubscriptionRepository } from './push-subscription.repository.js';
@@ -16,6 +17,7 @@ export const prismaRepositories = (db: PrismaClient): Repositories => ({
   uploads: prismaUploadRepository(db),
   reads: prismaReadRepository(db),
   invites: prismaInviteRepository(db),
-  passwordResets: prismaPasswordResetRepository(db),
+  emailCodes: prismaEmailCodeRepository(db),
+  signInLinks: prismaSignInLinkRepository(db),
   pushSubscriptions: prismaPushSubscriptionRepository(db),
 });

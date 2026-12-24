@@ -13,15 +13,14 @@ import {
   graphql,
   joinChannel,
   newcomer,
-  signInAs,
+  requestAs,
 } from './support';
 
 /*
  * A chat's history: days named, runs timed by the clock, earlier pages as you
  * reach the top with your place kept, and new messages that wait below,
  * unread, while you read further up. Everyone here but the inviter is new,
- * signed up by invite, so the specs cost the login throttle one sign-in in
- * all.
+ * joined by invite.
  */
 
 const SEND =
@@ -30,10 +29,7 @@ const SEND =
 let inviter: APIRequestContext;
 const people: APIRequestContext[] = [];
 test.beforeAll(async ({ playwright }) => {
-  inviter = await playwright.request.newContext({
-    baseURL: test.info().project.use.baseURL,
-  });
-  await signInAs(inviter, 'grace@example.com');
+  inviter = await requestAs(playwright, 'grace@example.com');
 });
 test.afterEach(async () => {
   await Promise.all(people.splice(0).map((person) => person.dispose()));

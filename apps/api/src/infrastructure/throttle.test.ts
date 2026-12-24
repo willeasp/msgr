@@ -23,6 +23,21 @@ describe('createMemoryThrottle', () => {
     expect(throttle.attempt('ada')).toBe(true);
   });
 
+  it('never remembers more than 50,000 keys, letting go of the oldest', () => {
+    const throttle = createMemoryThrottle({
+      limit: 1,
+      windowMs: 1000,
+      clock: clockAt(0),
+    });
+    throttle.attempt('ada');
+    throttle.attempt('grace');
+
+    for (let n = 0; n < 49_999; n++) throttle.attempt(`made-up-${n}`);
+
+    expect(throttle.attempt('grace')).toBe(false);
+    expect(throttle.attempt('ada')).toBe(true);
+  });
+
   it('counts each key on its own', () => {
     const throttle = createMemoryThrottle({
       limit: 1,

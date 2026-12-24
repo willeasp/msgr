@@ -21,6 +21,8 @@
   align-items: center;
   margin: calc(var(--line) * 0.5) 0 var(--line);
   text-align: center;
+  /* A long email address, on a phone. */
+  overflow-wrap: anywhere;
 }
 
 .headline {

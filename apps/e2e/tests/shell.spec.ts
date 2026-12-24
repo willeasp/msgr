@@ -8,8 +8,7 @@ import { chatsWindow, chooseMenu, menuBar, signIn } from './support';
 
 /** Signs in, and waits until this version of the shell is kept on the device. */
 async function signedInWithShell(page: Page) {
-  await page.goto('/login');
-  // Erin is in no chat, and has logins to spare under the throttle.
+  // Erin is in no chat.
   await signIn(page, 'erin@example.com');
   await page.waitForFunction(() => navigator.serviceWorker.controller !== null);
 }
@@ -137,7 +136,6 @@ test('a dialog that can no longer be fetched says so, and offers a reload', asyn
     route.fulfill({ status: 404 })
   );
   const page = await context.newPage();
-  await page.goto('/login');
   await signIn(page, 'erin@example.com');
 
   await chooseMenu(page, 'File', 'Profile…');
@@ -170,7 +168,6 @@ test('a page the shell does not keep fetches a dialog only to open it, and its E
     await route.continue();
   });
   const page = await context.newPage();
-  await page.goto('/login');
   await signIn(page, 'diana@example.com');
   await page.waitForTimeout(1000);
   expect(asked).toBe(0);

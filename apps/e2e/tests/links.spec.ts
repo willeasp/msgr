@@ -74,9 +74,7 @@ test('links open in a new tab, and the first gets a card', async ({
   const charlie = await anotherPerson(browser);
   await fakePreviews(page, answer);
   await fakePreviews(charlie, answer);
-  await page.goto('/login');
   await signIn(page, 'test@example.com');
-  await charlie.goto('/login');
   await signIn(charlie, 'charlie@example.com');
   await chatsWindow(page).getByText('Charlie Brown', { exact: true }).click();
   await chatsWindow(charlie).getByText('Test User', { exact: true }).click();

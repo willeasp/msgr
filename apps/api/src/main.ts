@@ -10,10 +10,12 @@ import { createPubSubChatEvents } from './infrastructure/chat-events.js';
 import { createPubSubProfileEvents } from './infrastructure/profile-events.js';
 import { createPubSubTypingEvents } from './infrastructure/typing-events.js';
 import { cachedLinkPreviewer } from './infrastructure/cached-link-previewer.js';
+import { randomEmailCodes } from './infrastructure/email-codes.js';
 import { randomInviteCodes } from './infrastructure/invite-codes.js';
 import { createGiphy } from './infrastructure/giphy.js';
 import { createMemoryLiveSessions } from './infrastructure/live-sessions.js';
 import { createLinkPreviewer } from './infrastructure/link-previewer.js';
+import { consoleMailer, createResendMailer } from './infrastructure/mailer.js';
 import { createBcryptPasswordHasher } from './infrastructure/password-hasher.js';
 import {
   createWebPushSender,
@@ -23,7 +25,7 @@ import { PrismaClient } from './infrastructure/prisma/client.js';
 import { migrate } from './infrastructure/prisma/migrations.js';
 import { prismaRepositories } from './infrastructure/prisma/repositories.js';
 import { prismaStorageGauge } from './infrastructure/prisma/storage-gauge.js';
-import { randomResetCodes } from './infrastructure/reset-codes.js';
+import { randomSignInLinkCodes } from './infrastructure/sign-in-link-codes.js';
 import { createMemoryThrottle } from './infrastructure/throttle.js';
 import { createJwtTokenService } from './infrastructure/token-service.js';
 import { traced, tracedRepositories } from './infrastructure/traced.js';
@@ -42,7 +44,7 @@ if (!config.ok) {
 }
 
 // Before anything that measures itself, and loaded only when there's somewhere
-// to send: loading it takes the free instance over a second (ADR 0021).
+// to send: loading it takes the free instance over a second (ADR 0022).
 const telemetry = config.value.telemetry
   ? (await import('./infrastructure/telemetry.js')).startTelemetry(
       config.value.telemetry
@@ -67,6 +69,13 @@ const push = config.value.push;
 if (!push) {
   console.warn(
     'Push notifications are off: set VAPID_PUBLIC_KEY and VAPID_PRIVATE_KEY to turn them on.'
+  );
+}
+
+const mail = config.value.mail;
+if (!mail) {
+  console.warn(
+    'Emails are printed here rather than sent: set RESEND_API_KEY and MAIL_FROM to send them.'
   );
 }
 
@@ -115,12 +124,28 @@ const ports: Ports = {
   callEvents: createPubSubCallEvents(),
   clock,
   inviteCodes: randomInviteCodes,
-  resetCodes: randomResetCodes,
+  signInLinkCodes: randomSignInLinkCodes,
+  emailCodes: randomEmailCodes,
+  mailer: mail ? traced('mail', createResendMailer(mail)) : consoleMailer,
   // Ten tries per email every fifteen minutes is plenty for a person and
   // hopeless for someone guessing passwords.
   throttle: createMemoryThrottle({
     limit: 10,
     windowMs: 15 * 60 * 1000,
+    clock,
+  }),
+  site: config.value.corsOrigin,
+  // Six codes per email every four hours: enough for someone whose mail is
+  // slow, too few to fill an inbox or the mail service's daily allowance.
+  mailThrottle: createMemoryThrottle({
+    limit: 6,
+    windowMs: 4 * 60 * 60 * 1000,
+    clock,
+  }),
+  // Out of the 100 mails a day Resend sends for nothing.
+  inviteMailThrottle: createMemoryThrottle({
+    limit: 40,
+    windowMs: 24 * 60 * 60 * 1000,
     clock,
   }),
   linkPreviewer: cachedLinkPreviewer(

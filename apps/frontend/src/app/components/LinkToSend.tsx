@@ -16,6 +16,8 @@ interface LinkToSendProps {
   readonly children: ReactNode;
   /** How long it lasts, and anything else to know, below it. */
   readonly note: ReactNode;
+  /** Another way to send it, under the note. */
+  readonly otherWay?: ReactNode;
 }
 
 /** A dialog's link just made for someone, to copy or share. */
@@ -25,6 +27,7 @@ export function LinkToSend({
   shareTitle,
   children,
   note,
+  otherWay,
 }: LinkToSendProps) {
   const { close } = useModals();
   const [copied, setCopied] = useState(false);
@@ -53,6 +56,7 @@ export function LinkToSend({
           <p>{children}</p>
           <p className={styles.link}>{link}</p>
           <Muted>{note}</Muted>
+          {otherWay}
         </>
       )}
       <DialogButtons>

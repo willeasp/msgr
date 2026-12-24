@@ -29,7 +29,6 @@ test('a typing notice, a message, the clock and Get Info each render only what t
   // A channel of its own, so nothing another spec sent is in its history.
   const name = `renders-${Date.now().toString(36)}`;
   const writer = await anotherPerson(browser);
-  await writer.goto('/login');
   await signIn(writer, 'bob@example.com');
   const chatId = await joinChannel(writer, name);
   for (const line of ['One', 'Two', 'Three', 'Four']) {
@@ -46,7 +45,6 @@ test('a typing notice, a message, the clock and Get Info each render only what t
   });
 
   await countRenders(page);
-  await page.goto('/login');
   await signIn(page, 'diana@example.com');
   await joinChannel(page, name);
   await page.goto(`/${chatId}`);

@@ -35,7 +35,7 @@ starts and holds GraphQL until the database is up to date
 A functional core and an imperative shell; [CLAUDE.md](../CLAUDE.md) has the
 layers, the request flow and the conventions. In short: `domain/` holds pure
 types and rules, `application/` the use cases behind ports, `infrastructure/`
-the adapters (Prisma, bcrypt, JWT, PubSub, the throttle), and `graphql/` the
+the adapters (Prisma, Resend, JWT, PubSub, the throttles), and `graphql/` the
 transport. `main.ts` is the only file that picks adapters.
 
 ## How a message travels
@@ -92,7 +92,7 @@ forward and joining a channel sets just before its newest message:
 the last they sent, whichever is later: what others wrote, and the note of a
 call they missed. Each push carries the recipient's total for the app's badge ([ADR 0014](adr/0014-unread-counted-from-read-points.md)).
 
-Because `PubSub` and the login throttle live in process memory, Msgr runs as a
+Because `PubSub` and the throttles live in process memory, Msgr runs as a
 single instance (see [ADR 0005](adr/0005-free-single-instance-hosting.md)).
 
 ## How a call travels
@@ -163,9 +163,12 @@ counts (`apps/e2e/tests/renders.spec.ts`) and the first load's size
 
 Sign-up is invite-only ([ADR 0003](adr/0003-invite-only-accounts.md)). The
 session is an httpOnly cookie and the app shares the API's origin
-([ADR 0002](adr/0002-one-origin-one-session-cookie.md)). Someone who forgot
-their password gets a link from an admin, and using it ends their other
-sessions ([ADR 0019](adr/0019-admins-reset-passwords.md)).
+([ADR 0002](adr/0002-one-origin-one-session-cookie.md)). People sign in, and
+join, with a code sent to their email, through Resend's API
+([ADR 0021](adr/0021-people-sign-in-with-a-code-by-email.md)). Someone who
+can't get at their email gets a sign-in link from an admin, and using it ends
+their other sessions ([ADR 0019](adr/0019-admins-reset-passwords.md)); an admin
+can also give someone another email.
 [SECURITY.md](../SECURITY.md) describes what is protected and what isn't.
 
 ## Chats
@@ -179,7 +182,7 @@ vocabulary is in [CONTEXT.md](../CONTEXT.md).
 
 With `OTEL_EXPORTER_OTLP_ENDPOINT` set, the server sends metrics, traces and
 logs to Grafana Cloud over OpenTelemetry's protocol
-([ADR 0021](adr/0021-telemetry-says-what-happened-never-to-whom.md)): every
+([ADR 0022](adr/0022-telemetry-says-what-happened-never-to-whom.md)): every
 operation by its first field, every call to the database or another service by
 its port and method, a trace of each request by its route, and what's written to
 the console. `main.ts` wraps the ports to time them (`traced`), so services and

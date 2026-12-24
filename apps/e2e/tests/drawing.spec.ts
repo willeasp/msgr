@@ -77,9 +77,7 @@ test('a drawing goes with a message to Bob, live, and comes back drawn on', asyn
   browser,
 }) => {
   const bob = await anotherPerson(browser);
-  await page.goto('/login');
   await signIn(page, 'test@example.com');
-  await bob.goto('/login');
   await signIn(bob, 'bob@example.com');
   await chatsWindow(page).getByText('Bob Smith', { exact: true }).click();
   await chatsWindow(bob).getByText('Test User', { exact: true }).click();
@@ -134,7 +132,6 @@ test('Undo brings back what Clear wiped, and Cancel asks before discarding', asy
   browser,
 }) => {
   const page = await anotherPerson(browser);
-  await page.goto('/login');
   await signIn(page, 'charlie@example.com');
   await chatsWindow(page).getByText('Test User', { exact: true }).click();
   await attach(chatWindow(page, 'Test User'), 'Draw…');
@@ -164,7 +161,6 @@ test('Undo brings back what Clear wiped, and Cancel asks before discarding', asy
 test('a second finger on the canvas does not draw', async ({ browser }) => {
   const context = await browser.newContext({ hasTouch: true });
   const page = await context.newPage();
-  await page.goto('/login');
   await signIn(page, 'diana@example.com');
   await chatsWindow(page).getByText('Project Team', { exact: true }).click();
   await attach(chatWindow(page, 'Project Team'), 'Draw…');
