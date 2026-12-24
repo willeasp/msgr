@@ -27,7 +27,7 @@ import {
   type Context,
   type SessionCookie,
 } from './context.js';
-import { boundedQueries } from './bounded-queries.js';
+import { boundedQueries, PARSE_OPTIONS } from './bounded-queries.js';
 import { answerFailure, maskDefect, maskDefects } from './errors.js';
 import { serveGiphy } from './gifs.js';
 import { serveMedia } from './media.js';
@@ -156,7 +156,7 @@ export async function startServer(
         }
         let document: DocumentNode;
         try {
-          document = parse(payload.query);
+          document = parse(payload.query, PARSE_OPTIONS);
         } catch (error) {
           return [error as GraphQLError]; // Or graphql-ws logs it as ours.
         }
@@ -194,6 +194,7 @@ export async function startServer(
 
   const apollo = new ApolloServer<Context>({
     schema,
+    parseOptions: PARSE_OPTIONS,
     validationRules: [oneThingPerMutation, boundedQueries],
     formatError: maskDefects,
     // main.ts stops the server itself, after any migration under way.

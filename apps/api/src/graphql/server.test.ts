@@ -918,6 +918,24 @@ describe('what a client gets wrong', () => {
       expect((await events.next()).value).toMatchObject({
         errors: [{ extensions: { code: 'BAD_USER_INPUT' } }],
       });
+      // Nested until the stack overflows: the first as it's read, the second,
+      // which is whole, as it's checked.
+      for (const query of [
+        '{a'.repeat(7_000),
+        `subscription {${'...{'.repeat(6_000)}a${'}'.repeat(6_001)}`,
+      ]) {
+        const tooLong = { message: expect.stringContaining('1000 tokens') };
+        await expect(client.iterate({ query }).next()).rejects.toMatchObject([
+          tooLong,
+        ]);
+        const answer = await fetch(server.url, {
+          method: 'POST',
+          headers: { 'content-type': 'application/json' },
+          body: JSON.stringify({ query }),
+        });
+        expect(answer.status).toBe(400);
+        expect(await answer.json()).toMatchObject({ errors: [tooLong] });
+      }
       await expect(
         client.iterate({ query: '{ "not a field" }' }).next()
       ).rejects.toMatchObject([

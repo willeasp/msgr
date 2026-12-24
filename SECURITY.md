@@ -157,8 +157,8 @@ made it, what it held or its address, since addresses hold reset and invite
 codes. We put no name, email, id, message or IP address in them, nothing a client
 sends becomes a metric's or a trace's name, and a trace never joins one a client
 claims to be in. Logs carry what the server writes to its console: words and
-stacks, never an error's other properties, with email addresses taken out. What
-a client got wrong isn't logged, as it would be in the client's words, and of a
+stacks, never an error's other properties, with email addresses and ids taken
+out. What a client got wrong isn't logged, as it would be in the client's words, and of a
 database error, which quotes whole rows, only which call failed and how. They
 go only over https, and the token for it is never logged. A test looks for what
 mustn't be in any of it (`graphql/telemetry.test.ts`).
@@ -195,8 +195,7 @@ mustn't be in any of it (`graphql/telemetry.test.ts`).
   one meant for someone else. Msgr doesn't tell the person why; they find
   themselves signed out, and their old password no longer works.
 - **Grafana sees how busy Msgr is**, when telemetry is on: how many requests of
-  each kind and when, how many have the app open, and the words of errors, which
-  may name an id.
+  each kind and when, how many have the app open, and the words of errors.
 - **No account deletion** yet.
 
 ## Running it safely

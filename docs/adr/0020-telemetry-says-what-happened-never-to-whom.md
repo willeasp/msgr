@@ -37,7 +37,7 @@ people write, or who they are.
   name: anyone could send a new one each time and use up the series.
 - **The console is the log.** What's written to it is sent too, under the trace
   it was written in: words and errors' stacks, never an error's other
-  properties, and email addresses taken out. Prisma's errors quote the query and
+  properties, and email addresses and ids taken out. Prisma's errors quote the query and
   Postgres's the row, messages, names and password hashes included, so of those
   goes only which call it was and how it failed; the host's own log has the
   rest. What a client got wrong isn't logged at all: it would be in the client's
@@ -48,7 +48,7 @@ people write, or who they are.
 ## Consequences
 
 - Grafana Labs sees how much Msgr is used and when, and the words of its
-  errors. An error's words can name an id; ours never quote a message.
+  errors. Ours never quote a message.
 - Someone's problem can't be looked up by who they are. Ask them when it
   happened.
 - The database isn't measured on a timer, as it sleeps when nobody asks it

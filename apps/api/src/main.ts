@@ -51,10 +51,12 @@ const exit = async (code: number) => {
   process.exit(code);
 };
 if (telemetry) {
-  // Node would end at once, and nobody but its own log would hear why.
-  process.once('uncaughtException', (error) => {
+  // Node would end at once, and nobody but its own log would hear why. Not
+  // `once`: another while the first is being sent would do just that.
+  let ending: Promise<void> | undefined;
+  process.on('uncaughtException', (error) => {
     console.error('Crashed:', error);
-    void exit(1);
+    ending ??= exit(1);
   });
 }
 

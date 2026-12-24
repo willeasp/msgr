@@ -135,6 +135,19 @@ describe('telemetry', () => {
     await telemetry.stop();
   });
 
+  it('takes out ids, Prisma’s and a message’s own', async () => {
+    silence();
+    const telemetry = recordTelemetry();
+    console.error(new Error('Dangling reference: cmy0rchek00047d05x8q9kv9e'));
+    console.error('Lost', '3f0e1c2a-9b1d-4c3e-8f2a-5d6e7f8a9b0c');
+    expect((await telemetry.logs()).map(({ body }) => body)).toEqual([
+      'Error: Dangling reference: (an id)',
+      'Lost (an id)',
+    ]);
+    expect(await telemetry.everything()).not.toContain('cmy0rchek');
+    await telemetry.stop();
+  });
+
   it("leaves out the value GraphQL couldn't send", async () => {
     silence();
     const telemetry = recordTelemetry();

@@ -67,6 +67,8 @@ export interface Exporters {
 const METRICS_EVERY_MS = 60_000;
 /** From a quick query to a sleeping database waking up. */
 const SECONDS = [0.005, 0.01, 0.025, 0.05, 0.1, 0.25, 0.5, 1, 2.5, 5, 10];
+/** How often to see whether the event loop is held up. */
+const LOOK_EVERY_MS = 50;
 /** A stop waits no longer: the host kills a process that won't end. */
 const STOP_WITHIN_MS = 5_000;
 /** Longer than any stack trace worth reading. */
@@ -204,7 +206,7 @@ function measureProcess(): () => void {
     unit: 's',
   });
 
-  const loop = monitorEventLoopDelay({ resolution: 50 });
+  const loop = monitorEventLoopDelay({ resolution: LOOK_EVERY_MS });
   loop.enable();
   meter.addBatchObservableCallback(
     (result) => {
@@ -214,7 +216,11 @@ function measureProcess(): () => void {
       result.observe(heap, memory.heapUsed);
       result.observe(cpu, (user + system) / 1e6);
       result.observe(uptime, process.uptime());
-      result.observe(blocked, loop.max / 1e9);
+      // It has the time between two looks, which is all there is when idle.
+      result.observe(
+        blocked,
+        Math.max(0, loop.max / 1e9 - LOOK_EVERY_MS / 1e3)
+      );
       loop.reset();
     },
     [rss, heap, cpu, uptime, blocked]
@@ -242,13 +248,11 @@ function copyConsole(logger: Logger): () => void {
       logger.emit({
         severityNumber,
         severityText: SeverityNumber[severityNumber],
-        body: withoutEmails(said.map(words).filter(Boolean).join(' ')),
+        body: anonymous(said.map(words).filter(Boolean).join(' ')),
         attributes: {
           ...(errors[0] && {
             'exception.type': errors[0].name,
-            'exception.stacktrace': withoutEmails(
-              errors.map(stackOf).join('\n')
-            ),
+            'exception.stacktrace': anonymous(errors.map(stackOf).join('\n')),
           }),
         },
       });
@@ -297,14 +301,20 @@ const stackOf = (error: Error): string => {
 };
 
 /**
- * Whatever looks like what we'd take for an email address, and whatever
- * touches it. Not across a slash, as in a stack's `node_modules/@apollo/…`,
- * and no longer than `Email` allows, so a long text takes no time.
+ * Less every email address and id. An address is whatever we'd take for one,
+ * and whatever touches it; not across a slash, as in a stack's
+ * `node_modules/@apollo/…`, and no longer than `Email` allows, so a long text
+ * takes no time. An id is Prisma's or a message's own.
  */
-const withoutEmails = (text: string): string =>
-  shortened(text).replace(/[^\s@/]{1,254}@[^\s@/]{1,254}/g, '(an email)');
+const anonymous = (text: string): string =>
+  shortened(text)
+    .replace(/[^\s@/]{1,254}@[^\s@/]{1,254}/g, '(an email)')
+    .replace(
+      /\bc[a-z0-9]{24}\b|\b[\da-f]{8}(?:-[\da-f]{4}){3}-[\da-f]{12}\b/g,
+      '(an id)'
+    );
 
-/** Cut between words, so that half an address is never left at the end. */
+/** Cut between words, so that half an address or id is never left at the end. */
 function shortened(text: string): string {
   if (text.length <= MAX_TEXT) return text;
   const end = Math.max(
