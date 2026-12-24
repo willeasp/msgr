@@ -8,6 +8,8 @@ import RowSpaceBetween from '../../../sacred/components/RowSpaceBetween';
 import { useFace, type Person } from '../Face';
 import { Muted } from '../Muted';
 import styles from './ChatListItem.module.css';
+import { PHONE } from '../icons';
+import { PixelIcon } from '../PixelIcon';
 import { PixelText } from '../PixelText';
 import { attachedTo, type AttachedFields } from '../../../lib/attached';
 import { unreadLabel } from '../../../lib/chat-list';
@@ -21,6 +23,8 @@ interface ChatListItemProps {
     counterpart?: Person | null;
     /** Others' messages the viewer hasn't read: the preview darkens and counts them. */
     unreadCount: number;
+    /** The call on in it, if one is: its row says so. */
+    call?: object | null;
     messages: Array<
       {
         id: string;
@@ -73,6 +77,9 @@ export const ChatListItem = memo(function ChatListItem({
             <RowEllipsis>
               {unread ? preview : <Muted>{preview}</Muted>}
             </RowEllipsis>
+            {chat.call && (
+              <PixelIcon bitmap={PHONE} scale={1} label="A call is on" />
+            )}
             {unread > 0 && (
               <span className={styles.unread}>
                 {unreadLabel(unread)}

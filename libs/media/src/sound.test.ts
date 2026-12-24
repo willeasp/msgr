@@ -85,6 +85,27 @@ describe('a sound', () => {
     }
   });
 
+  it("codes as it always has, since what's stored is read as it was coded", () => {
+    // Whole numbers made without a sine, so every machine makes the same.
+    const frames = 40;
+    const codes: SoundCodes = {
+      frames,
+      loudness: Uint8Array.from(
+        { length: frames * 13 },
+        (_, i) => (i * 7 + (i >> 3)) % 29
+      ),
+      levels: Int16Array.from(
+        { length: frames * 160 },
+        (_, i) => ((i * i + (i >> 2)) % 3) - 1
+      ),
+    };
+    const coded = encodeSound(codes);
+    expect([
+      coded.length,
+      coded.reduce((sum, byte) => (sum * 31 + byte) % 1000003, 7),
+    ]).toEqual([1605, 722378]);
+  });
+
   it('plays a tone back at its pitch and about its loudness', () => {
     const played = synthesizeSound(analyseSound(tone(440, 2)));
     // Past the first frame, which fades in.

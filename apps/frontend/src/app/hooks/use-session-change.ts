@@ -5,6 +5,7 @@ import { showBadge } from '../browser/badge';
 import { liveConnection } from '../data/client';
 import { forgetMedia } from '../data/media';
 import { forgetOutbox } from '../data/outbox';
+import { leaveCall } from './use-call';
 import { useForgetBrowser } from './use-notifications';
 
 /**
@@ -18,6 +19,8 @@ export function useSessionChange() {
   const navigate = useNavigate();
 
   return async (to: string) => {
+    // Their call too: nobody speaks for whoever is next.
+    leaveCall();
     forgetMedia();
     // What the last person hadn't sent goes with them, unsent.
     forgetOutbox();
@@ -48,6 +51,7 @@ export function useLogOut() {
     // Nothing waiting goes once they ask; anything they send meanwhile
     // goes as them, and is let go with the rest when they're out.
     forgetOutbox();
+    leaveCall();
     return forgetBrowser()
       .catch(() => undefined)
       .then(() => logout())

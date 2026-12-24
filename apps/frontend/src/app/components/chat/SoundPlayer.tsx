@@ -1,6 +1,7 @@
 import { useMemo } from 'react';
 import type { SoundCodes } from '@msgr/media';
-import { clock, secondsOf, soundPeaks, waveform } from '../../../lib/sound';
+import { secondsOf, soundPeaks, waveform } from '../../../lib/sound';
+import { clock } from '../../../lib/time';
 import { pixelSize, useBitmapCanvas } from '../../hooks/use-bitmap-canvas';
 import { useSoundPlayer } from '../../hooks/use-sound';
 import { PixelIcon } from '../PixelIcon';

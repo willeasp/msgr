@@ -1,5 +1,12 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { formatClock, formatDay, formatStamp, formatTime } from './time';
+import {
+  clock,
+  formatClock,
+  formatDay,
+  formatStamp,
+  formatTime,
+  lasted,
+} from './time';
 
 describe('formatTime', () => {
   // Measured against the clock it is given, never one of its own.
@@ -93,4 +100,16 @@ describe('formatClock', () => {
       /^12:00\sAM$/
     );
   });
+});
+
+it('says how far into a sound it is', () => {
+  expect(clock(0)).toBe('0:00');
+  expect(clock(42.9)).toBe('0:42');
+  expect(clock(725)).toBe('12:05');
+});
+
+it('says how long it has been, hours only once there are any', () => {
+  expect(lasted(0)).toBe('0:00');
+  expect(lasted(247_900)).toBe('4:07');
+  expect(lasted(3_729_000)).toBe('1:02:09');
 });

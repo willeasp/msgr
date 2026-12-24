@@ -156,3 +156,10 @@
   flex-wrap: wrap;
   gap: 1ch;
 }
+
+/* The receiver before a call's words. */
+.call {
+  display: inline-block;
+  margin-right: 1ch;
+  vertical-align: -2px;
+}

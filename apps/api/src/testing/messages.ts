@@ -1,6 +1,8 @@
+import type { CallNote } from '../domain/call.js';
 import type { ChatId } from '../domain/chat.js';
 import type { Media, MediaSize } from '../domain/media.js';
 import {
+  callBody,
   MessageId,
   type Message,
   type MessageContent,
@@ -37,8 +39,20 @@ export const newMessage = (said: Said<Media>): NewMessage => ({
   id: said.id,
 });
 
+/** The note a call leaves, about to be stored. */
+export const newNote = ({
+  chat,
+  sender,
+  at,
+  ...call
+}: Pick<Said<never>, 'chat' | 'sender' | 'at'> & CallNote): NewMessage => ({
+  ...newMessage({ chat, sender, at }),
+  ...callBody(call),
+});
+
 /** A message as kept, its media's size alone. */
 export const keptMessage = (said: Said<MediaSize>): Message => ({
   ...sent(said),
   id: said.id ?? MessageId('m'),
+  call: null,
 });

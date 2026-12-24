@@ -63,6 +63,7 @@ describe('sending a message', () => {
       senderId: ada.id,
       content: 'hi',
       media: null,
+      call: null,
       createdAt: sentAt,
     });
   });
@@ -316,6 +317,7 @@ describe('sending what was put ahead of it', () => {
       senderId: ada.id,
       content: null,
       media: pictureUpload().raw,
+      call: null,
       createdAt: expect.any(Date),
     });
     expect(movie).toMatchObject({ content: 'look', media: movieUpload().raw });

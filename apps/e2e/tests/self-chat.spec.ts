@@ -48,6 +48,8 @@ test('someone opens a chat with themselves from New Chat and writes in it', asyn
   const bubble = notes.getByRole('log').getByText('Buy milk');
   await expect(bubble).toBeVisible();
   await expect(notes.getByText('Not Sent.')).toHaveCount(0);
+  // There's nobody to call.
+  await expect(notes.getByRole('button', { name: 'Call…' })).toHaveCount(0);
 
   // Get Info says where it is.
   await bubble.click();

@@ -1,0 +1,24 @@
+/* A menu title's looks: plain words that invert while pointed at or pressed. */
+.status {
+  display: flex;
+  gap: 1ch;
+  align-items: center;
+  height: var(--line);
+  padding: 0 1ch;
+  border: 0;
+  background: transparent;
+  color: var(--ink);
+  font-family: var(--font-family-chrome);
+  font-size: var(--font-size);
+  font-variant-numeric: tabular-nums;
+  line-height: var(--line);
+  cursor: pointer;
+
+  &:hover,
+  &:focus-visible,
+  &:active {
+    outline: none;
+    background: var(--ink);
+    color: var(--paper);
+  }
+}

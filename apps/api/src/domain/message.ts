@@ -1,4 +1,5 @@
 import type { Brand } from './brand.js';
+import type { CallNote } from './call.js';
 import type { ChatId } from './chat.js';
 import { invalidInput, type InvalidInput } from './errors.js';
 import type { Media, MediaPart, MediaSize } from './media.js';
@@ -60,6 +61,21 @@ export const bodyOf = <M>(
   return media === null ? null : { content, media };
 };
 
+/**
+ * A call's note (domain/call.ts), which the server posts when it's over, as
+ * whoever started it: nothing anyone wrote or attached.
+ */
+export interface CallBody {
+  readonly content: null;
+  readonly media: null;
+  readonly call: CallNote;
+}
+export const callBody = (call: CallNote): CallBody => ({
+  content: null,
+  media: null,
+  call,
+});
+
 /** What a message says as it's sent: its media whole. */
 export type MessageBody = Body<Media>;
 
@@ -68,12 +84,35 @@ export type MessageBody = Body<Media>;
  * bytes, which are fetched on their own (`MessageRepository.findMedia`) and
  * only by whoever shows them.
  */
-export type Message = Sent & Body<MediaSize>;
+export type Message = Sent &
+  ((Body<MediaSize> & { readonly call: null }) | CallBody);
+
+/**
+ * Whether they wrote it, and so had read all before it. A call's note is
+ * nobody's writing, though it's posted as whoever started the call.
+ */
+export const isWrittenBy = (
+  { senderId, call }: Pick<Message, 'senderId' | 'call'>,
+  person: UserId
+): boolean => !call && senderId === person;
+
+/**
+ * Whether it's something for them to read, counted unread until they have
+ * and worth notifying them of: what others wrote, and the note of a call
+ * they missed. Anyone else knows of the call.
+ */
+export const isNewsTo = (
+  message: Pick<Message, 'senderId' | 'call'>,
+  person: UserId
+): boolean =>
+  message.call
+    ? message.call.missedBy.includes(person)
+    : !isWrittenBy(message, person);
 
 /** A message accepted but not yet stored, its media whole: under its sender's chosen id, or a new one of the server's. */
 export type NewMessage = Omit<Sent, 'id'> & {
   readonly id?: MessageId;
-} & MessageBody;
+} & ((MessageBody & { readonly call?: null }) | CallBody);
 
 /** Trimmed, non-blank, bounded message text. */
 export type MessageContent = Brand<string, 'MessageContent'>;

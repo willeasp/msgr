@@ -13,6 +13,8 @@ const KEYS = {
   alerts: 'alerts',
   /** Said Not Now, or OK, to the notifications offer on this device. */
   notificationsDismissed: 'notifications-dismissed',
+  /** Whether they last called or answered with their camera on: 'on' or 'off'. */
+  callCamera: 'call-camera',
 } as const;
 
 export type Kept = keyof typeof KEYS;

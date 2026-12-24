@@ -57,10 +57,30 @@ export const typeDefs = /* GraphQL */ `
     participants: [User!]!
     "In a direct chat, the other person, or the viewer in their chat with themselves; null in any other."
     counterpart: User
-    "How many messages others sent here after the last one the viewer read or sent."
+    "How many messages here are news to the viewer after the last one they read or sent: what others wrote, and the notes of calls they missed."
     unreadCount: Int!
+    "The video call that's on here now; null while none is."
+    call: Call
     "Paged back from the newest message; each page is returned oldest first. See Query.messages."
     messages(limit: Int, before: ID, after: ID): [Message!]!
+  }
+
+  """
+  A video call while it's on: a chat has one at most. Whoever is in the chat joins it by opening a WebSocket at /calls/:id.
+  """
+  type Call {
+    id: ID!
+    startedBy: User!
+    "Who is in it now, in the order they came."
+    people: [User!]!
+    "Whether it rings for the viewer: they've neither joined it nor turned it down."
+    ringing: Boolean!
+  }
+
+  "What a call left in its chat's history when it was over: the message's content says how long it lasted, or that it was missed."
+  type CallNote {
+    "Whether it rang for the viewer in vain. The note is then unread to them until they've read it, as others' messages are; to anyone else it never is."
+    missed: Boolean!
   }
 
   enum ChatAddedReason {
@@ -89,11 +109,13 @@ export const typeDefs = /* GraphQL */ `
     chatId: ID!
   }
 
-  "Text, a picture, a movie or a sound, or text with one of them: at least one of content, picture, movie and sound is set, and never two of picture, movie and sound."
+  "Text, a picture, a movie or a sound, or text with one of them: at least one of content, picture, movie and sound is set, and never two of picture, movie and sound. Or the note a call leaves."
   type Message {
     id: ID!
-    "The text; null for a picture, a movie or a sound alone."
+    "The text; null for a picture, a movie or a sound alone. A call's note says how it went, for whoever knows nothing of calls."
     content: String
+    "Set on the note a call leaves, sent as whoever started it."
+    call: CallNote
     "A picture, drawn or dithered from a photo; null without one."
     picture: Picture
     "A movie, dithered from a video and perhaps drawn on; null without one."
@@ -320,6 +342,10 @@ export const typeDefs = /* GraphQL */ `
     typing(chatId: ID!): Boolean!
     "Replaces the viewer's name and picture, and tells everyone who shares a chat with them."
     updateProfile(input: ProfileInput!): User!
+    "Calls everyone in one of the viewer's chats, or finds the call that's on there: either way the chat's call is set, to be joined. In a channel it rings for nobody."
+    startCall(chatId: ID!): Chat!
+    "The viewer won't answer this call, on any of their devices, or has hung up with no line open to say so. Between two, that ends it."
+    declineCall(callId: ID!): Boolean!
     "Joins the channel called name, creating it if nobody has yet."
     joinChannel(name: String!): Chat!
     "Leaves a channel. Direct and group chats cannot be left."
@@ -341,6 +367,8 @@ export const typeDefs = /* GraphQL */ `
     chatAdded: ChatAdded!
     "Every change to the profile of someone who shares a chat with the viewer, their own included."
     profileChanged: User!
+    "Each of the viewer's chats whose call begins, changes or ends."
+    callChanged: Chat!
     "Held while a visible page shows this chat, so its messages don't notify the viewer. Never sends anything."
     watching(chatId: ID!): Boolean
   }

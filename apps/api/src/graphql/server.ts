@@ -18,7 +18,6 @@ import { readdirSync } from 'node:fs';
 import { createServer, type IncomingMessage } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { extname, join, relative, resolve } from 'node:path';
-import { WebSocketServer } from 'ws';
 import type { Dependencies } from '../application/ports.js';
 import type { Config } from '../config.js';
 import {
@@ -28,18 +27,20 @@ import {
   type SessionCookie,
 } from './context.js';
 import { boundedQueries } from './bounded-queries.js';
+import { serveCalls } from './calls.js';
 import { maskDefect, maskDefects } from './errors.js';
 import { serveGiphy } from './gifs.js';
 import { serveMedia } from './media.js';
 import { oneThingPerMutation } from './one-thing-per-mutation.js';
 import { resolvers } from './resolvers.js';
 import { typeDefs } from './schema.js';
+import { serveUpgrades, socketServer } from './upgrades.js';
 
 export const schema = makeExecutableSchema({ typeDefs, resolvers });
 
 const PATH = '/graphql';
 const COOKIE = 'token';
-/** Subscriptions one socket may hold; the app holds 5. */
+/** Subscriptions one socket may hold; the app holds 6. */
 export const MAX_SUBSCRIPTIONS = 20;
 
 /**
@@ -68,8 +69,8 @@ export interface Server {
  * Serves queries and mutations over HTTP and subscriptions over WebSocket.
  *
  * It listens at once: the app answers while `ready` (the database being
- * brought up to date) is still pending; GraphQL, over HTTP and WebSocket
- * alike, and `/healthz` wait for it.
+ * brought up to date) is still pending; `/healthz`, GraphQL over HTTP and
+ * every WebSocket wait for it.
  */
 export async function startServer(
   deps: Dependencies,
@@ -104,13 +105,14 @@ export async function startServer(
     res.set('Cache-Control', 'no-store').status(204).end();
   });
 
+  // Sockets carry subscriptions, a few hundred bytes; messages go over HTTP.
+  const feeds = socketServer(64 * 1024);
   const subscriptions = useServer(
     {
       schema,
       // Browsers always say which site opened a socket. Refuse every site but
       // ours, or any page could open one riding the visitor's session cookie.
       onConnect: async (ctx) => {
-        await ready;
         const { request, socket } = ctx.extra;
         if (!isAllowedOrigin(request.headers.origin, config.corsOrigin)) {
           return false;
@@ -166,13 +168,22 @@ export async function startServer(
           cache: false,
         }),
     },
-    // Sockets carry subscriptions, a few hundred bytes; messages go over HTTP.
-    new WebSocketServer({
-      server: httpServer,
-      path: PATH,
-      maxPayload: 64 * 1024,
-    })
+    feeds
   );
+  serveUpgrades(httpServer, ready, [
+    (request, socket, head) => {
+      if (request.url?.split('?')[0] !== PATH) return false;
+      feeds.handleUpgrade(request, socket, head, (feed) =>
+        feeds.emit('connection', feed, request)
+      );
+      return true;
+    },
+    serveCalls(
+      deps,
+      (request) => cookieValue(request.headers.cookie, COOKIE),
+      (request) => isAllowedOrigin(request.headers.origin, config.corsOrigin)
+    ),
+  ]);
 
   const apollo = new ApolloServer<Context>({
     schema,
@@ -186,6 +197,7 @@ export async function startServer(
         async serverWillStart() {
           return {
             async drainServer() {
+              deps.switchboard.stop();
               await subscriptions.dispose();
             },
           };

@@ -9,8 +9,9 @@ friends on free hosting, and stays simple on purpose.
    │  GET /, /assets/*, /invite/…   → the built app (STATIC_DIR)          │
    │  POST /graphql                 → queries and mutations               │  one Node process
    │  WS   /graphql                 → the live feed (graphql-ws)          │  (apps/api)
+   │  WS   /calls/:id               → a line to a video call              │
    │                                                                      │
-   │  session: httpOnly cookie "token" on all three                       │
+   │  session: httpOnly cookie "token" on all four                        │
    └──────────────────────────────────────────────────────────────────────┘
                                    │ Prisma
                                    ▼
@@ -87,12 +88,48 @@ it or after it in its chat (never counting its sender). Get Info on a message re
 through `Message.readBy`. What's unread is counted from a `ReadPoint` per
 person and chat, the furthest they've read, which `markRead` moves only
 forward and joining a channel sets just before its newest message:
-`Chat.unreadCount` is how many messages others sent after it or after
-the last they sent, whichever is later, and each push carries the recipient's
-total for the app's badge ([ADR 0014](adr/0014-unread-counted-from-read-points.md)).
+`Chat.unreadCount` is how many messages are news to them after it or after
+the last they sent, whichever is later: what others wrote, and the note of a
+call they missed. Each push carries the recipient's total for the app's badge ([ADR 0014](adr/0014-unread-counted-from-read-points.md)).
 
 Because `PubSub` and the login throttle live in process memory, Msgr runs as a
 single instance (see [ADR 0005](adr/0005-free-single-instance-hosting.md)).
+
+## How a call travels
+
+```
+ Ana's page ◄═══════ WebRTC data channel, UDP, encrypted ═══════► Bob's page
+     │                                                                │
+     └── line (WS /calls/:id) ──►  the switchboard  ◄── line ─────────┘
+                    who's in it, how to meet, and packets
+                         while there's no way across
+```
+
+`startCall` puts a call on the server's `Switchboard`
+(`application/switchboard.ts`), which keeps it in memory by the rules in
+`domain/call.ts`. `callChanged` tells everyone in the chat, whose cached chat
+then has a `call`, and rings for them (`useRinging`); a push does for devices
+where Msgr isn't open. Answering loads the call's code (`go-on-call.ts`, kept
+out of the first load) and opens a line, where the switchboard says who else
+is there, and each two pages tell each other how they may be reached.
+
+Then, every 120 ms, each page makes one packet and sends it to everyone:
+
+1. The audio thread (`call-sound.worklet.ts`) hands over a moment of the
+   microphone, and that keeps the time.
+2. The camera's middle square is drawn at 128×128 and turned to grey
+   (`app/browser/camera.ts`).
+3. `lib/call.ts` codes both (`libs/media`: `light.ts`, `voice.ts`,
+   `packet.ts`), as coarsely as the connection asks (`call-pace.ts`), a picture
+   from one its readers have said they have (`call-peer.ts`).
+4. It goes straight across, or up the line where there's no way across.
+5. The other page decodes it; the audio thread plays the voice when it's due,
+   evening out what came early or late (`call-playout.ts`), and the picture is
+   dithered for the screen (`call-ink.ts`) and painted, without React.
+
+When it's over the switchboard posts its note, a message like any other
+("Call, 12 min", "Missed call"). [ADR 20](adr/0020-a-call-carries-its-own-codec.md)
+has the reasons and the numbers.
 
 ## The frontend
 
@@ -101,7 +138,7 @@ Vite and React, with Sacred Computer's components vendored into
 ([ADR 0001](adr/0001-vendor-sacred-computer-and-skin-it.md)). Every signed-in
 page sits under `SignedIn` (`app/components/SignedIn.tsx`), which holds what
 lasts while someone is signed in, whatever's on screen: the live feed, alerts,
-typing and notifications. A page only draws itself: the chat page is the
+typing, notifications and the call they're in. A page only draws itself: the chat page is the
 desktop, a menu bar, the Chats window and the open chat's window; the admin
 page shows storage.
 It's layered like the API, with imports flowing one way, enforced by lint

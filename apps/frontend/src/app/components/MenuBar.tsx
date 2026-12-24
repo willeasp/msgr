@@ -52,11 +52,13 @@ export function Menu({
 interface MenuBarProps {
   /** The pull-down menus after the logo. */
   menus: React.ReactNode;
-  /** Shown at the right, before the clock. */
+  /** The call going on, at the right, however narrow the screen. */
+  call?: React.ReactNode;
+  /** Shown at the right, before the clock, where there's room. */
   status?: React.ReactNode;
 }
 
-export function MenuBar({ menus, status }: MenuBarProps) {
+export function MenuBar({ menus, call, status }: MenuBarProps) {
   const { open } = useModals();
   const now = useClock();
 
@@ -68,6 +70,7 @@ export function MenuBar({ menus, status }: MenuBarProps) {
         left={menus}
         right={
           <span className={styles.status}>
+            {call}
             {status && <span className={styles.who}>{status}</span>}
             <time dateTime={now.toISOString()}>
               {now.toLocaleTimeString([], {

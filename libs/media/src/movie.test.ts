@@ -36,6 +36,9 @@ function frames(
 const noise = (x: number, y: number, f: number) =>
   ((x * 7919 + y * 104729 + f * 1299709) ^ (x * y)) % 3 === 0;
 
+const checksum = (bytes: Uint8Array) =>
+  bytes.reduce((sum, byte) => (sum * 31 + byte) % 1000003, 7);
+
 const pixels = (bits: Bits) =>
   Array.from({ length: bits.height }, (_, y) =>
     Array.from({ length: bits.width }, (_, x) =>
@@ -75,6 +78,13 @@ describe('coding a movie', () => {
       const coded = encodeMovie(movie);
       expect(decodeMovie(coded, width, height, count)).toEqual(movie);
     }
+  });
+
+  it("codes as it always has, since what's stored is read as it was coded", () => {
+    const coded = encodeMovie(
+      frames(61, 45, 6, (x, y, f) => noise(x >> 2, (y + f) >> 2, f >> 1))
+    );
+    expect([coded.length, checksum(coded)]).toEqual([323, 784294]);
   });
 
   it('codes the same frames to the same bytes', () => {
