@@ -4,14 +4,13 @@ import { isBlank, type Bits, type Frames } from '@msgr/media';
 import { GET_CHAT_DATA } from '../../data/chats';
 import { ChatKind } from '../../../lib/__generated__/graphql';
 import { isBlankMovie, type Drawing } from '../../../lib/movie';
-import type { KeptMovie } from '../../../lib/movie-wire';
-import type { KeptPicture } from '../../../lib/picture-wire';
 import { movies, pictures } from '../../data/media';
 import ActionButton from '../../../sacred/components/ActionButton';
 import { useModals } from '../../../sacred/components/page/ModalContext';
 import { MacWindow, TitleBarButton } from '../MacWindow';
 import { MessageInput } from './MessageInput';
 import { MessageList } from './MessageList';
+import type { Shown } from './PictureWindow';
 import {
   ChatInfoDialog,
   GifDialog,
@@ -147,15 +146,16 @@ export function ChatWindow({
   };
   const unreadable = () =>
     setAttachError('That couldn’t be fetched to draw on. Try again.');
-  const drawOn = async (picture: KeptPicture) => {
-    const bits = await pictures.at(picture);
-    if (bits) draw(bits);
-    else unreadable();
-  };
-  const drawOnMovie = async (movie: KeptMovie) => {
-    const frames = await movies.at(movie);
-    if (frames) drawOver(frames);
-    else unreadable();
+  const drawOn = async (shown: Shown) => {
+    if (shown.kind === 'picture') {
+      const bits = await pictures.at(shown.picture);
+      if (bits) draw(bits);
+      else unreadable();
+    } else {
+      const frames = await movies.at(shown.movie);
+      if (frames) drawOver(frames);
+      else unreadable();
+    }
   };
   const count = chat?.participants.length ?? 0;
   const [one, many] =
@@ -224,7 +224,6 @@ export function ChatWindow({
           sends={sends}
           showNames={!!chat && chat.kind !== ChatKind.Direct}
           onDrawOnIt={drawOn}
-          onDrawOnMovie={drawOnMovie}
           onGetInfo={onGetInfo}
         />
         <MessageInput

@@ -1,5 +1,7 @@
+import type { MediaPart } from './media.js';
+
 /** What people put in the database, by kind. Text is every message's words. */
-export type ContentKind = 'text' | 'picture' | 'movie' | 'sound' | 'avatar';
+export type ContentKind = 'text' | MediaPart | 'avatar';
 
 /** How many there are of one kind of content, and the bytes they're stored in. */
 export interface StoredContent {

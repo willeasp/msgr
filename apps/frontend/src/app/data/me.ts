@@ -8,14 +8,8 @@ import { gql } from '../../lib/__generated__';
 export const ME = gql(`
   query GetMe {
     me {
-      id
+      ...Face
       email
-      name
-      avatar {
-        width
-        height
-        url
-      }
     }
     admin {
       __typename

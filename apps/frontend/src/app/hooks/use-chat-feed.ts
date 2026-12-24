@@ -7,55 +7,10 @@ import { recordChat, recordMessage } from '../data/chats';
 import { received } from '../data/outbox';
 import type { ArrivedMessage } from './use-alerts';
 
-// Selects a whole chat-list row, so a chat the list hasn't seen can join it.
 const MESSAGE_RECEIVED_SUBSCRIPTION = gql(`
   subscription OnMessageReceivedForSidebar {
     messageReceived {
-      id
-      content
-      picture {
-        width
-        height
-        url
-      }
-      movie {
-        width
-        height
-        frames
-        url
-      }
-      sound {
-        frames
-        url
-      }
-      createdAt
-      sender {
-        id
-        name
-        avatar {
-          width
-          height
-          url
-        }
-      }
-      chat {
-        id
-        kind
-        title
-        counterpart {
-          id
-          name
-          avatar {
-            width
-            height
-            url
-          }
-        }
-        participants {
-          id
-          name
-        }
-      }
+      ...ReceivedMessage
     }
   }
 `);
@@ -69,34 +24,7 @@ const CHAT_ADDED_SUBSCRIPTION = gql(`
         name
       }
       chat {
-        id
-        kind
-        title
-        unreadCount
-        counterpart {
-          id
-          name
-          avatar {
-            width
-            height
-            url
-          }
-        }
-        participants {
-          id
-          name
-        }
-        messages(limit: 1) {
-          id
-          content
-          movie {
-            frames
-          }
-          sound {
-            frames
-          }
-          createdAt
-        }
+        ...ChatRow
       }
     }
   }
@@ -107,13 +35,7 @@ const CHAT_ADDED_SUBSCRIPTION = gql(`
 const PROFILE_CHANGED_SUBSCRIPTION = gql(`
   subscription OnProfileChanged {
     profileChanged {
-      id
-      name
-      avatar {
-        width
-        height
-        url
-      }
+      ...Face
     }
   }
 `);

@@ -11,13 +11,9 @@ import type { Brand } from './brand.js';
 import { invalidInput, type InvalidInput } from './errors.js';
 import { err, ok, type Result } from './result.js';
 
-/**
- * What's known of a kept sound without its bytes, which are fetched on their
- * own: never the bytes too, so a sound can't pass for one.
- */
+/** What's known of a kept sound without its bytes, which are fetched on their own. */
 export interface SoundLength {
   readonly frames: number;
-  readonly coded?: never;
 }
 
 /**
@@ -27,15 +23,14 @@ export interface SoundLength {
  * checked against each other once, here.
  */
 export type Sound = Brand<
-  Omit<SoundLength, 'coded'> & { readonly coded: Uint8Array<ArrayBuffer> },
+  SoundLength & { readonly coded: Uint8Array<ArrayBuffer> },
   'Sound'
 >;
 
 const fail = (reason: string) => err(invalidInput('sound', reason));
 
 /** A sound as it goes up on its own (ADR 0018): its codes from `encodeSound`. */
-export interface SoundBytes {
-  readonly frames: number;
+export interface SoundBytes extends SoundLength {
   readonly coded: Uint8Array;
 }
 

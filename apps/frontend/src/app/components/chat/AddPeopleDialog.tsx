@@ -13,14 +13,8 @@ const ADD_TO_CHANNEL = gql(`
     addToChannel(chatId: $chatId, userIds: $userIds) {
       id
       participants {
-        id
-        name
+        ...Face
         email
-        avatar {
-          width
-          height
-          url
-        }
       }
     }
   }

@@ -17,8 +17,7 @@ import {
 } from '../domain/email-code.js';
 import { letsIn, type Invite, type InviteCode } from '../domain/invite.js';
 import {
-  mediaPartOf,
-  MessageBody,
+  bodyOf,
   MessageId,
   type Message,
   type NewMessage,
@@ -343,12 +342,11 @@ export function createInMemoryRepositories(): {
         if (!record) throw new Error(`Unknown chat ${input.chatId}`);
         requireUser(input.senderId);
         if (input.id && messageById(input.id)) return null;
-        const message = keep(input.id ?? MessageId(nextId()), input);
-        const part = mediaPartOf(input);
-        const bytes =
-          input.picture?.deflated ?? input.movie?.coded ?? input.sound?.coded;
-        if (part && bytes) {
-          media.set(message.id, { messageId: message.id, part, bytes });
+        const id = input.id ?? MessageId(nextId());
+        const message = keep(id, input);
+        if (input.media) {
+          const { size, bytes } = input.media;
+          media.set(id, { messageId: id, part: size.part, bytes });
         }
         messages.push(message);
         record.activeAt = input.createdAt;
@@ -485,23 +483,12 @@ export function createInMemoryRepositories(): {
   return { repositories, fixtures };
 }
 
-/** A message as kept: its media's sizes, without their bytes. */
+/** A message as kept: its media's size, without its bytes. */
 function keep(id: MessageId, sent: NewMessage): Message {
-  const { picture, movie, sound } = sent;
-  const body = MessageBody.ofParts(
-    sent.content,
-    picture && { width: picture.width, height: picture.height },
-    movie && { width: movie.width, height: movie.height, frames: movie.frames },
-    sound && { frames: sound.frames }
-  );
-  if (!body) throw new Error('A message is never of nothing, nor of two');
-  return {
-    id,
-    chatId: sent.chatId,
-    senderId: sent.senderId,
-    createdAt: sent.createdAt,
-    ...body,
-  };
+  const { chatId, senderId, createdAt } = sent;
+  const body = bodyOf(sent.content, sent.media && sent.media.size);
+  if (!body) throw new Error('A message is never of nothing');
+  return { id, chatId, senderId, createdAt, ...body };
 }
 
 /** Earlier in its chat's history: by time, then by id, as pages are ordered. */

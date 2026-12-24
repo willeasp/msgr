@@ -1,10 +1,8 @@
 import type { Brand } from './brand.js';
 import type { ChatId } from './chat.js';
 import { invalidInput, type InvalidInput } from './errors.js';
-import type { Movie, MovieSize } from './movie.js';
-import type { Picture, PictureSize } from './picture.js';
+import type { Media, MediaPart, MediaSize } from './media.js';
 import { err, ok, type Result } from './result.js';
-import type { Sound, SoundLength } from './sound.js';
 import type { UserId } from './user.js';
 
 export type MessageId = Brand<string, 'MessageId'>;
@@ -44,101 +42,38 @@ interface Sent {
   readonly createdAt: Date;
 }
 
-/** A picture, a movie or a sound, as P, M or S: one of them, never two. */
-export type Attached<P, M, S> =
-  | { readonly picture: P; readonly movie: null; readonly sound: null }
-  | { readonly picture: null; readonly movie: M; readonly sound: null }
-  | { readonly picture: null; readonly movie: null; readonly sound: S };
-type Unattached = {
-  readonly picture: null;
-  readonly movie: null;
-  readonly sound: null;
-};
-const unattached: Unattached = { picture: null, movie: null, sound: null };
-
 /**
  * Text, a picture, a movie or a sound, or text with one of them; never
  * neither. When there is no text, something is attached, and the type says
- * so. P, M and S are how much of the picture, movie or sound is held.
+ * so. `M` is how much of what's attached is held.
  */
-type Body<P, M, S> =
-  | ({ readonly content: MessageContent } & (Attached<P, M, S> | Unattached))
-  | ({ readonly content: null } & Attached<P, M, S>);
+type Body<M> =
+  | { readonly content: MessageContent; readonly media: M | null }
+  | { readonly content: null; readonly media: M };
 
-/** What a message says as it's sent: its picture, movie or sound whole. */
-export type MessageBody = Body<Picture, Movie, Sound>;
-
-/**
- * What a kept message says: its picture's, movie's or sound's size, never
- * their bytes, which are fetched on their own (`MessageRepository.findMedia`)
- * and only by whoever shows them.
- */
-export type KeptBody = Body<PictureSize, MovieSize, SoundLength>;
-
-export const MessageBody = {
-  /** Words alone. */
-  words: (content: MessageContent): Body<never, never, never> => ({
-    content,
-    ...unattached,
-  }),
-
-  /** A picture, movie or sound, with words or without. */
-  attaching: <P, M, S>(
-    content: MessageContent | null,
-    attached: Attached<P, M, S>
-  ): Body<P, M, S> =>
-    content === null ? { content, ...attached } : { content, ...attached },
-
-  /**
-   * From where each is kept on its own, null when it's not there: null for
-   * what no message is, nothing at all or two things attached.
-   */
-  ofParts<P extends object, M extends object, S extends object>(
-    content: MessageContent | null,
-    picture: P | null,
-    movie: M | null,
-    sound: S | null
-  ): Body<P, M, S> | null {
-    if (picture && !movie && !sound) {
-      return MessageBody.attaching<P, M, S>(content, {
-        ...unattached,
-        picture,
-      });
-    }
-    if (movie && !picture && !sound) {
-      return MessageBody.attaching<P, M, S>(content, { ...unattached, movie });
-    }
-    if (sound && !picture && !movie) {
-      return MessageBody.attaching<P, M, S>(content, { ...unattached, sound });
-    }
-    return content !== null && !picture && !movie && !sound
-      ? MessageBody.words(content)
-      : null;
-  },
+/** A body of these words and this media; null for neither, which no message is. */
+export const bodyOf = <M>(
+  content: MessageContent | null,
+  media: M | null
+): Body<M> | null => {
+  if (content !== null) return { content, media };
+  return media === null ? null : { content, media };
 };
 
-/** Posted by a participant to a chat, as kept: its media's bytes apart. */
-export type Message = Sent & KeptBody;
+/** What a message says as it's sent: its media whole. */
+export type MessageBody = Body<Media>;
+
+/**
+ * Posted by a participant to a chat, as kept: its media's size, never its
+ * bytes, which are fetched on their own (`MessageRepository.findMedia`) and
+ * only by whoever shows them.
+ */
+export type Message = Sent & Body<MediaSize>;
 
 /** A message accepted but not yet stored, its media whole: under its sender's chosen id, or a new one of the server's. */
 export type NewMessage = Omit<Sent, 'id'> & {
   readonly id?: MessageId;
 } & MessageBody;
-
-/** The part of a message that has bytes of its own. */
-export type MediaPart = 'picture' | 'movie' | 'sound';
-
-/** Which part of the message has bytes of its own; null for text alone. */
-export const mediaPartOf = (
-  message: Body<object, object, object> | Attached<object, object, object>
-): MediaPart | null =>
-  message.picture
-    ? 'picture'
-    : message.movie
-    ? 'movie'
-    : message.sound
-    ? 'sound'
-    : null;
 
 /** Trimmed, non-blank, bounded message text. */
 export type MessageContent = Brand<string, 'MessageContent'>;

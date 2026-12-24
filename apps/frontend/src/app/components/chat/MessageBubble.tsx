@@ -2,6 +2,7 @@ import { memo } from 'react';
 import ActionButton from '../../../sacred/components/ActionButton';
 import Message from '../../../sacred/components/Message';
 import MessageViewer from '../../../sacred/components/MessageViewer';
+import { attachedTo, type AttachedFields } from '../../../lib/attached';
 import { isOnlyEmoji } from '../../../lib/emoji';
 import { firstLink, splitLinks } from '../../../lib/links';
 import { formatClock } from '../../../lib/time';
@@ -23,12 +24,9 @@ import type { Shown } from './PictureWindow';
 import styles from './MessageBubble.module.css';
 
 interface MessageBubbleProps {
-  message: {
+  message: AttachedFields<KeptPicture, KeptMovie, KeptSound> & {
     id: string;
     content?: string | null;
-    picture?: KeptPicture | null;
-    movie?: KeptMovie | null;
-    sound?: KeptSound | null;
     sender: Person & { name: string };
     createdAt: string;
   };
@@ -39,10 +37,8 @@ interface MessageBubbleProps {
   runStartedAt: string;
   /** Name the sender above the run: in groups and channels, not direct chats. */
   showName: boolean;
-  /** Opens the paint window on a picture; offered under each one. */
-  onDrawOnIt?: (picture: KeptPicture) => void;
-  /** Opens the paint window over a movie; offered under each one. */
-  onDrawOnMovie?: (movie: KeptMovie) => void;
+  /** Opens the paint window on a picture, or over a movie; offered under each one. */
+  onDrawOnIt?: (shown: Shown) => void;
   /** Opens Get Info on the message: a click on the bubble, or a finger held on it. */
   onGetInfo?: (messageId: string) => void;
   /** One the viewer sent from here that the server hasn't stored: on its way, or not sent (and why, if it said). */
@@ -66,22 +62,17 @@ export const MessageBubble = memo(function MessageBubble({
   runStartedAt,
   showName,
   onDrawOnIt,
-  onDrawOnMovie,
   onGetInfo,
   outgoing,
 }: MessageBubbleProps) {
   const Bubble = isCurrentUser ? MessageViewer : Message;
-  const { picture, movie, sound } = message;
+  const attached = attachedTo(message);
   const content = message.content ?? '';
   // The run's time, which its first shows: the same as its own.
   const clock = formatClock(runStartedAt);
   const { open } = useModals();
   // A picture or movie opens full screen, in a window of its own.
-  const shown: Shown | null = picture
-    ? { kind: 'picture', picture }
-    : movie
-    ? { kind: 'movie', movie }
-    : null;
+  const shown: Shown | null = attached?.kind === 'sound' ? null : attached;
   const showFull = () => {
     if (!shown) return;
     const what = shown.kind === 'picture' ? 'Picture' : 'Movie';
@@ -175,11 +166,16 @@ export const MessageBubble = memo(function MessageBubble({
                     showFull();
                   }}
                 >
-                  {picture && <MessagePicture picture={picture} />}
-                  {movie && <MessageMovie movie={movie} />}
+                  {shown.kind === 'picture' ? (
+                    <MessagePicture picture={shown.picture} />
+                  ) : (
+                    <MessageMovie movie={shown.movie} />
+                  )}
                 </div>
               )}
-              {sound && <MessageSound sound={sound} />}
+              {attached?.kind === 'sound' && (
+                <MessageSound sound={attached.sound} />
+              )}
               {content && (
                 <span
                   className={styles.content}
@@ -239,18 +235,11 @@ export const MessageBubble = memo(function MessageBubble({
           </div>
         )}
         {/* Under the bubble, not in it: the viewer's bubbles are inverted. */}
-        {((picture && onDrawOnIt) || (movie && onDrawOnMovie)) && (
+        {shown && onDrawOnIt && (
           <div className={styles.under}>
-            {picture && onDrawOnIt && (
-              <ActionButton onClick={() => onDrawOnIt(picture)}>
-                Draw on It
-              </ActionButton>
-            )}
-            {movie && onDrawOnMovie && (
-              <ActionButton onClick={() => onDrawOnMovie(movie)}>
-                Draw on It
-              </ActionButton>
-            )}
+            <ActionButton onClick={() => onDrawOnIt(shown)}>
+              Draw on It
+            </ActionButton>
           </div>
         )}
       </div>

@@ -9,7 +9,9 @@ import { useFace, type Person } from '../Face';
 import { Muted } from '../Muted';
 import styles from './ChatListItem.module.css';
 import { PixelText } from '../PixelText';
+import { attachedTo, type AttachedFields } from '../../../lib/attached';
 import { unreadLabel } from '../../../lib/chat-list';
+import { capital } from '../../../lib/words';
 
 interface ChatListItemProps {
   chat: {
@@ -19,13 +21,13 @@ interface ChatListItemProps {
     counterpart?: Person | null;
     /** Others' messages the viewer hasn't read: the preview darkens and counts them. */
     unreadCount: number;
-    messages: Array<{
-      id: string;
-      content?: string | null;
-      movie?: { frames: number } | null;
-      sound?: { frames: number } | null;
-      createdAt: string;
-    }>;
+    messages: Array<
+      {
+        id: string;
+        content?: string | null;
+        createdAt: string;
+      } & AttachedFields<unknown, unknown, unknown>
+    >;
   };
   isSelected: boolean;
 }
@@ -43,11 +45,7 @@ export const ChatListItem = memo(function ChatListItem({
       text={
         latestMessage
           ? latestMessage.content ??
-            (latestMessage.movie
-              ? 'Movie'
-              : latestMessage.sound
-              ? 'Sound'
-              : 'Picture')
+            capital(attachedTo(latestMessage)?.kind ?? 'message')
           : 'No messages yet'
       }
     />

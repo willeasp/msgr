@@ -19,7 +19,6 @@ import {
   TEST_PUSH_KEY,
 } from '../testing/harness.js';
 import { createContext } from './context.js';
-import { exampleSound } from '../testing/sounds.js';
 import { pictureInput } from '../testing/pictures.js';
 import {
   movieUpload,
@@ -800,7 +799,7 @@ describe('messages', () => {
     for (const [put, size] of [
       [pictureUpload(13, 7), { width: 13, height: 7 }],
       [movieUpload(13, 7, 5), { width: 13, height: 7, frames: 5 }],
-      [soundUpload(), { frames: exampleSound().frames }],
+      [soundUpload(0.5), { frames: 26 }],
     ] as const) {
       const { part } = put.raw;
       for (const content of [undefined, 'look']) {

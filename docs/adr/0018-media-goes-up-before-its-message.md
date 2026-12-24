@@ -21,7 +21,7 @@ could be said, or checked, apart from the message.
   the query: `?width=&height=` for a picture, `&frames=` too for a movie, and
   `?frames=` for a sound. Then `sendMessage` names what it carries
   (`SendMessageInput.uploaded`), and holds only words and ids.
-- **An upload is checked once, as it arrives** (`Upload.parse`): the same
+- **An upload is checked once, as it arrives** (`Media.parse`): the same
   checks a picture, movie or sound always had (`Picture.parseBytes`,
   `Movie.parse` and `Sound.parse`), on the bytes rather than on base64. The
   server asks for the session first (401 without one), then reads at most the
