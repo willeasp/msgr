@@ -22,7 +22,12 @@ const PUSHED = WHITE / 2;
 /** How far around a pixel its contrast is measured, either way. */
 const AROUND = 9;
 
-export type Inker = ReturnType<typeof createInker>;
+// What a picture is worked out in, holding nothing between two: one set does
+// for everyone in the call.
+const clear = new Int32Array(AREA);
+const blurred = new Int32Array(AREA);
+const across = new Int32Array(AREA);
+const histogram = new Uint32Array(256);
 
 /**
  * Makes one person's pictures ink, one after another, at `scale` dots for
@@ -36,15 +41,11 @@ export function createInker(scale: 1 | 2) {
     height: width,
     bytes: new Uint8Array((width >> 3) * width),
   };
-  const clear = new Int32Array(AREA);
-  const blurred = new Int32Array(AREA);
-  const across = new Int32Array(AREA);
   /** The light each dot was last decided at; far from any before the first. */
-  const decided = new Int32Array(width * width).fill(-WHITE);
-  /** What each dot owes its neighbours to the right and below: this row, and the two after it. */
-  let owed = [0, 1, 2].map(() => new Int32Array(width + 4));
+  const decided = new Int16Array(width * width).fill(-WHITE);
+  /** What each dot is owed by those above it, from the second on: in this row, and the two after it. */
+  let owed = [0, 1, 2].map(() => new Int32Array(width + 1));
   const line = new Int32Array(width);
-  const histogram = new Uint32Array(256);
   let darkest = -1;
   let lightest = -1;
 
@@ -106,14 +107,15 @@ export function createInker(scale: 1 | 2) {
     const near = row * SIDE;
     const far =
       Math.min(SIDE - 1, Math.max(0, y & 1 ? row + 1 : row - 1)) * SIDE;
-    let before = 3 * clear[near] + clear[far];
+    let now = 3 * clear[near] + clear[far];
+    let before = now;
     for (let x = 0; x < SIDE; x++) {
-      const next = Math.min(SIDE - 1, x + 1);
-      const now = 3 * clear[near + x] + clear[far + x];
+      const next = x < SIDE - 1 ? x + 1 : x;
       const after = 3 * clear[near + next] + clear[far + next];
       line[x * 2] = (3 * now + before) >> 4;
       line[x * 2 + 1] = (3 * now + after) >> 4;
       before = now;
+      now = after;
     }
   }
 
@@ -127,35 +129,42 @@ export function createInker(scale: 1 | 2) {
       lay(y);
       const [now, next, last] = owed;
       let byte = 0;
+      /** The eight dots around `x`, as they were. */
+      let kept = 0;
+      // What the last dot owes, and the one before it, which both go to the
+      // two after them and to the row below.
+      let one = 0;
+      let two = 0;
       for (let x = 0; x < width; x++, at++) {
+        if ((x & 7) === 0) kept = bytes[at >> 3];
         const v = line[x];
-        let old = v + now[x + 1];
+        let old = v + now[x + 1] + one + two;
         // Dots kept as they were can push the error far; bound it.
         if (old < -PUSHED) old = -PUSHED;
         else if (old > WHITE + PUSHED) old = WHITE + PUSHED;
         const moved = v - decided[at];
         let ink: number;
         if (moved < HOLD && moved > -HOLD) {
-          ink = (bytes[at >> 3] >> (7 - (x & 7))) & 1;
+          ink = (kept >> (7 - (x & 7))) & 1;
         } else {
-          ink = old < WHITE / 2 ? 1 : 0;
+          // 1 where it's darker than halfway: without a branch, since which
+          // way a dithered dot goes is anyone's guess, a processor's too.
+          ink = (old - WHITE / 2) >>> 31;
           decided[at] = v;
         }
         byte = (byte << 1) | ink;
         // Atkinson's: an eighth each to six neighbours, of 6/10 of the error.
-        const error = ((old - (ink ? 0 : WHITE)) * 77) >> 10;
-        now[x + 2] += error;
-        now[x + 3] += error;
-        next[x] += error;
-        next[x + 1] += error;
-        next[x + 2] += error;
-        last[x + 1] += error;
+        const error = ((old - WHITE + ink * WHITE) * 77) >> 10;
+        next[x] += error + one + two;
+        last[x + 1] = error;
+        two = one;
+        one = error;
         if ((x & 7) === 7) {
           bytes[at >> 3] = byte;
           byte = 0;
         }
       }
-      now.fill(0);
+      next[width] += one + two;
       owed = [next, last, now];
     }
     return bits;
@@ -171,10 +180,12 @@ function boxes(from: Int32Array, to: Int32Array, reach: number) {
     let sum = from[start] * (reach + 1);
     for (let i = 1; i <= reach; i++) sum += from[start + i];
     for (let x = 0; x < SIDE; x++) {
-      to[x * SIDE + y] = (sum * share) / 65536;
-      sum +=
-        from[Math.min(end, start + x + reach + 1)] -
-        from[Math.max(start, start + x - reach)];
+      // Divided by 65,536, towards nought.
+      const v = sum * share;
+      to[x * SIDE + y] = (v + ((v >> 31) & 65535)) >> 16;
+      const on = start + x + reach + 1;
+      const off = start + x - reach;
+      sum += from[on < end ? on : end] - from[off > start ? off : start];
     }
   }
 }

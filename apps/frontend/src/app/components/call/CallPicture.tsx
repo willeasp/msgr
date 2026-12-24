@@ -2,7 +2,7 @@ import { useRef } from 'react';
 import type { OnCall, Whose } from '../../../lib/call';
 import { useCallPicture } from '../../hooks/use-call-picture';
 import { useFace, type Person } from '../Face';
-import { MUTED } from '../icons';
+import { MUTED } from '../dialog-icons';
 import { PixelIcon } from '../PixelIcon';
 import { PixelText } from '../PixelText';
 import { Wristwatch } from '../Wristwatch';
@@ -57,14 +57,8 @@ export function CallPicture({
         .join(', ')}
       data-mine={whose === 'mine' || undefined}
       data-camera={camera || undefined}
-      data-waiting={waiting || undefined}
     >
-      <img
-        className={styles.face}
-        src={face.src}
-        alt=""
-        data-picture={face.picture || undefined}
-      />
+      <img className={styles.face} src={face.src} alt="" />
       <canvas
         ref={canvas}
         className={styles.canvas}

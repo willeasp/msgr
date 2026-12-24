@@ -17,19 +17,15 @@
  */
 import { readFileSync, writeFileSync } from 'node:fs';
 import {
-  LIGHT_SIDE,
+  LIGHT_AREA,
   PICTURE_CONTEXTS,
   pictureOdds,
   writeLight,
   type Light,
 } from '../src/light.js';
-import { FRAME_LENGTH, voiceAnalyser, type SoundCodes } from '../src/sound.js';
-import {
-  VOICE_CONTEXTS,
-  VOICE_FRAMES,
-  voiceOdds,
-  writeVoice,
-} from '../src/voice.js';
+import { VOICE_SAMPLES } from '../src/packet.js';
+import { voiceAnalyser, type SoundCodes } from '../src/sound.js';
+import { VOICE_CONTEXTS, voiceOdds, writeVoice } from '../src/voice.js';
 
 /** What a call usually spends, and a little to either side. */
 const COARSENESSES = [32, 44, 60];
@@ -57,13 +53,12 @@ const learnedVoices = counting(voiceOdds, VOICE_CONTEXTS);
 const spent = { pictures: [0, 0], voices: [0, 0] };
 
 function watch(video: Uint8Array) {
-  const area = LIGHT_SIDE * LIGHT_SIDE;
   for (const coarseness of COARSENESSES) {
     let before: Light | null = null;
-    for (let f = 0; (f + 1) * area <= video.length; f++) {
+    for (let f = 0; (f + 1) * LIGHT_AREA <= video.length; f++) {
       if (f % ALONE === 0) before = null;
       const shot = writeLight(
-        video.subarray(f * area, (f + 1) * area),
+        video.subarray(f * LIGHT_AREA, (f + 1) * LIGHT_AREA),
         before,
         coarseness
       );
@@ -75,10 +70,11 @@ function watch(video: Uint8Array) {
 }
 
 function listen(speech: Float32Array) {
-  const analyse = voiceAnalyser();
-  const packet = VOICE_FRAMES * FRAME_LENGTH;
-  for (let at = 0; at + packet <= speech.length; at += packet) {
-    const codes: SoundCodes = analyse(speech.subarray(at, at + packet));
+  const analyser = voiceAnalyser();
+  for (let at = 0; at + VOICE_SAMPLES <= speech.length; at += VOICE_SAMPLES) {
+    const codes: SoundCodes = analyser.hear(
+      speech.subarray(at, at + VOICE_SAMPLES)
+    );
     if (codes.loudness.every((band) => band < QUIET)) continue;
     spent.voices[0] += writeVoice(codes).length;
     spent.voices[1]++;

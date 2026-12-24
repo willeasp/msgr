@@ -1,12 +1,12 @@
 import { expect, test, type Page } from '@playwright/test';
 import { countRenders, rendersDuring } from '../tests/renders';
 import {
-  anotherPerson,
   chatsWindow,
   joinChannel,
-  newcomer,
   signInAs,
+  someoneNew,
 } from '../tests/support';
+import { metrics } from './metrics';
 
 /*
  * What a video call costs (ADR 0020), measured in the production build
@@ -52,9 +52,7 @@ test('what a call costs', async ({ page, browser, playwright }) => {
   test.setTimeout(60_000);
   await keepConnections(page);
   await signInAs(page.request, 'frank@example.com');
-  const request = await newcomer(playwright, page.request, 'Rae');
-  const rae = await anotherPerson(browser);
-  await rae.context().addCookies((await request.storageState()).cookies);
+  const rae = await someoneNew({ browser, playwright }, page, 'Rae');
   const chatId = await joinChannel(page, 'measured');
   await joinChannel(rae, 'measured');
   await countRenders(page);
@@ -70,17 +68,15 @@ test('what a call costs', async ({ page, browser, playwright }) => {
   // Its first pictures are its largest, and the way across takes a moment.
   await page.waitForTimeout(4000);
 
-  const cdp = await page.context().newCDPSession(page);
-  await cdp.send('Performance.enable');
-  const busy = async () => {
-    const { metrics } = await cdp.send('Performance.getMetrics');
-    return metrics.find(({ name }) => name === 'TaskDuration')?.value ?? 0;
-  };
-  const before = { ...(await sent(page)), busy: await busy() };
-  const renders = await rendersDuring(page, 'body', () =>
-    page.waitForTimeout(SECONDS * 1000)
-  );
-  const after = { ...(await sent(page)), busy: await busy() };
+  const thread = await metrics(page);
+  const before = await sent(page);
+  let renders = {} as Awaited<ReturnType<typeof rendersDuring>>;
+  const { task } = await thread.during(async () => {
+    renders = await rendersDuring(page, 'body', () =>
+      page.waitForTimeout(SECONDS * 1000)
+    );
+  });
+  const after = await sent(page);
 
   const packets = after.packets - before.packets;
   const bytes = after.bytes - before.bytes + packets * HEADERS;
@@ -90,9 +86,7 @@ test('what a call costs', async ({ page, browser, playwright }) => {
         kilobitsEachWay: Math.round((bytes * 8) / SECONDS / 100) / 10,
         packetsPerSecond: packets / SECONDS,
         shownInTheWindow: await page.getByText(/KB\/s$/).textContent(),
-        mainThread: `${(((after.busy - before.busy) / SECONDS) * 100).toFixed(
-          1
-        )}%`,
+        mainThread: `${(task / (SECONDS * 10)).toFixed(1)}%`,
         renders: renders.total,
         rendered: renders.byLabel,
       },

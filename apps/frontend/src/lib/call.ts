@@ -1,27 +1,32 @@
 import {
   BEAT_MS,
-  FRAME_LENGTH,
-  LIGHT_SIDE,
+  LIGHT_AREA,
+  LINE_LOST_MS,
   MAX_PACKET,
   NUMBERS,
   PACKET_MS,
   past,
   readVoice,
-  VOICE_FRAMES,
   voiceAnalyser,
   voiceSynthesizer,
   writeLight,
   writeVoice,
-  type Caller,
   type CallEnd,
   type CallSaid,
   type CallSignal,
   type Light,
+  type Seated,
   type Showing,
 } from '@msgr/media';
 import { createGate } from './call-gate';
 import { createPace } from './call-pace';
-import { createPeer, KEPT, type Brought, type Moment } from './call-peer';
+import {
+  createPeer,
+  KEPT,
+  type Brought,
+  type Moment,
+  type Peer,
+} from './call-peer';
 
 /*
  * One page's end of a call (ADR 0020), whole but for the devices, which are
@@ -71,6 +76,8 @@ export interface WayEvents {
 export interface CallPorts {
   /** Opens a line to the call: on the seat we had, if we had one. */
   openLine(seat: number | null, events: LineEvents): Line;
+  /** Gives our place up with no line to say so by; without this, the server would keep it a while. */
+  giveUp(): void;
   /** Looks for a way to another page: one of the two offers, the other answers. */
   openWay(offers: boolean, stun: string | null, events: WayEvents): Way;
   /** Plays a packet's samples of whoever is in `seat` when they're due (`createPlayout`). */
@@ -84,7 +91,7 @@ export interface CallPorts {
 }
 
 /** Someone else in the call. */
-export interface Person extends Caller {
+export interface Person extends Seated {
   /** Whether anything of theirs has come lately: false while they join, or lose their network. */
   readonly here: boolean;
 }
@@ -103,7 +110,6 @@ export interface CallState {
   readonly ringing: readonly string[];
   /** When someone answered, by `now`; null while nobody has. */
   readonly since: number | null;
-  readonly showing: Showing;
 }
 
 /** Whose picture it is: a seat's, or our own. */
@@ -117,8 +123,8 @@ export interface Cost {
 
 /** Without a beat for this long, our line is dead, whatever the browser says of it. */
 const DEAF_MS = 2.5 * BEAT_MS;
-/** We've lost the call when we've had no line for this long: the server has given our place up. */
-const LOST_MS = 20_000;
+/** We've lost the call when we've had no line for this long: the server has given our place up, as soon as it knew. */
+const LOST_MS = LINE_LOST_MS + BEAT_MS;
 /** How soon a lost line is opened again, the first time and then on. */
 const REOPEN_MS = [0, 500, 1000, 2000, 3000];
 /** Someone's talking until nothing of it has come for this long. */
@@ -148,8 +154,9 @@ interface Sent {
 }
 
 interface Other {
-  readonly caller: Caller;
-  readonly peer: ReturnType<typeof createPeer>;
+  /** As the server last said they are. */
+  they: Seated;
+  readonly peer: Peer;
   readonly way: Way;
   readonly synthesize: ReturnType<typeof voiceSynthesizer>;
   /** When something last came straight from them. */
@@ -174,7 +181,6 @@ export function createCall(ports: CallPorts, showing: Showing) {
     people: [],
     ringing: [],
     since: null,
-    showing,
   };
   const listeners = new Set<() => void>();
   const watchers = new Set<(whose: Whose, news: News) => void>();
@@ -190,7 +196,7 @@ export function createCall(ports: CallPorts, showing: Showing) {
 
   // Ourselves, moment by moment.
   let number = 0;
-  const camera: Light = new Uint8Array(LIGHT_SIDE * LIGHT_SIDE);
+  const camera: Light = new Uint8Array(LIGHT_AREA);
   let sent: Sent[] = [];
   let sinceSent = 0;
   let sinceAlone = Infinity;
@@ -198,7 +204,7 @@ export function createCall(ports: CallPorts, showing: Showing) {
   let saying = false;
   const pace = createPace();
   const talking = createGate();
-  const analyse = voiceAnalyser();
+  const { hear: analyse, pass } = voiceAnalyser();
   const spent = meter(ports.now);
 
   function become(changed: Partial<CallState>) {
@@ -209,7 +215,7 @@ export function createCall(ports: CallPorts, showing: Showing) {
     for (const watcher of watchers) watcher(whose, news);
   };
   const people = () =>
-    [...others.values()].map(({ caller, here }) => ({ ...caller, here }));
+    [...others.values()].map(({ they, here }) => ({ ...they, here }));
 
   // -------------------------------------------------------------------------
   // The line, and who's at the other ends
@@ -259,7 +265,7 @@ export function createCall(ports: CallPorts, showing: Showing) {
         ({ seat, stun } = signal);
         lostAt = null;
         tries = 0;
-        line?.say({ type: 'showing', ...state.showing });
+        line?.say({ type: 'showing', ...showing });
         become({ connected: true });
         // What was said of a way while the line was down never arrived.
         for (const { way } of others.values()) way.again();
@@ -285,34 +291,34 @@ export function createCall(ports: CallPorts, showing: Showing) {
   }
 
   /** Looks for a way to whoever is new, and lets go of whoever left. */
-  function meet(callers: readonly Caller[]) {
-    const seats = new Set(callers.map((caller) => caller.seat));
+  function meet(everyone: readonly Seated[]) {
+    const seats = new Set<number | null>(everyone.map((they) => they.seat));
     for (const [at, other] of others) {
       if (seats.has(at)) continue;
       others.delete(at);
       other.way.close();
       tell(at, 'picture');
     }
-    for (const caller of callers) {
-      const at = caller.seat;
-      const known = others.get(at);
-      if (at === seat || seat === null) continue;
-      if (known) {
-        others.set(at, { ...known, caller });
-        if (!caller.camera && known.light) see(at, null);
-        continue;
+    /** Whether they were here before us, as everyone is told the order. */
+    let before = seats.has(seat);
+    for (const they of everyone) {
+      const other = others.get(they.seat);
+      if (they.seat === seat) before = false;
+      else if (!other) others.set(they.seat, stranger(they, before));
+      else {
+        other.they = they;
+        if (!they.camera && other.light) see(they.seat, null);
       }
-      others.set(at, stranger(caller, isAfter(seat, at, callers)));
     }
   }
 
   /** Someone new. Whoever came last offers: everyone there already is ready for it. */
-  const stranger = (caller: Caller, offers: boolean): Other => ({
-    caller,
+  const stranger = (they: Seated, offers: boolean): Other => ({
+    they,
     peer: createPeer(),
     way: ports.openWay(offers, stun, {
-      say: (said) => line?.say({ type: 'to', seat: caller.seat, said }),
-      packet: (bytes) => take(caller.seat, bytes, true),
+      say: (said) => line?.say({ type: 'to', seat: they.seat, said }),
+      packet: (bytes) => take(they.seat, bytes, true),
     }),
     synthesize: voiceSynthesizer(),
     direct: -Infinity,
@@ -348,7 +354,7 @@ export function createCall(ports: CallPorts, showing: Showing) {
       other.spoke = ports.now();
       hearing(from, other, true);
     }
-    if (brought.light && other.caller.camera) see(from, brought.light);
+    if (brought.light && other.they.camera) see(from, brought.light);
   }
 
   function hearing(at: number, other: Other, talking: boolean) {
@@ -415,16 +421,17 @@ export function createCall(ports: CallPorts, showing: Showing) {
     if (lostAt !== null && now - lostAt > LOST_MS) return end('lost');
 
     number = (number + 1) % NUMBERS;
-    let voice: Uint8Array | null = null;
-    if (samples && !state.showing.muted) {
-      const codes = analyse(samples);
-      if (talking(samples)) voice = writeVoice(codes);
-    }
-    const looking = state.showing.camera && ports.look(camera);
+    const looking = showing.camera && ports.look(camera);
     if (looking) tell('mine', 'picture');
-    if (saying !== (voice !== null)) {
-      saying = voice !== null;
+    const talks = samples !== null && !showing.muted && talking(samples);
+    if (saying !== talks) {
+      saying = talks;
       tell('mine', 'talking');
+    }
+    let voice: Uint8Array | null = null;
+    if (samples && !showing.muted) {
+      if (talks && others.size > 0) voice = writeVoice(analyse(samples));
+      else pass(samples);
     }
 
     if (others.size > 0) {
@@ -432,7 +439,7 @@ export function createCall(ports: CallPorts, showing: Showing) {
         number,
         voice,
         earlier,
-        picture: picture(looking, voice !== null),
+        picture: picture(looking, talks),
       };
       let late = 0;
       let lost = 0;
@@ -475,17 +482,6 @@ export function createCall(ports: CallPorts, showing: Showing) {
     become({ over, connected: false, people: [], ringing: [] });
   }
 
-  function set(changed: Partial<Showing>) {
-    const next = { ...state.showing, ...changed };
-    if (!next.camera && state.showing.camera) {
-      // What it sees when it's on again goes on from nothing they still show.
-      sent = [];
-      tell('mine', 'picture');
-    }
-    become({ showing: next });
-    if (state.connected) line?.say({ type: 'showing', ...next });
-  }
-
   open();
 
   return {
@@ -498,7 +494,7 @@ export function createCall(ports: CallPorts, showing: Showing) {
     /** Someone's picture now, or our own, unmade: null while there's none. */
     picture: (whose: Whose): Light | null =>
       whose === 'mine'
-        ? state.showing.camera && !state.over
+        ? showing.camera && !state.over
           ? camera
           : null
         : others.get(whose)?.light ?? null,
@@ -512,8 +508,17 @@ export function createCall(ports: CallPorts, showing: Showing) {
     },
 
     tick,
-    mute: (muted: boolean) => set({ muted }),
-    film: (camera: boolean) => set({ camera }),
+    /** Mutes us or not, and shows our camera or not. */
+    show(changed: Partial<Showing>) {
+      const filmed = showing.camera;
+      showing = { ...showing, ...changed };
+      if (filmed && !showing.camera) {
+        // What it sees when it's on again goes on from nothing they still show.
+        sent = [];
+        tell('mine', 'picture');
+      }
+      if (state.connected) line?.say({ type: 'showing', ...showing });
+    },
     /** The page is seen again, or the network is back: whatever was lost may be found. */
     wake() {
       if (state.over) return;
@@ -524,18 +529,14 @@ export function createCall(ports: CallPorts, showing: Showing) {
       }
       for (const { way } of others.values()) way.again();
     },
-    leave: () => end('left'),
+    /** Hangs up, unless it's over already. */
+    leave() {
+      if (!state.over && !state.connected) ports.giveUp();
+      end('left');
+    },
     cost: spent.lately,
   };
 }
-
-/** Whether our page came after the one in `at`, as everyone is told the order. */
-const isAfter = (seat: number, at: number, callers: readonly Caller[]) =>
-  callers.findIndex((caller) => caller.seat === seat) >
-  callers.findIndex((caller) => caller.seat === at);
-
-/** Samples in a moment. */
-export const TICK_SAMPLES = VOICE_FRAMES * FRAME_LENGTH;
 
 /** Adds up what goes each way, over the last few seconds. */
 function meter(now: () => number) {

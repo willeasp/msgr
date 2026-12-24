@@ -11,6 +11,9 @@ interface MacWindowProps {
   label?: string;
   /** Puts a close box in the title bar; on a phone, a back button. */
   onClose?: () => void;
+  /** Puts a zoom box at the other end of it, for a window as large as it can be or not; a phone's always is. */
+  onZoom?: () => void;
+  zoomed?: boolean;
   /** At the right of the title bar, across the stripes from the close box; on a phone, in the info line. */
   status?: React.ReactNode;
   /** A Finder-style line under the title bar, for counts and names. */
@@ -33,6 +36,8 @@ export function MacWindow({
   title,
   label = title,
   onClose,
+  onZoom,
+  zoomed = false,
   status,
   info,
   action,
@@ -76,6 +81,14 @@ export function MacWindow({
         {isPhone
           ? action && <div className={styles.action}>{action}</div>
           : status && <div className={styles.status}>{status}</div>}
+        {onZoom && !isPhone && (
+          <button
+            type="button"
+            className={styles.zoomBox}
+            onClick={onZoom}
+            aria-label={zoomed ? 'Smaller' : 'Larger'}
+          />
+        )}
       </header>
       {(info || (isPhone && status)) && (
         <div className={styles.info}>

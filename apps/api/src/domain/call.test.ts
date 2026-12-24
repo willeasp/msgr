@@ -41,14 +41,14 @@ const channel: Chat = {
 
 const at = (seconds: number) => new Date(seconds * 1000);
 const start = (chat: Chat, by = ada): Call => {
-  const call = startCall(chat, by, CallId('call'), at(0));
+  const call = startCall(chat, by, CallId('call'));
   if (!call.ok) throw new Error('No call');
   return call.value;
 };
 const join = (call: Call, person: UserId, seconds = 5): Call => {
   const joined = joinCall(call, person, at(seconds));
-  if (!joined) throw new Error('Full');
-  return joined;
+  if (!joined.ok) throw new Error(joined.error);
+  return joined.value;
 };
 
 describe('starting a call', () => {
@@ -70,7 +70,7 @@ describe('starting a call', () => {
       id: ChatId('self'),
       participantIds: [ada],
     };
-    expect(startCall(self, ada, CallId('call'), at(0)).ok).toBe(false);
+    expect(startCall(self, ada, CallId('call')).ok).toBe(false);
   });
 });
 
@@ -93,8 +93,8 @@ describe('joining', () => {
   it('is for as many as fit', () => {
     let call = start(channel);
     for (let i = 1; i < MAX_CALL_PEOPLE; i++) call = join(call, UserId(`${i}`));
-    expect(joinCall(call, bob, at(1))).toBeNull();
-    expect(joinCall(call, ada, at(1))).toBe(call);
+    expect(joinCall(call, bob, at(1))).toEqual({ ok: false, error: 'full' });
+    expect(join(call, ada)).toBe(call);
   });
 });
 
@@ -122,10 +122,10 @@ describe('leaving', () => {
 });
 
 describe('declining', () => {
-  it('ends a call between two, which they then know of', () => {
+  it('ends a call between two, which they then haven’t missed', () => {
     const declined = declineCall(start(direct), bob);
     expect(isOver(declined)).toBe(true);
-    expect(declined.known).toEqual([ada, bob]);
+    expect(declined.missedBy).toEqual([]);
   });
 
   it('only stops it ringing for one of a group', () => {
@@ -133,7 +133,7 @@ describe('declining', () => {
     expect(declined).toMatchObject({
       people: [ada],
       ringing: [cyd],
-      known: [ada, bob],
+      missedBy: [cyd],
     });
     expect(isOver(declined)).toBe(false);
   });

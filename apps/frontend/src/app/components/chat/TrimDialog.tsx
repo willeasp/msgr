@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { atkinson, blank, type Bits, type Frames } from '@msgr/media';
+import { clock } from '../../../lib/time';
 import { firstPart, LONGEST, type Part } from '../../../lib/trim';
 import Button from '../../../sacred/components/Button';
 import { useModals } from '../../../sacred/components/page/ModalContext';
@@ -22,9 +23,6 @@ export interface TrimDialogProps {
   /** Takes the finished movie. */
   onDone: (movie: Frames) => void;
 }
-
-const clock = (s: number) =>
-  `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
 
 /**
  * Chooses up to six seconds of a video, the way a phone trims one: a window

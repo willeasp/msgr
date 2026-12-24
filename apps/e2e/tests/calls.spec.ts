@@ -2,19 +2,17 @@ import {
   expect,
   test,
   type APIRequestContext,
-  type Browser,
-  type Locator,
   type Page,
 } from '@playwright/test';
 import {
-  anotherPerson,
+  box,
   chatsWindow,
   chatWindow,
   chooseMenu,
   feedListening,
   joinChannel,
-  newcomer,
   signInAs,
+  someoneNew,
 } from './support';
 
 /*
@@ -24,31 +22,11 @@ import {
  * their picture's frame says they're talking.
  */
 
-type Playwright = Parameters<typeof newcomer>[0];
-
-/** Someone new, in a browser of their own, signed in: Frank knows them. */
-async function someone(
-  { browser, playwright }: { browser: Browser; playwright: Playwright },
-  inviter: Page,
-  name: string
-): Promise<Page> {
-  const request = await newcomer(playwright, inviter.request, name);
-  const page = await anotherPerson(browser);
-  await page.context().addCookies((await request.storageState()).cookies);
-  return page;
-}
-
 const call = (page: Page, title: string) =>
   page.getByRole('region', { name: `Call: ${title}`, exact: true });
 /** Someone's picture in the call, by who it says it is: "Ivy", "Ivy, muted". */
 const picture = (page: Page, name: string) =>
   page.getByRole('figure', { name, exact: true });
-
-const box = async (locator: Locator) => {
-  const found = await locator.boundingBox();
-  if (!found) throw new Error(`${locator} has no box`);
-  return found;
-};
 
 /** Their camera's picture is there: both ink and paper, and it changes. */
 async function sees(page: Page, name: string) {
@@ -109,7 +87,7 @@ test('two people call, see and hear each other, and hang up', async ({
   browser,
   playwright,
 }) => {
-  const ivy = await someone({ browser, playwright }, page, 'Ivy');
+  const ivy = await someoneNew({ browser, playwright }, page, 'Ivy');
   await ready(page, ivy, 'Ivy');
   await calls(page);
   await expect(call(page, 'Ivy').getByRole('status')).toHaveText('Ringing…');
@@ -150,7 +128,7 @@ test('goes through the server where there’s no way straight across', async ({
   browser,
   playwright,
 }) => {
-  const kim = await someone({ browser, playwright }, page, 'Kim');
+  const kim = await someoneNew({ browser, playwright }, page, 'Kim');
   // As iOS is in Lockdown Mode.
   await kim.addInitScript(() => {
     Object.assign(window, { RTCPeerConnection: undefined });
@@ -168,7 +146,7 @@ test('goes on while the line to the server is down', async ({
   browser,
   playwright,
 }) => {
-  const lou = await someone({ browser, playwright }, page, 'Lou');
+  const lou = await someoneNew({ browser, playwright }, page, 'Lou');
   let up = true;
   let cut = async () => undefined as void;
   await page.routeWebSocket(/\/calls\//, (line) => {
@@ -200,7 +178,7 @@ test('finds the way straight across, though what was said of it at first was los
   browser,
   playwright,
 }) => {
-  const uma = await someone({ browser, playwright }, page, 'Uma');
+  const uma = await someoneNew({ browser, playwright }, page, 'Uma');
   let first = true;
   let cut = async () => undefined as void;
   await page.routeWebSocket(/\/calls\//, (line) => {
@@ -233,7 +211,7 @@ test('a call declined, and one given up on, are missed', async ({
   browser,
   playwright,
 }) => {
-  const max = await someone({ browser, playwright }, page, 'Max');
+  const max = await someoneNew({ browser, playwright }, page, 'Max');
   await ready(page, max, 'Max');
   await calls(page);
   await max.getByRole('button', { name: 'Decline' }).click();
@@ -262,7 +240,7 @@ test('a channel’s call rings for nobody, and anyone in it joins', async ({
   playwright,
 }) => {
   const [pia, jo] = await Promise.all(
-    ['Pia', 'Jo'].map((name) => someone({ browser, playwright }, page, name))
+    ['Pia', 'Jo'].map((name) => someoneNew({ browser, playwright }, page, name))
   );
   const name = `calls-${Date.now().toString(36)}`;
   const id = await joinChannel(page, name);
@@ -308,7 +286,7 @@ test('the call’s window is dragged, and made larger, and never lost', async ({
   browser,
   playwright,
 }) => {
-  const nia = await someone({ browser, playwright }, page, 'Nia');
+  const nia = await someoneNew({ browser, playwright }, page, 'Nia');
   await ready(page, nia, 'Nia');
   await calls(page);
   const bar = call(page, 'Nia').getByRole('heading', { name: 'Nia' });
@@ -341,7 +319,7 @@ test('the call’s window is dragged, and made larger, and never lost', async ({
 });
 
 test('signing out hangs up', async ({ page, browser, playwright }) => {
-  const ola = await someone({ browser, playwright }, page, 'Ola');
+  const ola = await someoneNew({ browser, playwright }, page, 'Ola');
   await ready(page, ola, 'Ola');
   await calls(page);
   await ola.getByRole('button', { name: 'Answer' }).click();

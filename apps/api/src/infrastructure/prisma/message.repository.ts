@@ -65,7 +65,7 @@ export function prismaMessageRepository(db: PrismaClient): MessageRepository {
               WHERE "id" = ${page.cursor} AND "chatId" = chat.id
             )`;
       const offset = page.kind === 'newest' ? page.offset : 0;
-      // Each chat's newest first, straight down its (chatId, createdAt, id)
+      // Each chat's newest first, straight down its (chatId, createdAt, id, …)
       // index and no further than the page: a long history costs nothing.
       const rows = await db.$queryRaw<MessageRow[]>`
         SELECT page.* FROM (

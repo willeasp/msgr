@@ -22,3 +22,9 @@ ALTER TABLE "Message" ADD CONSTRAINT "Message_body_check" CHECK (
   AND num_nonnulls("sound", "soundFrames") IN (0, 2)
   AND "soundFrames" BETWEEN 2 AND 3001
 );
+
+-- Unread messages are counted from these alone, notes told from the rest.
+DROP INDEX "Message_chatId_createdAt_id_idx";
+CREATE INDEX "Message_chatId_createdAt_id_callSeconds_idx" ON "Message"("chatId", "createdAt", "id", "callSeconds");
+DROP INDEX "Message_senderId_chatId_createdAt_id_idx";
+CREATE INDEX "Message_senderId_chatId_createdAt_id_callSeconds_idx" ON "Message"("senderId", "chatId", "createdAt", "id", "callSeconds");

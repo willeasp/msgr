@@ -1,18 +1,16 @@
 import type { CallState, Over } from './call';
-import type { Size } from './full-size';
+import { fullSize, type Size } from './full-size';
 
 /*
  * What a call says of itself on screen, and how its pictures are laid out.
  */
 
-/** Why one couldn't begin, beside how one ends. */
-export type Ending = Over | 'failed';
+/** Why a call is over, or couldn't begin, for whoever didn't hang up themselves. */
+export type Ending = Exclude<Over, 'left'> | 'failed';
 
-/** Why it's over, for whoever was in it; null when they know, having hung up. */
-export function overWords(over: Ending): string | null {
+/** Why, in words. */
+export function overWords(over: Ending): string {
   switch (over) {
-    case 'left':
-      return null;
     case 'ended':
       return 'The call is over.';
     case 'declined':
@@ -42,13 +40,21 @@ export const needsReading = (over: Ending): boolean =>
   over === 'failed' ||
   over === 'elsewhere';
 
-/** What a call is waiting for, or null when it's just on. `rings` in chats whose people it calls. */
-export function waitingWords(
-  state: Pick<
-    CallState,
-    'connected' | 'people' | 'ringing' | 'since' | 'over'
-  > | null
-): string | null {
+/** Whether calling again may go better. */
+export const canCallAgain = (over: Ending): boolean =>
+  over === 'lost' || over === 'failed' || over === 'unanswered';
+
+/** Whether it still rings for somebody with nobody here to talk to meanwhile: it's heard, and said. */
+export const isRinging = ({
+  over,
+  connected,
+  people,
+  ringing,
+}: CallState): boolean =>
+  !over && connected && people.length === 0 && ringing.length > 0;
+
+/** What a call is waiting for, or null when it's just on. */
+export function waitingWords(state: CallState | null): string | null {
   if (!state) return 'Calling…';
   if (state.over) return null;
   if (!state.connected) {
@@ -56,9 +62,8 @@ export function waitingWords(
       ? 'Calling…'
       : 'Reconnecting…';
   }
-  if (state.people.length === 0) {
-    return state.ringing.length > 0 ? 'Ringing…' : 'Waiting for others…';
-  }
+  if (isRinging(state)) return 'Ringing…';
+  if (state.people.length === 0) return 'Waiting for others…';
   // One of two who's gone quiet is the whole call.
   return state.people.every(({ here }) => !here) ? 'Connecting…' : null;
 }
@@ -67,44 +72,60 @@ export function waitingWords(
 export const costWords = ({ up, down }: { up: number; down: number }): string =>
   `${((up + down) / 1000).toFixed(1)} KB/s`;
 
-/** How the others' pictures are laid out: across, and dots a side for each. */
+/** How the others' pictures are laid out. */
 export interface Layout {
+  /** How many a row. */
   readonly across: number;
-  /** 256 for one, large; 128 for more, side by side. */
-  readonly side: 128 | 256;
+  /** CSS pixels a side. */
+  readonly size: number;
+  /** And dots: twice what the light has, where it's shown large. */
+  readonly dots: 128 | 256;
 }
 
-export const layoutFor = (people: number): Layout =>
-  people <= 1
-    ? { across: 1, side: 256 }
-    : people <= 4
-    ? { across: 2, side: 128 }
-    : { across: 3, side: 128 };
+const dotsFor = (size: number) => (size > 160 ? 256 : 128);
 
-/** What `people` side by side take at twice their size, for a window that has room for it. */
+/** In a window as large as they need: one person large, more side by side, and all of it twice as large once it's zoomed. */
+export function layoutFor(people: number, zoomed: boolean): Layout {
+  const size = (people <= 1 ? 256 : 128) * (zoomed ? 2 : 1);
+  const across = people <= 1 ? 1 : people <= 4 ? 2 : 3;
+  return { across, size, dots: dotsFor(size) };
+}
+
+/** What `people` take once it's zoomed, for a window that has room for it. */
 export function doubled(people: number, gap: number): Size {
-  const { across, side } = layoutFor(people);
+  const { across, size } = layoutFor(people, true);
   const down = Math.ceil(Math.max(1, people) / across);
-  const taken = (count: number) => count * side * 2 + (count - 1) * gap;
+  const taken = (count: number) => count * size + (count - 1) * gap;
   return { width: taken(across), height: taken(down) };
 }
 
-/** The largest layout for `people` in a room, on a phone: as many across as makes them largest. */
+/**
+ * On a phone, as many a row as makes them largest in the room there is; and
+ * each dot whole screen pixels, `perPixel` to a CSS one, when that loses little.
+ */
 export function fitting(
   people: number,
   room: Size,
-  gap: number
-): { readonly across: number; readonly size: number } {
-  let best = { across: 1, size: 0 };
+  gap: number,
+  perPixel: number
+): Layout {
+  let best = { across: 1, side: 0 };
   for (let across = 1; across <= Math.max(1, people); across++) {
     const down = Math.ceil(Math.max(1, people) / across);
-    const size = Math.floor(
+    const side = Math.floor(
       Math.min(
         (room.width - gap * (across - 1)) / across,
         (room.height - gap * (down - 1)) / down
       )
     );
-    if (size > best.size) best = { across, size };
+    if (side > best.side) best = { across, side };
   }
-  return best;
+  const { across, side } = best;
+  const dots = dotsFor(side);
+  const { width: size } = fullSize(
+    { width: dots, height: dots },
+    { width: side, height: side },
+    perPixel
+  );
+  return { across, size, dots };
 }

@@ -57,7 +57,7 @@ export const typeDefs = /* GraphQL */ `
     participants: [User!]!
     "In a direct chat, the other person, or the viewer in their chat with themselves; null in any other."
     counterpart: User
-    "How many messages others sent here after the last one the viewer read or sent."
+    "How many messages here are news to the viewer after the last one they read or sent: what others wrote, and the notes of calls they missed."
     unreadCount: Int!
     "The video call that's on here now; null while none is."
     call: Call
@@ -85,10 +85,8 @@ export const typeDefs = /* GraphQL */ `
     ringing: Boolean!
   }
 
-  "What a call left in its chat's history when it was over."
+  "What a call left in its chat's history when it was over: the message's content says how long it lasted, or that it was missed."
   type CallNote {
-    "How long it lasted from when someone answered; null when nobody did."
-    seconds: Int
     "Whether it rang for the viewer in vain. The note is then unread to them until they've read it, as others' messages are; to anyone else it never is."
     missed: Boolean!
   }

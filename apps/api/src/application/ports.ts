@@ -155,9 +155,9 @@ export interface ReadRepository {
    */
   startReading(chatId: ChatId, readerIds: readonly UserId[]): Promise<void>;
   /**
-   * For each chat, how many messages others sent there after the last one
-   * `readerId` read or sent, up to `UNREAD_LIMIT`. Chats with none, and
-   * unknown chats, are left out.
+   * For each chat, how many messages there are news to `readerId`
+   * (`isNewsTo`) after the last one they read or sent, up to `UNREAD_LIMIT`.
+   * Chats with none, and unknown chats, are left out.
    */
   countUnread(readerId: UserId, chatIds: readonly ChatId[]): Promise<Unread[]>;
   /**
@@ -353,7 +353,7 @@ export interface StorageGauge {
 }
 
 /** Everything the application needs from the outside world. */
-export interface Dependencies {
+export interface Ports {
   readonly repositories: Repositories;
   readonly passwords: PasswordHasher;
   readonly tokens: TokenService;
@@ -362,8 +362,6 @@ export interface Dependencies {
   readonly profileEvents: ProfileEvents;
   readonly typingEvents: TypingEvents;
   readonly callEvents: CallEvents;
-  /** Every call that's on (ADR 0020). */
-  readonly switchboard: Switchboard;
   readonly clock: Clock;
   readonly inviteCodes: InviteCodes;
   readonly resetCodes: ResetCodes;
@@ -384,4 +382,9 @@ export interface Dependencies {
   readonly storageGauge: StorageGauge;
   /** The database plan's allowance, in bytes; null when none is set. */
   readonly storageLimit: number | null;
+}
+
+/** All it runs on: the world through its ports, and every call that's on, which outlasts any one request (ADR 0020). */
+export interface Dependencies extends Ports {
+  readonly switchboard: Switchboard;
 }

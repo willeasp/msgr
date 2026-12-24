@@ -114,9 +114,9 @@ const position = (messageId: Prisma.Sql) => Prisma.sql`
  * Joins `unread.count`: how many messages in `chat` are news to `reader`
  * (domain/message.ts's `isNewsTo`) after the later of the last one they read
  * (their ReadPoint) and the last they sent (the end of their run in the
- * sender index; a call's note isn't their sending), up to UNREAD_LIMIT. The
- * count walks the chat's (chatId, createdAt, id) index from there, so it
- * costs no more than what it counts, and the notes of calls it passes over.
+ * sender index, of what `isWrittenBy` them), up to UNREAD_LIMIT. The
+ * count walks the chat's own index from there, which says what's a note, so
+ * it costs no more than what it counts, and a look at each note it passes.
  */
 const unreadOf = (chat: Prisma.Sql, reader: Prisma.Sql) => Prisma.sql`
   LEFT JOIN "ReadPoint" AS point
@@ -143,7 +143,10 @@ const unreadOf = (chat: Prisma.Sql, reader: Prisma.Sql) => Prisma.sql`
       WHERE m."chatId" = ${chat}
         AND (m."createdAt", m."id")
           > (COALESCE(seen."createdAt", '-infinity'), COALESCE(seen."id", ''))
-        AND (m."callSeconds" IS NULL OR ${reader} = ANY(m."callMissedBy"))
+        AND (m."callSeconds" IS NULL OR (
+          SELECT ${reader} = ANY(note."callMissedBy")
+          FROM "Message" note WHERE note."id" = m."id"
+        ))
       LIMIT ${UNREAD_LIMIT}
     ) AS counted
   ) AS unread`;

@@ -5,6 +5,7 @@ import {
   type Output,
   type Tone,
 } from '../../lib/audio';
+import { letGo } from './stream';
 
 /*
  * The browser's side of the page's audio (`lib/audio.ts` holds the rules):
@@ -158,13 +159,12 @@ function browserDevices(): AudioDevices {
 
     async openMicrophone(failed): Promise<Input> {
       const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
-      const letGo = () => stream.getTracks().forEach((track) => track.stop());
       let recorder: MediaRecorder;
       try {
         recorder = new MediaRecorder(stream);
         recorder.start();
       } catch (error) {
-        letGo();
+        letGo(stream);
         throw error;
       }
       const chunks: Blob[] = [];
@@ -172,7 +172,7 @@ function browserDevices(): AudioDevices {
       recorder.ondataavailable = (e) => chunks.push(e.data);
       recorder.onerror = (e) => {
         recorder.onstop = null;
-        letGo();
+        letGo(stream);
         failed((e as Event & { error?: unknown }).error ?? e);
       };
       return {
@@ -181,12 +181,12 @@ function browserDevices(): AudioDevices {
             // Stopped already (iOS stops it when the app goes away): what
             // it heard is all there.
             if (recorder.state === 'inactive') {
-              letGo();
+              letGo(stream);
               resolve(recorded());
               return;
             }
             recorder.onstop = () => {
-              letGo();
+              letGo(stream);
               resolve(recorded());
             };
             recorder.stop();
@@ -196,7 +196,7 @@ function browserDevices(): AudioDevices {
           recorder.onstop = null;
           recorder.onerror = null;
           if (recorder.state !== 'inactive') recorder.stop();
-          letGo();
+          letGo(stream);
         },
       };
     },

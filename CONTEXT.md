@@ -89,7 +89,7 @@ Up to a minute of sound in a message, squashed on purpose on the sender's device
 _Avoid_: Audio, voice message, voice note, clip
 
 **Call**:
-People in a chat seeing and hearing each other, live: at most one a chat, for its participants alone, up to eight of them. In a direct or a group chat it rings for everyone else, for 45 seconds; in a channel it rings for nobody, and shows that it's on for anyone there to join. Between two it's over as soon as either hangs up, any other once everyone has.
+People in a chat seeing and hearing each other, live, started by one of them: at most one a chat, for its participants alone, up to eight of them. In a direct or a group chat it rings for everyone else, for 45 seconds; in a channel it rings for nobody, and shows that it's on for anyone there to join. Between two it's over as soon as either hangs up, any other once everyone has.
 _Avoid_: Video chat, meeting, room, conference
 
 **Ringing**:
@@ -120,7 +120,7 @@ That a participant other than its sender has read a message, and when they first
 _Avoid_: Seen, read receipt (in code)
 
 **Unread**:
-How many messages others sent to a chat after the last one the viewer read or sent there: sending a message reads everything before it, and joining a chat starts you just before its newest. A call's note counts only for whoever missed the call, and having called reads nothing. Counted up to 100. The chat list shows each chat's, and the app's badge shows them all together.
+How many messages in a chat are news to the viewer after the last one they read or sent there: what others wrote, and the note of a call they missed. Sending a message reads everything before it, having called reads nothing, and joining a chat starts you just before its newest. Counted up to 100. The chat list shows each chat's, and the app's badge shows them all together.
 _Avoid_: New (that's the history's button, New messages), badge count (in code)
 
 **Get Info**:

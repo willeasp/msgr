@@ -11,11 +11,11 @@ export function Calls() {
   const call = useCall();
   const ringing = useRinging();
   // One they're already answering, from here, no longer rings.
-  const calling = ringing && ringing.callId !== call?.callId ? ringing : null;
+  const answered = ringing?.callId === call?.joined?.callId;
   return (
     <>
       {call?.shown && <CallWindow call={call} />}
-      {calling && <IncomingCall ringing={calling} />}
+      {ringing && !answered && <IncomingCall ringing={ringing} />}
     </>
   );
 }

@@ -1,4 +1,4 @@
-import { FRAME_LENGTH, PACKET_MS, SOUND_RATE, VOICE_FRAMES } from '@msgr/media';
+import { PACKET_MS, SOUND_RATE, VOICE_SAMPLES } from '@msgr/media';
 import { createPlayout, type Playout } from '../../lib/call-playout';
 import { createResampler } from '../../lib/resample';
 
@@ -29,7 +29,6 @@ export interface Said {
 /** What it posts back: a moment of the microphone, or null while there's none. */
 export type Heard = Float32Array<ArrayBuffer> | null;
 
-const MOMENT = VOICE_FRAMES * FRAME_LENGTH;
 /** How many samples are mixed at a time: under what one block of the device's takes. */
 const MIXED = 16;
 /** Someone unheard for so many samples has left, or will start afresh. */
@@ -44,7 +43,7 @@ class CallSound extends AudioWorkletProcessor {
   private readonly fromDevice = createResampler(sampleRate, SOUND_RATE);
   private readonly mixed = new Float32Array(MIXED);
   private readonly silence = new Float32Array(128);
-  private moment = new Float32Array(MOMENT);
+  private moment = new Float32Array(VOICE_SAMPLES);
   private filled = 0;
   private listening = false;
   private played = 0;
@@ -91,11 +90,11 @@ class CallSound extends AudioWorkletProcessor {
     this.fromDevice.put(microphone ?? this.silence.subarray(0, length));
     for (;;) {
       this.filled = this.fromDevice.take(this.moment, this.filled);
-      if (this.filled < MOMENT) return;
-      const heard: Heard = this.listening ? this.moment : null;
-      if (heard) this.port.postMessage(heard, [heard.buffer]);
-      else this.port.postMessage(null);
-      if (heard) this.moment = new Float32Array(MOMENT);
+      if (this.filled < VOICE_SAMPLES) return;
+      if (this.listening) {
+        this.port.postMessage(this.moment, [this.moment.buffer]);
+        this.moment = new Float32Array(VOICE_SAMPLES);
+      } else this.port.postMessage(null);
       this.filled = 0;
       this.listening = false;
     }

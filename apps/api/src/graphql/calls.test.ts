@@ -1,18 +1,17 @@
 import { CALL_VERSION, MAX_PACKET, type CallSignal } from '@msgr/media';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { WebSocket } from 'ws';
-import type { Call } from '../domain/call.js';
+import type { Call, Seat } from '../domain/call.js';
 import type { Chat } from '../domain/chat.js';
 import type { User } from '../domain/user.js';
 import {
   createTestApp,
   expectOk,
-  TEST_JWT_SECRET,
+  APP_ORIGIN,
+  testConfig,
 } from '../testing/harness.js';
 import { ALLOWANCE, lineOver } from './calls.js';
 import { startServer, type Server } from './server.js';
-
-const APP_ORIGIN = 'http://localhost:4200';
 
 /** Someone's end of a line: what came down it, in order, as it comes. */
 class Page {
@@ -98,19 +97,7 @@ describe('a line to a call', () => {
       ['Ada', 'Bob', 'Cyd'].map((name) => app.fixtures.user({ name }))
     )) as [User, User, User];
     chat = expectOk(await app.services().chats.openDirect(ada, bob.id));
-    server = await startServer(app.deps, {
-      port: 0,
-      corsOrigin: APP_ORIGIN,
-      jwtSecret: TEST_JWT_SECRET,
-      sessionTtlSeconds: 60,
-      secureCookies: false,
-      staticDir: null,
-      push: null,
-      admins: [],
-      storageLimit: null,
-      giphyKey: null,
-      stunUrl: null,
-    });
+    server = await startServer(app.deps, testConfig);
   });
   afterAll(() => server.stop());
 
@@ -248,7 +235,7 @@ describe('a line that falls behind', () => {
       terminate: vi.fn(),
     };
     const line = lineOver(socket);
-    line.pass(Uint8Array.of(1, 2, 3));
+    line.pass(1 as Seat, Uint8Array.of(2, 3));
     line.say({ type: 'beat' });
     return {
       sent: socket.send.mock.calls.length,

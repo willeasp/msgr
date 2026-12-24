@@ -46,10 +46,12 @@ describe('calls', () => {
     });
     await calls.start(ada, chat.id);
     const id = on()?.id ?? '';
-    expect(await services().calls.join(cyd, id, null, line)).toBe('missing');
-    expect(await services().calls.join(cyd, 'made-up', null, line)).toBe(
-      'missing'
-    );
+    const missing = { ok: false, error: 'missing' };
+    for (const call of [id, 'made-up']) {
+      expect(await services().calls.join(cyd, call, null, line)).toEqual(
+        missing
+      );
+    }
     calls.decline(cyd, id);
     expect(on()?.ringing).toHaveLength(1);
     deps.switchboard.stop();

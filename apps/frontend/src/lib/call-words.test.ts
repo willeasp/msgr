@@ -1,14 +1,15 @@
 import { describe, expect, it } from 'vitest';
 import {
+  canCallAgain,
   costWords,
   doubled,
   fitting,
+  isRinging,
   layoutFor,
-  overWords,
   needsReading,
+  overWords,
   waitingWords,
 } from './call-words';
-import { lasted } from './time';
 import type { CallState, Person } from './call';
 
 const person = (here: boolean): Person => ({
@@ -24,7 +25,6 @@ const state = (changed: Partial<CallState> = {}): CallState => ({
   people: [],
   ringing: [],
   since: null,
-  showing: { muted: false, camera: true },
   ...changed,
 });
 
@@ -51,10 +51,27 @@ describe('what a call says it waits for', () => {
   });
 });
 
+describe('a call that rings', () => {
+  it('does for as long as nobody is there to talk to', () => {
+    const ringing = ['bob'];
+    expect(isRinging(state({ ringing }))).toBe(true);
+    expect(isRinging(state())).toBe(false);
+    expect(isRinging(state({ ringing, people: [person(false)] }))).toBe(false);
+    // Someone answered and left again; the rest of the group may still.
+    expect(isRinging(state({ ringing, since: 5 }))).toBe(true);
+    expect(isRinging(state({ ringing, connected: false }))).toBe(false);
+    expect(isRinging(state({ ringing, over: 'ended' }))).toBe(false);
+  });
+});
+
 describe('what a call says once it’s over', () => {
-  it('says why, but not to whoever hung up', () => {
-    expect(overWords('left')).toBeNull();
+  it('says why', () => {
     expect(overWords('unanswered')).toBe('Nobody answered.');
+  });
+
+  it('may be made again when that may help', () => {
+    expect(canCallAgain('lost')).toBe(true);
+    expect(canCallAgain('declined')).toBe(false);
   });
 
   it('stays until it’s read when something may be done about it', () => {
@@ -63,21 +80,20 @@ describe('what a call says once it’s over', () => {
   });
 });
 
-it('says how long it has been, hours only once there are any', () => {
-  expect(lasted(0)).toBe('0:00');
-  expect(lasted(247_900)).toBe('4:07');
-  expect(lasted(3_729_000)).toBe('1:02:09');
-});
-
 it('says what it costs both ways together', () => {
   expect(costWords({ up: 1210, down: 940 })).toBe('2.1 KB/s');
 });
 
 describe('how the others’ pictures are laid out', () => {
   it('gives one person all of it, and more a square of squares', () => {
-    expect(layoutFor(1)).toEqual({ across: 1, side: 256 });
-    expect(layoutFor(4)).toEqual({ across: 2, side: 128 });
-    expect(layoutFor(7)).toEqual({ across: 3, side: 128 });
+    expect(layoutFor(1, false)).toEqual({ across: 1, size: 256, dots: 256 });
+    expect(layoutFor(4, false)).toEqual({ across: 2, size: 128, dots: 128 });
+    expect(layoutFor(7, false)).toEqual({ across: 3, size: 128, dots: 128 });
+  });
+
+  it('is twice as large zoomed, its dots no larger than they need be', () => {
+    expect(layoutFor(1, true)).toEqual({ across: 1, size: 512, dots: 256 });
+    expect(layoutFor(4, true)).toEqual({ across: 2, size: 256, dots: 256 });
   });
 
   it('says what they take at twice the size', () => {
@@ -86,11 +102,13 @@ describe('how the others’ pictures are laid out', () => {
     expect(doubled(5, 9)).toEqual({ width: 786, height: 521 });
   });
 
-  it('makes them as large as a phone’s screen has room for', () => {
+  it('makes them as large as a phone’s screen has room for, in whole screen pixels if they nearly fill it', () => {
     const tall = { width: 390, height: 520 };
-    expect(fitting(1, tall, 9)).toEqual({ across: 1, size: 390 });
-    expect(fitting(2, tall, 9)).toEqual({ across: 1, size: 255 });
-    expect(fitting(4, tall, 9)).toEqual({ across: 2, size: 190 });
-    expect(fitting(3, { width: 700, height: 220 }, 9).across).toBe(3);
+    const on = (people: number, room = tall) => fitting(people, room, 9, 3);
+    expect(on(1)).toEqual({ across: 1, size: 390, dots: 256 });
+    expect(on(1, { width: 360, height: 520 }).size).toBeCloseTo((256 * 4) / 3);
+    expect(on(2)).toEqual({ across: 1, size: 255, dots: 256 });
+    expect(on(4)).toEqual({ across: 2, size: 190, dots: 256 });
+    expect(on(3, { width: 700, height: 220 }).across).toBe(3);
   });
 });

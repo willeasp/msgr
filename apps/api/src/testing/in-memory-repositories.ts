@@ -15,6 +15,7 @@ import {
   mediaPartOf,
   callBody,
   isNewsTo,
+  isWrittenBy,
   MessageBody,
   MessageId,
   type Message,
@@ -87,7 +88,7 @@ export function createInMemoryRepositories(): {
     const inChat = messages.filter((message) => message.chatId === chatId);
     const seen = [
       places.get(placeKey(readerId, chatId)),
-      ...inChat.filter(({ senderId, call }) => senderId === readerId && !call),
+      ...inChat.filter((message) => isWrittenBy(message, readerId)),
     ].reduce<Message | undefined>(
       (latest, message) =>
         !latest || (message && isBefore(latest, message)) ? message : latest,

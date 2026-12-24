@@ -1,4 +1,5 @@
 import { LIGHT_SIDE, type Light } from '@msgr/media';
+import { letGo } from './stream';
 
 /*
  * The camera, for a call: open only while it's shown to others, and looked
@@ -35,10 +36,7 @@ export function openCamera(
   const close = () => {
     closed = true;
     video.srcObject = null;
-    for (const track of stream?.getTracks() ?? []) {
-      track.onended = null;
-      track.stop();
-    }
+    if (stream) letGo(stream);
     stream = null;
   };
   const fail = (error: unknown) => {

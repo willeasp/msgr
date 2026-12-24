@@ -151,21 +151,17 @@ export function createPeer() {
       say(number, voice);
       forgetOld(voices, number);
 
+      // One that goes on from a picture we haven't got is no use: told so,
+      // they go on from one we have.
+      const before = picture?.from == null ? null : lights.get(picture.from);
+      const readable = before !== undefined;
       let light: Light | null = null;
-      if (picture) {
-        const before = picture.from === null ? null : lights.get(picture.from);
-        // One that goes on from a picture we haven't got is no use: told so,
-        // they go on from one we have.
-        if (before === undefined) {
-          note(number, false);
-          telling = Math.min(telling, TELL_PICTURE);
-          return { voice: said, light: null };
-        }
+      if (picture && readable) {
         light = readLight(picture.coded, before);
         lights.set(number, light);
         forgetOld(lights, number);
       }
-      note(number, true);
+      note(number, readable);
       if (picture) telling = Math.min(telling, TELL_PICTURE);
       else if (voice) telling = Math.min(telling, TELL_VOICE);
       // An older one, come late, may be gone on from but isn't how they look.

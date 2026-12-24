@@ -4,25 +4,43 @@
  * so both ends say the same (`CALL_VERSION`).
  */
 
-/** Why a line to a call closed for good, as its person is told. */
-export type CallEnd =
+/** Why a line to a call closes for good, as its person is told. */
+export const CALL_ENDS = [
   /** The other person hung up, or everyone did. */
-  | 'ended'
+  'ended',
   /** Whoever was called said no. */
-  | 'declined'
+  'declined',
   /** It rang, and nobody answered. */
-  | 'unanswered'
+  'unanswered',
   /** They joined it again somewhere else, which took their place. */
-  | 'elsewhere'
+  'elsewhere',
   /** No call of theirs has this id, or it's over. */
-  | 'missing'
+  'missing',
   /** As many people as fit are in it. */
-  | 'full'
+  'full',
   /** Their app is another version, whose packets nobody could read. */
-  | 'outdated';
+  'outdated',
+] as const;
+export type CallEnd = (typeof CALL_ENDS)[number];
 
-/** Closes a line with a `CallEnd` as its reason; closed with any other code, it was lost, and may be opened again. */
-export const LINE_OVER = 4000;
+/** What a line is closed with, as a socket's code says it. With `dropped`, or a code that isn't here, it was lost, and may be opened again. */
+export const LINE_CLOSED = {
+  /** By a page whose person has hung up. */
+  done: 1000,
+  /** By a browser whose page has gone, and its person with it. */
+  gone: 1001,
+  /** By the server, for good: the reason is a `CallEnd`. */
+  over: 4000,
+  /** By a page that hears nothing down it, and will open another. */
+  dropped: 4001,
+};
+
+/**
+ * How long someone keeps their place in a call without a line to it, in
+ * milliseconds: from starting it until their line opens, and while a phone
+ * finds its network.
+ */
+export const LINE_LOST_MS = 15_000;
 
 /** What someone's own end says of itself. */
 export interface Showing {
@@ -31,7 +49,7 @@ export interface Showing {
 }
 
 /** Someone in a call, as everyone in it is told. */
-export interface Caller extends Showing {
+export interface Seated extends Showing {
   /** Their page's: one byte, by which packets find it. */
   readonly seat: number;
   readonly userId: string;
@@ -48,7 +66,7 @@ export type CallSignal =
   /** Who's in the call, in the order they came, and whom it rings for: at once, and whenever that changes. */
   | {
       readonly type: 'people';
-      readonly people: readonly Caller[];
+      readonly people: readonly Seated[];
       readonly ringing: readonly string[];
       /** Seconds since someone answered; null while nobody has. */
       readonly seconds: number | null;
@@ -69,3 +87,19 @@ export type CallSaid =
   | { readonly type: 'to'; readonly seat: number; readonly said: unknown }
   | ({ readonly type: 'showing' } & Showing)
   | { readonly type: 'beat' };
+
+/** A packet as it goes on a line: after its seat, whose it is or whom it's for. */
+export function addressed(
+  seat: number,
+  packet: Uint8Array
+): Uint8Array<ArrayBuffer> {
+  const bytes = new Uint8Array(packet.length + 1);
+  bytes[0] = seat;
+  bytes.set(packet, 1);
+  return bytes;
+}
+/** The seat, and the packet. */
+export const opened = (bytes: Uint8Array): [number, Uint8Array] => [
+  bytes[0],
+  bytes.subarray(1),
+];

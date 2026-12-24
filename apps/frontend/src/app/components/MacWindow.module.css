@@ -53,17 +53,18 @@
     display: none;
   }
 
-  .status:has([role='status']) {
+  .status {
     grid-column: 2;
     justify-self: center;
     margin-right: 0;
   }
 }
 
-.closeBox {
+/* The Mac's own controls: a square at either end. */
+.closeBox,
+.zoomBox {
   position: absolute;
   top: 3px;
-  left: 1ch;
   width: 13px;
   height: 13px;
   padding: 0;
@@ -79,6 +80,26 @@
   &:focus-visible {
     outline: 2px solid var(--ink);
     outline-offset: 3px;
+  }
+}
+
+.closeBox {
+  left: 1ch;
+}
+
+/* A small square in a larger one. */
+.zoomBox {
+  right: 1ch;
+
+  &::before {
+    content: '';
+    position: absolute;
+    top: 0;
+    left: 0;
+    width: 7px;
+    height: 7px;
+    border: solid var(--ink);
+    border-width: 0 1px 1px 0;
   }
 }
 

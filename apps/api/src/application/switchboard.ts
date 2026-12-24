@@ -1,5 +1,6 @@
 import {
   BEAT_MS,
+  LINE_LOST_MS,
   RING_MS,
   type CallEnd,
   type CallSignal,
@@ -12,7 +13,6 @@ import {
   isOver,
   joinCall,
   leaveCall,
-  LINE_LOST_MS,
   SEATS,
   startCall,
   stopRinging,
@@ -22,10 +22,10 @@ import {
 import type { Chat, ChatId } from '../domain/chat.js';
 import type { InvalidInput } from '../domain/errors.js';
 import { callBody } from '../domain/message.js';
-import { ok, type Result } from '../domain/result.js';
+import { err, ok, type Result } from '../domain/result.js';
 import type { User, UserId } from '../domain/user.js';
 import { createNotifier } from './notifier.js';
-import type { Dependencies } from './ports.js';
+import type { Ports } from './ports.js';
 
 /*
  * The telephone exchange (ADR 0020): every call that's on, and an open line
@@ -46,8 +46,8 @@ const LOST_BEATS = 2;
 /** One page's line to a call, as the transport holds it open. */
 export interface Line {
   say(signal: CallSignal): void;
-  /** A packet whose first byte is the seat it's from. */
-  pass(packet: Uint8Array): void;
+  /** A packet from the page in `seat`. */
+  pass(seat: Seat, packet: Uint8Array): void;
   /** Closes it; null when it was lost, and may be opened again. */
   close(why: CallEnd | null): void;
 }
@@ -56,8 +56,8 @@ export interface Line {
 export interface Place {
   /** To the page in `seat`, about the way between them. */
   tell(seat: Seat, said: unknown): void;
-  /** A packet whose first byte is the seat it's for, which becomes the seat it's from. */
-  pass(packet: Uint8Array): void;
+  /** A packet for the page in `seat`. */
+  pass(seat: Seat, packet: Uint8Array): void;
   show(showing: Showing): void;
   /** Their answer to a beat. */
   beat(): void;
@@ -66,6 +66,9 @@ export interface Place {
   /** The line closed without a word: they keep their place a while. */
   lost(): void;
 }
+
+/** Someone's place in a call, or why there's none for them. */
+export type Joined = Result<Place, Extract<CallEnd, 'missing' | 'full'>>;
 
 export type Switchboard = ReturnType<typeof createSwitchboard>;
 
@@ -82,7 +85,8 @@ interface Person {
   leaving: NodeJS.Timeout | null;
 }
 
-interface Room {
+/** A call that's on, and what's open and running for it. */
+interface LiveCall {
   call: Call;
   chat: Chat;
   readonly people: Map<UserId, Person>;
@@ -91,16 +95,13 @@ interface Room {
   readonly beating: NodeJS.Timeout;
 }
 
-export function createSwitchboard(
-  ports: Omit<Dependencies, 'switchboard'>,
-  newId: () => CallId = () => CallId(crypto.randomUUID())
-) {
+export function createSwitchboard(ports: Ports) {
   const { repositories, events, callEvents, clock, stunUrl } = ports;
   const notifier = createNotifier(ports);
-  const rooms = new Map<ChatId, Room>();
+  const calls = new Map<ChatId, LiveCall>();
 
   /** Tells everyone on the line who's in the call now. */
-  function tellAll({ call, people }: Room) {
+  function tellAll({ call, people }: LiveCall) {
     const signal: CallSignal = {
       type: 'people',
       people: [...people.values()].flatMap(({ seat, userId, showing }) =>
@@ -115,38 +116,38 @@ export function createSwitchboard(
   }
 
   /** Tells everyone in the chat that its call isn't as it was. */
-  const announce = ({ chat }: Room) =>
+  const announce = ({ chat }: LiveCall) =>
     void callEvents
       .publish(chat)
       .catch((error) => console.error('Telling of a call failed', error));
 
   /** The call is now as given; `why` is told if that ends it. */
-  function become(room: Room, call: Call, why: CallEnd = 'ended') {
-    if (call === room.call) return;
-    room.call = call;
-    if (isOver(call)) return end(room, why);
-    if (call.ringing.length === 0) quiet(room);
-    tellAll(room);
-    announce(room);
+  function become(live: LiveCall, call: Call, why: CallEnd = 'ended') {
+    if (call === live.call) return;
+    live.call = call;
+    if (isOver(call)) return end(live, why);
+    if (call.ringing.length === 0) quiet(live);
+    tellAll(live);
+    announce(live);
   }
 
-  function quiet(room: Room) {
-    if (room.ringing) clearTimeout(room.ringing);
-    room.ringing = null;
+  function quiet(live: LiveCall) {
+    if (live.ringing) clearTimeout(live.ringing);
+    live.ringing = null;
   }
 
   /** Lets go of everything the call holds, closing every line. */
-  function close(room: Room, why: CallEnd | null) {
-    rooms.delete(room.chat.id);
-    quiet(room);
-    clearInterval(room.beating);
-    for (const person of room.people.values()) letGo(person, why);
+  function close(live: LiveCall, why: CallEnd | null) {
+    calls.delete(live.chat.id);
+    quiet(live);
+    clearInterval(live.beating);
+    for (const person of live.people.values()) letGo(person, why);
   }
 
-  function end(room: Room, why: CallEnd) {
-    close(room, why);
-    announce(room);
-    void leaveNote(room).catch((error) =>
+  function end(live: LiveCall, why: CallEnd) {
+    close(live, why);
+    announce(live);
+    void leaveNote(live).catch((error) =>
       console.error('A call left no note', error)
     );
   }
@@ -155,7 +156,7 @@ export function createSwitchboard(
    * Posts to the chat how long the call was, or that it was missed, and
    * tells whoever missed it.
    */
-  async function leaveNote({ call, chat }: Room) {
+  async function leaveNote({ call, chat }: LiveCall) {
     const note = callNote(call, clock());
     if (!note) return;
     const message = await repositories.messages.append({
@@ -186,19 +187,19 @@ export function createSwitchboard(
   }
 
   /** They keep their place without a line, but not for long. */
-  function wait(room: Room, person: Person) {
+  function wait(live: LiveCall, person: Person) {
     letGo(person, null);
-    person.leaving = setTimeout(() => go(room, person.userId), LINE_LOST_MS);
+    person.leaving = setTimeout(() => go(live, person.userId), LINE_LOST_MS);
   }
 
-  function go(room: Room, userId: UserId) {
-    const person = room.people.get(userId);
+  function go(live: LiveCall, userId: UserId) {
+    const person = live.people.get(userId);
     if (person) letGo(person, 'ended');
-    room.people.delete(userId);
-    become(room, leaveCall(room.call, userId));
+    live.people.delete(userId);
+    become(live, leaveCall(live.call, userId));
   }
 
-  function add(room: Room, userId: UserId): Person {
+  function add(live: LiveCall, userId: UserId): Person {
     const person: Person = {
       userId,
       seat: null,
@@ -207,22 +208,22 @@ export function createSwitchboard(
       asked: 0,
       leaving: null,
     };
-    room.people.set(userId, person);
+    live.people.set(userId, person);
     return person;
   }
 
   /** The next seat round that nobody has. */
-  function freeSeat(room: Room): Seat {
-    const taken = [...room.people.values()].map(({ seat }) => seat as number);
-    do room.lastSeat = (room.lastSeat + 1) % SEATS;
-    while (taken.includes(room.lastSeat));
-    return room.lastSeat as Seat;
+  function freeSeat(live: LiveCall): Seat {
+    const taken = [...live.people.values()].map(({ seat }) => seat as number);
+    do live.lastSeat = (live.lastSeat + 1) % SEATS;
+    while (taken.includes(live.lastSeat));
+    return live.lastSeat as Seat;
   }
 
-  function beat(room: Room) {
-    for (const person of room.people.values()) {
+  function beat(live: LiveCall) {
+    for (const person of live.people.values()) {
       if (!person.line) continue;
-      if (person.asked >= LOST_BEATS) wait(room, person);
+      if (person.asked >= LOST_BEATS) wait(live, person);
       else person.line.say({ type: 'beat' });
       person.asked++;
     }
@@ -230,10 +231,10 @@ export function createSwitchboard(
 
   return {
     /** The call on in the chat, if one is. */
-    on: (chatId: ChatId): Call | null => rooms.get(chatId)?.call ?? null,
+    on: (chatId: ChatId): Call | null => calls.get(chatId)?.call ?? null,
 
     find(id: string): Call | null {
-      for (const { call } of rooms.values()) if (call.id === id) return call;
+      for (const { call } of calls.values()) if (call.id === id) return call;
       return null;
     },
 
@@ -243,24 +244,24 @@ export function createSwitchboard(
      * and as long to open their line as anyone who lost theirs.
      */
     start(chat: Chat, by: User): Result<Call, InvalidInput> {
-      const on = rooms.get(chat.id);
+      const on = calls.get(chat.id);
       if (on) return ok(on.call);
-      const call = startCall(chat, by.id, newId(), clock());
+      const call = startCall(chat, by.id, CallId(crypto.randomUUID()));
       if (!call.ok) return call;
-      const room: Room = {
+      const live: LiveCall = {
         call: call.value,
         chat,
         people: new Map(),
         lastSeat: -1,
         ringing: null,
-        beating: setInterval(() => beat(room), BEAT_MS),
+        beating: setInterval(() => beat(live), BEAT_MS),
       };
-      rooms.set(chat.id, room);
-      wait(room, add(room, by.id));
-      announce(room);
-      if (call.value.rangFor.length > 0) {
-        room.ringing = setTimeout(
-          () => become(room, stopRinging(room.call), 'unanswered'),
+      calls.set(chat.id, live);
+      wait(live, add(live, by.id));
+      announce(live);
+      if (call.value.rang) {
+        live.ringing = setTimeout(
+          () => become(live, stopRinging(live.call), 'unanswered'),
           RING_MS
         );
         void notifier.calling(call.value, chat, by);
@@ -280,30 +281,30 @@ export function createSwitchboard(
       userId: UserId,
       seat: Seat | null,
       line: Line
-    ): Place | Extract<CallEnd, 'missing' | 'full'> {
-      const room = rooms.get(chat.id);
-      if (room?.call.id !== id) return 'missing';
-      const joined = joinCall(room.call, userId, clock());
-      if (!joined) return 'full';
-      room.chat = chat;
-      const person = room.people.get(userId) ?? add(room, userId);
+    ): Joined {
+      const live = calls.get(chat.id);
+      if (live?.call.id !== id) return err('missing');
+      const joined = joinCall(live.call, userId, clock());
+      if (!joined.ok) return joined;
+      live.chat = chat;
+      const person = live.people.get(userId) ?? add(live, userId);
       const back = seat !== null && seat === person.seat;
       letGo(person, back ? null : 'elsewhere');
       person.line = line;
       person.asked = 0;
       if (!back) {
         // Another page: it comes after everyone, to find its own ways to them.
-        person.seat = freeSeat(room);
-        room.people.delete(userId);
-        room.people.set(userId, person);
+        person.seat = freeSeat(live);
+        live.people.delete(userId);
+        live.people.set(userId, person);
       }
       const mine = person.seat as Seat;
       line.say({ type: 'welcome', seat: mine, stun: stunUrl });
-      if (joined === room.call) tellAll(room);
-      else become(room, joined);
+      if (joined.value === live.call) tellAll(live);
+      else become(live, joined.value);
 
-      const lineTo = (seat: number) => {
-        for (const other of room.people.values()) {
+      const lineTo = (seat: Seat) => {
+        for (const other of live.people.values()) {
           if (other.seat === seat) return other.line;
         }
         return null;
@@ -314,25 +315,21 @@ export function createSwitchboard(
         (...args: T) => {
           if (person.line === line) act(...args);
         };
-      return {
+      return ok({
         tell: whileOpen((seat, said) =>
           lineTo(seat)?.say({ type: 'from', seat: mine, said })
         ),
-        pass: whileOpen((packet) => {
-          const to = lineTo(packet[0]);
-          packet[0] = mine;
-          to?.pass(packet);
-        }),
+        pass: whileOpen((seat, packet) => lineTo(seat)?.pass(mine, packet)),
         show: whileOpen((showing) => {
           person.showing = showing;
-          tellAll(room);
+          tellAll(live);
         }),
         beat: whileOpen(() => {
           person.asked = 0;
         }),
-        hangUp: whileOpen(() => go(room, userId)),
-        lost: whileOpen(() => wait(room, person)),
-      };
+        hangUp: whileOpen(() => go(live, userId)),
+        lost: whileOpen(() => wait(live, person)),
+      });
     },
 
     /**
@@ -341,26 +338,26 @@ export function createSwitchboard(
      * or once it was lost.
      */
     decline(chatId: ChatId, userId: UserId): void {
-      const room = rooms.get(chatId);
-      if (!room) return;
-      const person = room.people.get(userId);
-      if (person && !person.line) go(room, userId);
-      else become(room, declineCall(room.call, userId), 'declined');
+      const live = calls.get(chatId);
+      if (!live) return;
+      const person = live.people.get(userId);
+      if (person && !person.line) go(live, userId);
+      else become(live, declineCall(live.call, userId), 'declined');
     },
 
     /** The chat's people have changed: whoever left it leaves its call too. */
     follow(chat: Chat): void {
-      const room = rooms.get(chat.id);
-      if (!room) return;
-      room.chat = chat;
-      for (const id of room.call.people) {
-        if (!chat.participantIds.includes(id)) go(room, id);
+      const live = calls.get(chat.id);
+      if (!live) return;
+      live.chat = chat;
+      for (const id of live.call.people) {
+        if (!chat.participantIds.includes(id)) go(live, id);
       }
     },
 
     /** The server is stopping: every line closes, and no call outlasts it. */
     stop(): void {
-      for (const room of rooms.values()) close(room, null);
+      for (const live of calls.values()) close(live, null);
     },
   };
 }

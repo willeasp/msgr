@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
+  isNewsTo,
+  isWrittenBy,
   mediaPartOf,
   MessageBody,
   MessageContent,
@@ -9,6 +11,7 @@ import type { Movie } from './movie.js';
 import type { Picture } from './picture.js';
 import type { Sound } from './sound.js';
 import { err, ok } from './result.js';
+import { UserId } from './user.js';
 
 describe('MessageContent.parse', () => {
   it('trims surrounding whitespace', () => {
@@ -117,6 +120,36 @@ describe('mediaPartOf', () => {
     expect(mediaPartOf({ content: null, ...none, sound: { frames: 2 } })).toBe(
       'sound'
     );
+  });
+});
+
+describe('whose a message is, and whom it is news to', () => {
+  const [ada, bob, cyd] = ['ada', 'bob', 'cyd'].map(UserId) as [
+    UserId,
+    UserId,
+    UserId
+  ];
+
+  it('is its sender’s, and news to everyone else', () => {
+    const written = { senderId: ada, call: null };
+    expect(isWrittenBy(written, ada)).toBe(true);
+    expect(isNewsTo(written, ada)).toBe(false);
+    expect(isWrittenBy(written, bob)).toBe(false);
+    expect(isNewsTo(written, bob)).toBe(true);
+  });
+
+  it('is nobody’s when a call left it, and news to whoever missed the call', () => {
+    const note = { senderId: ada, call: { seconds: 9, missedBy: [cyd] } };
+    expect([ada, bob, cyd].map((who) => isWrittenBy(note, who))).toEqual([
+      false,
+      false,
+      false,
+    ]);
+    expect([ada, bob, cyd].map((who) => isNewsTo(note, who))).toEqual([
+      false,
+      false,
+      true,
+    ]);
   });
 });
 

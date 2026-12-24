@@ -32,6 +32,7 @@ const received = (chatId: string, content: string): ReceivedMessage => ({
     id: chatId,
     kind: ChatKind.Direct,
     title: 'Bob',
+    call: null,
     participants: [{ id: 'bob', name: 'Bob' }],
   },
 });

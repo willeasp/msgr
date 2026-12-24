@@ -1,6 +1,8 @@
 import { useSyncExternalStore } from 'react';
+import type { Showing } from '@msgr/media';
 import type { CallState, OnCall } from '../../lib/call';
 import type { Ending } from '../../lib/call-words';
+import type { Facing } from '../browser/camera';
 
 /*
  * The one call the viewer can be in, from this page: started or answered
@@ -11,19 +13,14 @@ import type { Ending } from '../../lib/call-words';
  * with the first one.
  */
 
-/** A call the viewer is in, joining, or has just been in. */
-export interface CurrentCall {
+/** A call the viewer is in, joining, or has just been in; and how they show themselves in it. */
+export interface CurrentCall extends Showing {
   readonly chatId: string;
-  /** Null until the server has said. */
-  readonly callId: string | null;
-  /** Null until it's joined. */
-  readonly engine: OnCall | null;
+  /** Null until the server has said which call it is. */
+  readonly joined: { readonly callId: string; readonly engine: OnCall } | null;
   /** Null while it's on. */
   readonly over: Ending | null;
-  readonly muted: boolean;
-  readonly camera: boolean;
-  /** The camera towards them, or on a phone the one away from them. */
-  readonly facing: 'user' | 'environment';
+  readonly facing: Facing;
   /** There's no microphone, so nobody hears them. */
   readonly unheard: boolean;
   /** The camera couldn't be had when they last asked for it. */
@@ -45,19 +42,16 @@ function become(next: CurrentCall | null) {
   for (const listener of listeners) listener();
 }
 
-/** They're in this call now, instead of any other. */
-export function enterCall(call: CurrentCall) {
-  leaveCall();
-  become(call);
-}
+/** They're in this call now, having left any other (`leaveCall`). */
+export const enterCall = (call: CurrentCall) => become(call);
 
 /** Something about the call they're in has changed. */
 export const changeCall = (changed: Partial<CurrentCall>) => {
   if (current) become({ ...current, ...changed });
 };
 
-/** It's over. Its window stays to say why, unless they know. */
-export function endCall(over: Ending) {
+/** It's over. Its window stays to say why, unless they left it themselves. */
+export function endCall(over: Ending | 'left') {
   if (!current) return;
   if (over === 'left') become(null);
   else changeCall({ over, shown: true });

@@ -19,6 +19,26 @@ import { withStored } from '../../lib/outbox';
  * and `recordRead`, the only writes.
  */
 
+/**
+ * What the app keeps of a chat's call. The one place it's written, for every
+ * operation that brings a chat: ringing and the badge read the cached list
+ * only while each chat in it is whole, so one that brought less would
+ * silence them.
+ */
+gql(`
+  fragment CallOn on Call {
+    id
+    ringing
+    startedBy {
+      id
+      name
+    }
+    people {
+      id
+    }
+  }
+`);
+
 /** The viewer's chats, most recently active first, each with its newest message. */
 export const GET_CHATS = gql(`
   query GetChats {
@@ -28,15 +48,7 @@ export const GET_CHATS = gql(`
       title
       unreadCount
       call {
-        id
-        ringing
-        startedBy {
-          id
-          name
-        }
-        people {
-          id
-        }
+        ...CallOn
       }
       counterpart {
         id
@@ -74,15 +86,7 @@ export const GET_CHAT_DATA = gql(`
       kind
       title
       call {
-        id
-        ringing
-        startedBy {
-          id
-          name
-        }
-        people {
-          id
-        }
+        ...CallOn
       }
       counterpart {
         id
@@ -233,3 +237,23 @@ export function recordChat(cache: ApolloCache, chat: ChatRow) {
     existing ? { chats: [...withChat(existing.chats, chat)] } : existing
   );
 }
+
+/**
+ * Calls `look` with the viewer's chats as the cache has them, now and each
+ * time they change, until it's stopped by what this returns. A watch, not a
+ * query: it asks the server for nothing, renders nothing, and leaves the
+ * list to whoever shows it, so catching up still fetches it when nothing
+ * does (`catchUp`).
+ */
+export const watchChats = (
+  cache: ApolloCache,
+  look: (chats: readonly ChatRow[]) => void
+): (() => void) =>
+  cache.watch({
+    query: GET_CHATS,
+    optimistic: true,
+    immediate: true,
+    callback: ({ result, complete }) => {
+      if (complete && result) look(result.chats);
+    },
+  });

@@ -1,14 +1,13 @@
-import { FRAME_LENGTH, NUMBERS, SOUND_RATE, VOICE_FRAMES } from '@msgr/media';
+import { FRAME_LENGTH, NUMBERS, SOUND_RATE, VOICE_SAMPLES } from '@msgr/media';
 import { describe, expect, it } from 'vitest';
 import { createPlayout } from './call-playout';
 
-const PACKET = VOICE_FRAMES * FRAME_LENGTH;
 const MS = SOUND_RATE / 1000;
 
 /** A packet of `value`, fading in and out over its neighbours as a voice's do. */
 const packet = (value = 1) =>
-  Float32Array.from({ length: PACKET + FRAME_LENGTH }, (_, i) => {
-    const edge = Math.min(i + 0.5, PACKET + FRAME_LENGTH - i - 0.5);
+  Float32Array.from({ length: VOICE_SAMPLES + FRAME_LENGTH }, (_, i) => {
+    const edge = Math.min(i + 0.5, VOICE_SAMPLES + FRAME_LENGTH - i - 0.5);
     return value * Math.min(1, edge / FRAME_LENGTH);
   });
 
@@ -21,9 +20,9 @@ function heard(took: (number | null)[], first = 0, playout = createPlayout()) {
   const came = took.flatMap((ms, i) =>
     ms === null
       ? []
-      : [{ number: (first + i) % NUMBERS, at: i * PACKET + ms * MS }]
+      : [{ number: (first + i) % NUMBERS, at: i * VOICE_SAMPLES + ms * MS }]
   );
-  const out = new Float32Array((took.length + 5) * PACKET);
+  const out = new Float32Array((took.length + 5) * VOICE_SAMPLES);
   for (let at = 0; at < out.length; at += 16) {
     for (const { number } of came.filter((c) => c.at >= at && c.at < at + 16)) {
       playout.add(number, packet());
@@ -86,9 +85,9 @@ describe("playing a call's voice", () => {
     const out = heard(took);
     // It's never played, and the rest are never held back for it for long.
     expect(gaps(out)).toBeLessThan(120 + 450 + 40);
-    expect(out.slice(35 * PACKET, 40 * PACKET).every((v) => v > 0.99)).toBe(
-      true
-    );
+    expect(
+      out.slice(35 * VOICE_SAMPLES, 40 * VOICE_SAMPLES).every((v) => v > 0.99)
+    ).toBe(true);
   });
 
   it('keeps up as numbers go round, through any pause', () => {
@@ -96,12 +95,14 @@ describe("playing a call's voice", () => {
     heard(steady(10), NUMBERS - 5, playout);
     // Fifteen seconds and eighty of nothing, a round being thirty.
     for (const quiet of [120, 700]) {
-      playout.mix(new Float32Array(quiet * PACKET));
+      playout.mix(new Float32Array(quiet * VOICE_SAMPLES));
       const passed = quiet + 15;
       const out = heard(steady(10), NUMBERS - 5 + passed, playout);
       expect(starts(out)).toBeLessThan(50 + 45);
       expect(gaps(out)).toBe(0);
-      playout.mix(new Float32Array((NUMBERS * 4 - passed - 15) * PACKET));
+      playout.mix(
+        new Float32Array((NUMBERS * 4 - passed - 15) * VOICE_SAMPLES)
+      );
       heard(steady(10), NUMBERS - 5, playout);
     }
   });

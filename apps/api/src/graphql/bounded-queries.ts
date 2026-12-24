@@ -9,7 +9,7 @@ import {
 
 /** Deeper than any query the app makes, with room to spare. */
 export const MAX_DEPTH = 10;
-/** Fields one operation may select; the app's largest selects 37. */
+/** Fields one operation may select; the app's largest selects 47. */
 export const MAX_FIELDS = 200;
 /**
  * Selections of `bits` one operation may make: each is the whole of a

@@ -23,7 +23,7 @@ export function CallStrip({
   const { camera } = useCallCamera();
   // Here before it's pressed: phones let a page make sound only from the press itself.
   useEffect(() => void goingOn().catch(() => undefined), []);
-  const ours = current?.callId === call.id && !current.over;
+  const ours = current?.joined?.callId === call.id && !current.over;
   if (ours && current.shown) return null;
   const count = call.people.length;
 

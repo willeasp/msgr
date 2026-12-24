@@ -1,17 +1,11 @@
-import { devices, expect, type Locator } from '@playwright/test';
-import { chatWindow, joinChannel, newcomer } from '../tests/support';
+import { devices, expect } from '@playwright/test';
+import { box, chatWindow, joinChannel, someoneNew } from '../tests/support';
 import { test } from './session';
 
 /*
  * A call on a phone (ADR 0020): it fills the screen, Back puts it away while
  * it goes on, and the menu bar brings it back.
  */
-
-const box = async (locator: Locator) => {
-  const found = await locator.boundingBox();
-  if (!found) throw new Error(`${locator} has no box`);
-  return found;
-};
 
 test('a call fills the screen, is put away and brought back, and flips the camera', async ({
   page,
@@ -20,13 +14,10 @@ test('a call fills the screen, is put away and brought back, and flips the camer
 }) => {
   const name = `call-${test.info().project.name}-${Date.now().toString(36)}`;
   const chatId = await joinChannel(page, name);
-  const request = await newcomer(playwright, page.request, 'Quin');
-  const context = await browser.newContext({
+  const quin = await someoneNew({ browser, playwright }, page, 'Quin', {
     ...devices['Desktop Chrome'],
     baseURL: test.info().project.use.baseURL,
   });
-  await context.addCookies((await request.storageState()).cookies);
-  const quin = await context.newPage();
   await joinChannel(quin, name);
   await Promise.all([page, quin].map((at) => at.goto(`/${chatId}`)));
 
@@ -71,5 +62,5 @@ test('a call fills the screen, is put away and brought back, and flips the camer
   await expect(theirs.locator('canvas')).toBeVisible();
   await call.getByRole('button', { name: 'Hang Up' }).tap();
   await expect(call).toBeHidden();
-  await context.close();
+  await quin.context().close();
 });

@@ -1,5 +1,6 @@
 import { expect, type Locator, type Page } from '@playwright/test';
 import {
+  box,
   anotherPerson,
   chatsWindow,
   chatWindow,
@@ -59,12 +60,6 @@ async function noPreviews(page: Page) {
     await route.fulfill({ json: { data: { linkPreview: null } } });
   });
 }
-
-const box = async (locator: Locator) => {
-  const found = await locator.boundingBox();
-  if (!found) throw new Error(`${locator} has no box`);
-  return found;
-};
 
 const middle = async (locator: Locator) => {
   const at = await box(locator);

@@ -151,8 +151,8 @@ function Live({
       chatId !== away.current &&
       document.visibilityState === 'visible',
     onMessage: (message) => {
-      // Their message is what they were typing.
-      typists.stopped(message.chat.id, message.sender.id);
+      // Their message is what they were typing; a call's note isn't theirs.
+      if (!message.call) typists.stopped(message.chat.id, message.sender.id);
       alerts.alert(message);
     },
     onChatAdded: alerts.alertChatAdded,

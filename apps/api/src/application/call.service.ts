@@ -1,12 +1,11 @@
-import type { CallEnd } from '@msgr/media';
 import type { Call, Seat } from '../domain/call.js';
 import { ChatId, visibleTo, type Chat } from '../domain/chat.js';
 import type { InvalidInput, NotFound } from '../domain/errors.js';
-import type { Result } from '../domain/result.js';
+import { err, type Result } from '../domain/result.js';
 import type { User } from '../domain/user.js';
 import type { Loaders } from './loaders.js';
 import type { Dependencies } from './ports.js';
-import type { Line, Place } from './switchboard.js';
+import type { Joined, Line } from './switchboard.js';
 
 export type CallService = ReturnType<typeof createCallService>;
 
@@ -45,11 +44,11 @@ export function createCallService(
       callId: string,
       seat: Seat | null,
       line: Line
-    ): Promise<Place | Extract<CallEnd, 'missing' | 'full'>> {
+    ): Promise<Joined> {
       const call = switchboard.find(callId);
-      if (!call) return 'missing';
+      if (!call) return err('missing');
       const chat = visibleTo(await loaders.chat.load(call.chatId), viewer.id);
-      if (!chat.ok) return 'missing';
+      if (!chat.ok) return err('missing');
       return switchboard.join(call.id, chat.value, viewer.id, seat, line);
     },
 

@@ -1,22 +1,16 @@
 import {
-  FRAME_LENGTH,
   LIGHT_SIDE,
   PACKET_MS,
   SOUND_RATE,
-  type Caller,
+  VOICE_SAMPLES,
   type CallEnd,
   type CallSaid,
   type CallSignal,
   type Light,
+  type Seated,
 } from '@msgr/media';
 import { describe, expect, it } from 'vitest';
-import {
-  createCall,
-  TICK_SAMPLES,
-  type LineEvents,
-  type OnCall,
-  type Whose,
-} from './call';
+import { createCall, type LineEvents, type OnCall, type Whose } from './call';
 
 /** How a network treats packets: how long they take, how much that varies, and the share lost. */
 interface Network {
@@ -53,7 +47,7 @@ function face(light: Light, t: number, sway: number, noise: () => number) {
 
 /** A talker: words with short pauses, or nothing at all. */
 function voice(t: number, talks: boolean): Float32Array {
-  return Float32Array.from({ length: TICK_SAMPLES }, (_, i) => {
+  return Float32Array.from({ length: VOICE_SAMPLES }, (_, i) => {
     const at = t + i / SOUND_RATE;
     if (!talks || at % 2.4 > 1.6) return 0;
     let sum = 0;
@@ -89,7 +83,7 @@ function world(network: Network, { direct = true } = {}) {
 
   interface Page {
     readonly call: OnCall;
-    caller: Caller;
+    caller: Seated;
     line: LineEvents | null;
     /** Its ways' other ends, by seat. */
     readonly ways: Map<number, (bytes: Uint8Array) => void>;
@@ -101,6 +95,8 @@ function world(network: Network, { direct = true } = {}) {
     gone: boolean;
     /** How often its ways were looked for anew. */
     again: number;
+    /** And how often it gave its place up with no line to say so by. */
+    gaveUp: number;
   }
   const pages: Page[] = [];
   const bySeat = (seat: number) =>
@@ -140,6 +136,7 @@ function world(network: Network, { direct = true } = {}) {
       opened: 0,
       gone: false,
       again: 0,
+      gaveUp: 0,
     } as unknown as Page;
     pages.push(page);
     const call = createCall(
@@ -151,6 +148,7 @@ function world(network: Network, { direct = true } = {}) {
           return true;
         },
         play: (seat, number) => page.played.push({ seat, number, at: now }),
+        giveUp: () => void page.gaveUp++,
         openLine(seat, events) {
           page.opened++;
           after(net.ms * 2, () => {
@@ -384,7 +382,7 @@ describe('a call', () => {
     const [ada, bob] = [net.join('ada'), net.join('bob')];
     for (const page of [ada, bob]) {
       page.does.talks = false;
-      page.call.film(false);
+      page.call.show({ camera: false });
     }
     net.run(10);
     expect(ada.call.cost().up).toBeLessThan(160);
@@ -397,8 +395,7 @@ describe('a call', () => {
     const [ada, bob] = [net.join('ada'), net.join('bob')];
     net.run(4);
     expect(ada.call.talking(bob.caller.seat)).toBe(true);
-    bob.call.mute(true);
-    bob.call.film(false);
+    bob.call.show({ muted: true, camera: false });
     net.run(1);
     expect(ada.call.talking(bob.caller.seat)).toBe(false);
     const played = ada.played.length;
@@ -414,7 +411,7 @@ describe('a call', () => {
       here: true,
     });
 
-    bob.call.film(true);
+    bob.call.show({ camera: true });
     net.run(1);
     expect(ada.call.picture(bob.caller.seat)).not.toBeNull();
   });
@@ -498,6 +495,20 @@ describe('a call', () => {
     expect(ada.seen).toHaveLength(length);
   });
 
+  it('gives its place up when it hangs up with no line to say so by, and only then', () => {
+    const net = world({ ms: 40 });
+    const [ada, bob] = [net.join('ada'), net.join('bob')];
+    net.run(3);
+    bob.call.leave();
+    expect(bob.gaveUp).toBe(0);
+    net.serve(false);
+    net.close(ada, null);
+    net.run(1);
+    ada.call.leave();
+    ada.call.leave();
+    expect(ada.gaveUp).toBe(1);
+  });
+
   it('says when someone is no longer heard from', () => {
     const net = world({ ms: 40 });
     const [ada, bob] = [net.join('ada'), net.join('bob')];
@@ -512,9 +523,4 @@ describe('a call', () => {
     net.run(2);
     expect(freeze(ada, bob.caller.seat, from, net.now())).toBeLessThan(700);
   });
-});
-
-it('makes a moment of whole frames', () => {
-  expect(TICK_SAMPLES % FRAME_LENGTH).toBe(0);
-  expect((TICK_SAMPLES / SOUND_RATE) * 1000).toBe(PACKET_MS);
 });

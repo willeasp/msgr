@@ -1,12 +1,13 @@
 import {
-  EVEN,
   learnedOdds,
   packetDecoder,
-  rangeEncoder,
-  type RangeDecoder,
-  type RangeEncoder,
-} from './range-coder.js';
+  reading,
+  writing,
+  type Coder,
+} from './packet-coder.js';
+import { rangeEncoder } from './range-coder.js';
 import { VOICE_ODDS } from './learned.js';
+import { VOICE_FRAMES, VOICE_SAMPLES } from './packet.js';
 import {
   BAND_EDGES,
   BANDS,
@@ -21,9 +22,6 @@ import {
  * learned beforehand (learned.ts), so a packet that never comes costs only
  * itself. That takes about 5% more than going on from the packets before.
  */
-
-/** Frames in a packet: 120 ms, so about 8 go a second, as movies step. */
-export const VOICE_FRAMES = 6;
 
 /*
  * A loudness is foretold from the band below it, and once there's a frame
@@ -47,19 +45,12 @@ const USUAL = 16;
 /** Exported for scripts/learn.ts, which counts what each context sees. */
 export const voiceOdds = learnedOdds(VOICE_ODDS, STIFFNESS);
 
-/** The bit coded, for a writer; the bit read, for a reader, whatever it's given. */
-type Bit = (context: number, bit: number) => number;
-
 /**
  * Goes through a packet's frames bit by bit, so that how they're laid out is
  * written once: a writer's bits are what the frames say, and a reader's are
  * put in them.
  */
-function codeFrames(
-  bit: Bit,
-  even: (bit: number) => number,
-  { loudness, levels }: SoundCodes
-) {
+function codeFrames({ bit, even }: Coder, { loudness, levels }: SoundCodes) {
   const size = (at: number) => Math.abs(levels[at]);
   for (let f = 0; f < VOICE_FRAMES; f++) {
     for (let b = 0; b < BANDS; b++) {
@@ -103,35 +94,18 @@ function codeFrames(
 
 /** A packet's frames, `VOICE_FRAMES` of them, coded. */
 export function writeVoice(codes: SoundCodes): Uint8Array<ArrayBuffer> {
-  const range: RangeEncoder = rangeEncoder();
-  voiceOdds.reset();
-  codeFrames(
-    (context, bit) => {
-      range.code(voiceOdds, context, bit);
-      return bit;
-    },
-    (bit) => {
-      range.code(EVEN, 0, bit);
-      return bit;
-    },
-    codes
-  );
+  const range = rangeEncoder();
+  codeFrames(writing(range, voiceOdds), codes);
   return range.finishPacket();
 }
 
 /** The frames in a packet: `VOICE_FRAMES` of them, whatever the bytes. */
 export function readVoice(coded: Uint8Array): SoundCodes {
-  const range: RangeDecoder = packetDecoder(coded);
   const codes: SoundCodes = {
     frames: VOICE_FRAMES,
     loudness: new Uint8Array(VOICE_FRAMES * BANDS),
-    levels: new Int16Array(VOICE_FRAMES * FRAME_LENGTH),
+    levels: new Int16Array(VOICE_SAMPLES),
   };
-  voiceOdds.reset();
-  codeFrames(
-    (context) => range.code(voiceOdds, context),
-    () => range.code(EVEN, 0),
-    codes
-  );
+  codeFrames(reading(packetDecoder(coded), voiceOdds), codes);
   return codes;
 }

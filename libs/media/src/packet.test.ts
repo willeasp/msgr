@@ -4,10 +4,13 @@ import {
   CALL_VERSION,
   MAX_PACKET,
   packed,
+  PACKET_MS,
   past,
   unpacked,
+  VOICE_SAMPLES,
   type Packet,
 } from './packet.js';
+import { SOUND_RATE } from './sound.js';
 import { readVoice } from './voice.js';
 
 const bytes = (length: number, value = 7) => new Uint8Array(length).fill(value);
@@ -20,6 +23,10 @@ const nothing: Packet = {
 };
 
 describe('a packet', () => {
+  it('holds what is said in its moment', () => {
+    expect((VOICE_SAMPLES / SOUND_RATE) * 1000).toBe(PACKET_MS);
+  });
+
   it('comes apart as it was put together, whatever it leaves out', () => {
     const heard = { newest: 250, read: 0b10110111 };
     for (const voice of [null, bytes(56, 1), bytes(200, 2)]) {

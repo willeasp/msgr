@@ -125,21 +125,6 @@ export const PHONE: Bitmap = [
   '.......###..',
 ];
 
-/** A microphone struck through: they've muted themselves. */
-export const MUTED: Bitmap = [
-  '#...###....',
-  '.#.#####...',
-  '..#.####...',
-  '...#.###...',
-  '.#..#.##.#.',
-  '.#...#...#.',
-  '.#....#..#.',
-  '..#....#...',
-  '...####.#..',
-  '.....#...#.',
-  '...#####..#',
-];
-
 /** The wristwatch, without its hands. */
 const WATCH_CASE: Bitmap = [
   '....#######.....',

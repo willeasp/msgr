@@ -27,8 +27,6 @@ const QUEUED_MS = 350;
  */
 const TOO_MANY_LOST = 0.25;
 
-export type Pace = ReturnType<typeof createPace>;
-
 export function createPace() {
   let rate = MOST;
   let coarseness = FIRST_COARSENESS;

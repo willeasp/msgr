@@ -1,6 +1,7 @@
 import type {
   Clock,
   Dependencies,
+  Ports,
   Giphy,
   InviteCodes,
   LinkPreviewer,
@@ -32,6 +33,24 @@ import { zlibPictureCodec } from '../infrastructure/zlib-picture-codec.js';
 import { createInMemoryRepositories } from './in-memory-repositories.js';
 
 export const TEST_JWT_SECRET = 'test-secret-that-is-at-least-32-characters';
+
+/** Where the app is, to a server of a test's own. */
+export const APP_ORIGIN = 'http://localhost:4200';
+
+/** What `startServer` needs to know, for one. */
+export const testConfig = {
+  port: 0,
+  corsOrigin: APP_ORIGIN,
+  jwtSecret: TEST_JWT_SECRET,
+  sessionTtlSeconds: 60,
+  secureCookies: false,
+  staticDir: null,
+  push: null,
+  admins: [],
+  storageLimit: null,
+  giphyKey: null,
+  stunUrl: null,
+};
 
 /** A hasher without bcrypt's cost: the "digest" is just a prefixed password. */
 export const fakeHash = (password: string) =>
@@ -158,7 +177,7 @@ export function nextEvent<T>(
 export function createTestApp(overrides: Partial<Dependencies> = {}) {
   const { repositories, fixtures } = createInMemoryRepositories();
   const clock = overrides.clock ?? tickingClock();
-  const ports: Omit<Dependencies, 'switchboard'> = {
+  const ports: Ports = {
     repositories,
     passwords: fakePasswordHasher,
     tokens: createJwtTokenService({ secret: TEST_JWT_SECRET, ttlSeconds: 60 }),

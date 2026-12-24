@@ -5,7 +5,8 @@ import {
   SOUND_RATE,
   type SoundCodes,
 } from '@msgr/media';
-import { clock, samplePeaks, squash, waveform } from '../../../lib/sound';
+import { samplePeaks, squash, waveform } from '../../../lib/sound';
+import { clock } from '../../../lib/time';
 import { InACall, type Recording } from '../../../lib/audio';
 import { SOUND_FILES } from '../../../lib/files';
 import { firstPart, type Part } from '../../../lib/trim';

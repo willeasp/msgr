@@ -1311,18 +1311,18 @@ describe('calls', () => {
     }
     const { data } = await execute(
       app,
-      `query ($id: ID!) { messages(chatId: $id) { content call { seconds missed } picture { width } } }`,
+      `query ($id: ID!) { messages(chatId: $id) { content call { missed } picture { width } } }`,
       { as: grace, variables: { id: direct.id } }
     );
     expect(data?.['messages']).toEqual([
       {
         content: 'Missed call',
-        call: { seconds: null, missed: true },
+        call: { missed: true },
         picture: null,
       },
       {
         content: 'Call, 12 min',
-        call: { seconds: 725, missed: false },
+        call: { missed: false },
         picture: null,
       },
     ]);

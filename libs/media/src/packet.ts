@@ -1,3 +1,5 @@
+import { FRAME_LENGTH } from './sound.js';
+
 /*
  * What one end of a call sends another, about 8 times a second: a moment of
  * someone, how they looked and what they said, and what has been heard from
@@ -19,10 +21,14 @@ export const CALL_VERSION = 1;
 export const MAX_PACKET = 1200;
 
 /**
- * How long a packet's moment lasts, in milliseconds: six frames of voice,
- * and one picture, about 8 a second, as movies step.
+ * How long a packet's moment lasts, in milliseconds: one picture, about 8 a
+ * second, as movies step, and what was said meanwhile.
  */
 export const PACKET_MS = 120;
+/** The frames of voice in it. */
+export const VOICE_FRAMES = 6;
+/** And samples. */
+export const VOICE_SAMPLES = VOICE_FRAMES * FRAME_LENGTH;
 
 /** Packets are numbered by their moment, sent or not, from 0 to 255 and round again. */
 export const NUMBERS = 256;

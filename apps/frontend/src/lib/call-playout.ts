@@ -1,10 +1,4 @@
-import {
-  FRAME_LENGTH,
-  NUMBERS,
-  past,
-  SOUND_RATE,
-  VOICE_FRAMES,
-} from '@msgr/media';
+import { NUMBERS, past, SOUND_RATE, VOICE_SAMPLES } from '@msgr/media';
 
 /*
  * When each packet of someone's voice plays. Packets take turns to be late,
@@ -18,10 +12,8 @@ import {
  * once made it allocates nothing.
  */
 
-/** Samples a packet moves on by; the rest of it overlaps the next. */
-const PACKET = VOICE_FRAMES * FRAME_LENGTH;
-/** And in all their numbers, once round. */
-const ROUND = PACKET * NUMBERS;
+/** Samples in all the packets there are numbers for: each moves on by `VOICE_SAMPLES`, and the rest of it overlaps the next. */
+const ROUND = VOICE_SAMPLES * NUMBERS;
 const seconds = (of: number) => Math.round(of * SOUND_RATE);
 
 /** How long before it's due the latest packet should be here. */
@@ -81,7 +73,7 @@ export function createPlayout() {
     add(number: number, samples: Float32Array) {
       let theirs = 0;
       if (newest >= 0) {
-        theirs = moment + past(number, newest) * PACKET;
+        theirs = moment + past(number, newest) * VOICE_SAMPLES;
         // Numbers go round while someone listens: it's the round that would
         // have it come about as late as the last did.
         theirs += Math.round((now - theirs - lately) / ROUND) * ROUND;

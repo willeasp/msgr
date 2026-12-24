@@ -2,15 +2,12 @@ import type {
   GetChatsQuery,
   OnMessageReceivedForSidebarSubscription,
 } from './__generated__/graphql';
-import { isNews } from './news';
+import { isNews, isWrittenBy } from './news';
 
 export type ChatRow = GetChatsQuery['chats'][number];
-type FedMessage = OnMessageReceivedForSidebarSubscription['messageReceived'];
-/** A message the feed brought, or the answer to one sent, which doesn't say what call is on. */
-export type ReceivedMessage = Omit<FedMessage, 'chat'> & {
-  readonly chat: Omit<FedMessage['chat'], 'call'> &
-    Partial<Pick<FedMessage['chat'], 'call'>>;
-};
+/** A message the feed brought, or the answer to one sent, which selects as much. */
+export type ReceivedMessage =
+  OnMessageReceivedForSidebarSubscription['messageReceived'];
 
 /** Whoever the message reaches: the viewer, and whether they're reading its chat now. */
 export interface Receiver {
@@ -32,14 +29,15 @@ export interface Receiver {
  */
 export function withReceivedMessage(
   chats: readonly ChatRow[],
-  { chat, id, content, movie, sound, call, createdAt, sender }: ReceivedMessage,
+  message: ReceivedMessage,
   { viewerId, reading }: Receiver
 ): readonly ChatRow[] {
+  const { chat, id, content, movie, sound, createdAt } = message;
   const known = chats.find((row) => row.id === chat.id);
   const preview = known?.messages[0];
   if (preview?.id === id) return chats;
-  const read = reading || (!call && sender.id === viewerId);
-  const news = isNews({ sender, call }, viewerId);
+  const read = reading || isWrittenBy(message, viewerId);
+  const news = isNews(message, viewerId);
   const unread = read ? 0 : (known?.unreadCount ?? 0) + (news ? 1 : 0);
   if (preview && Date.parse(preview.createdAt) > Date.parse(createdAt)) {
     // Late: the preview stays. Unread too if what came after it is.
@@ -54,7 +52,7 @@ export function withReceivedMessage(
       ...chat,
       // What the list holds follows every call as it changes; an answer to
       // a send may have been written before the last of them.
-      call: known ? known.call : chat.call ?? null,
+      call: known ? known.call : chat.call,
       unreadCount: unread,
       messages: [
         {

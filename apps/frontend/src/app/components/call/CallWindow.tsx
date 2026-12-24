@@ -2,6 +2,7 @@ import { useApolloClient, useQuery } from '@apollo/client/react';
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import type { CallState, OnCall, Person } from '../../../lib/call';
 import {
+  canCallAgain,
   costWords,
   doubled,
   fitting,
@@ -11,7 +12,7 @@ import {
   waitingWords,
   type Ending,
 } from '../../../lib/call-words';
-import { fullSize, type Size } from '../../../lib/full-size';
+import type { Size } from '../../../lib/full-size';
 import { lasted } from '../../../lib/time';
 import Button from '../../../sacred/components/Button';
 import { GET_CHAT_DATA } from '../../data/chats';
@@ -49,7 +50,8 @@ const SAID_MS = 3000;
  * phone it fills the screen, and Back puts it away, the call going on.
  */
 export function CallWindow({ call }: { call: CurrentCall }) {
-  const { chatId, engine, over } = call;
+  const { chatId, joined, over } = call;
+  const engine = joined?.engine ?? null;
   const isPhone = usePhone();
   const { data } = useQuery(GET_CHAT_DATA, { variables: { chatId } });
   const state = useCallState(engine);
@@ -78,18 +80,8 @@ export function CallWindow({ call }: { call: CurrentCall }) {
         title={title}
         label={`Call: ${title}`}
         onClose={() => (isPhone && !over ? showCall(false) : leaveCall())}
-        status={
-          !isPhone &&
-          !over &&
-          roomy && (
-            <button
-              type="button"
-              className={styles.zoom}
-              aria-label={zoomed ? 'Smaller' : 'Larger'}
-              onClick={() => setZoomed(!zoomed)}
-            />
-          )
-        }
+        zoomed={zoomed}
+        onZoom={!over && roomy ? () => setZoomed(!zoomed) : undefined}
         info={!over && <CallInfo engine={engine} state={state} />}
         fill={isPhone}
         modal={isPhone}
@@ -166,13 +158,9 @@ function Others({
   const { viewer } = useSignedIn();
   const room = useRef<HTMLDivElement>(null);
   const space = useRoom(room, isPhone);
-  const count = Math.max(1, people.length);
-  const layout = layoutFor(count);
-  const fit = fitting(count, space, GAP);
-  const across = isPhone ? fit.across : layout.across;
-  const side = isPhone ? fit.size : layout.side * (zoomed ? 2 : 1);
-  const dots = side > 160 ? 256 : 128;
-  const size = isPhone ? wholeDots(dots, side) : side;
+  const { across, size, dots } = isPhone
+    ? fitting(people.length, space, GAP, window.devicePixelRatio || 1)
+    : layoutFor(people.length, zoomed);
   const theirs = (id: string): Known =>
     known.find((person) => person.id === id) ?? { id, name: 'Someone' };
   const awaited = known.filter(({ id }) => id !== viewer.id);
@@ -197,7 +185,7 @@ function Others({
             camera={person.camera}
             muted={person.muted}
             waiting={!person.here}
-            named={count > 1}
+            named={people.length > 1}
           />
         ))}
         {people.length === 0 && (
@@ -223,14 +211,6 @@ function Others({
     </div>
   );
 }
-
-/** The most of `side` that `dots` fill in whole screen pixels each, when that loses little. */
-const wholeDots = (dots: number, side: number) =>
-  fullSize(
-    { width: dots, height: dots },
-    { width: side, height: side },
-    window.devicePixelRatio || 1
-  ).width;
 
 /** An element's size, as it changes, while `active`. */
 function useRoom(
@@ -258,13 +238,13 @@ function useRoom(
 
 /** The viewer's own picture, and what they can do. */
 function Ours({ call }: { call: CurrentCall }) {
-  const { engine, muted, camera, facing, unheard, unseen } = call;
+  const { joined, muted, camera, facing, unheard, unseen } = call;
   const { viewer } = useSignedIn();
   const isPhone = usePhone();
   return (
     <div className={styles.ours}>
       <CallPicture
-        engine={engine}
+        engine={joined?.engine ?? null}
         whose="mine"
         person={viewer}
         size={128}
@@ -328,7 +308,6 @@ function CallOver({
     const timer = setTimeout(leaveCall, SAID_MS);
     return () => clearTimeout(timer);
   }, [stays]);
-  const again = over === 'lost' || over === 'failed' || over === 'unanswered';
 
   return (
     <div className={styles.over}>
@@ -336,7 +315,7 @@ function CallOver({
         <p role="alert">{overWords(over)}</p>
       </DialogMessage>
       <DialogButtons>
-        {again && (
+        {canCallAgain(over) && (
           <Button
             theme="SECONDARY"
             onClick={() => void startCall(client, chatId, camera)}

@@ -1,34 +1,28 @@
-import {
-  STATUS_CODES,
-  type IncomingMessage,
-  type Server as HttpServer,
-} from 'node:http';
+import type { IncomingMessage } from 'node:http';
 import type { Duplex } from 'node:stream';
 import {
+  addressed,
   CALL_VERSION,
-  LINE_OVER,
+  LINE_CLOSED,
   MAX_PACKET,
-  type CallEnd,
+  opened,
   type CallSignal,
 } from '@msgr/media';
 import { WebSocketServer, type RawData, type WebSocket } from 'ws';
 import type { Dependencies } from '../application/ports.js';
-import type { Line, Place } from '../application/switchboard.js';
+import type { Joined, Line, Place } from '../application/switchboard.js';
 import { CallSaid, Seat } from '../domain/call.js';
 import type { User } from '../domain/user.js';
 import { createContext, noCookie } from './context.js';
+import { refuse, type Upgrade } from './upgrades.js';
 
 /*
  * A line to a call (ADR 0020): a WebSocket at /calls/:callId, behind the
  * session cookie like everything else. Text is what the switchboard and the
  * pages say to each other, as JSON; binary is packets on their way from one
- * page to another, a byte saying whose and then the packet as it came. They
- * wait for nothing: one that can't go at once is dropped, since the next
- * tells more than it did.
+ * page to another, each after a seat's byte. They wait for nothing: one that
+ * can't go at once is dropped, since the next tells more than it did.
  */
-
-/** How a browser closes a socket whose page is done with it, or gone. */
-const DONE = [1000, 1001];
 
 /** The most a line may be sent in one piece: how a browser can be reached takes a few KB. */
 const MAX_SAID = 16 * 1024;
@@ -49,13 +43,6 @@ const BEHIND = 8 * 1024;
 const DEAF = 256 * 1024;
 
 const ADDRESS = /^\/calls\/([0-9a-f-]{36})$/;
-
-/** Takes an upgrade to a socket, if its address is one it serves. */
-export type Upgrade = (
-  request: IncomingMessage,
-  socket: Duplex,
-  head: Buffer
-) => boolean;
 
 /**
  * Takes calls' upgrades: from whoever the request's session token says, and
@@ -110,7 +97,7 @@ export function serveCalls(
   function hear(
     socket: WebSocket,
     viewer: User,
-    joining: Promise<Place | CallEnd>,
+    joining: Promise<Joined>,
     line: Line
   ) {
     let place: Place | null = null;
@@ -125,8 +112,10 @@ export function serveCalls(
       const cost = bytes.length + (isBinary ? EACH_PACKET : EACH_SAID);
       if (!place || !allowed(cost)) return;
       if (isBinary) {
-        if (bytes.length > 2 && bytes.length <= MAX_PACKET + 1) {
-          place.pass(bytes);
+        const [seat, packet] = opened(bytes);
+        const to = Seat.parse(seat);
+        if (to !== null && packet.length > 1 && packet.length <= MAX_PACKET) {
+          place.pass(to, packet);
         }
         return;
       }
@@ -137,16 +126,15 @@ export function serveCalls(
     });
     socket.on('close', (code) => {
       forget();
-      closed = (its) => (DONE.includes(code) ? its.hangUp() : its.lost());
+      const left = code === LINE_CLOSED.done || code === LINE_CLOSED.gone;
+      closed = (its) => (left ? its.hangUp() : its.lost());
       if (place) closed(place);
     });
     joining.then(
       (joined) => {
-        if (typeof joined === 'string') line.close(joined);
-        else {
-          place = joined;
-          closed?.(place);
-        }
+        if (!joined.ok) return line.close(joined.error);
+        place = joined.value;
+        closed?.(place);
       },
       (error) => {
         console.error('Joining a call failed', error);
@@ -173,11 +161,11 @@ export const lineOver = (
     if (socket.bufferedAmount > DEAF) socket.terminate();
     else socket.send(JSON.stringify(signal));
   },
-  pass(packet) {
-    if (socket.bufferedAmount < BEHIND) socket.send(packet);
+  pass(seat, packet) {
+    if (socket.bufferedAmount < BEHIND) socket.send(addressed(seat, packet));
   },
   close(why) {
-    if (why) socket.close(LINE_OVER, why);
+    if (why) socket.close(LINE_CLOSED.over, why);
     // Whoever lost it may not hear a goodbye; whoever can comes back.
     else socket.close(1012);
   },
@@ -203,22 +191,4 @@ function allowance() {
     left -= cost;
     return true;
   };
-}
-
-/** Answers an upgrade as HTTP would, with no socket. */
-function refuse(stream: Duplex, status: number): void {
-  stream.end(
-    `HTTP/1.1 ${status} ${STATUS_CODES[status]}\r\nConnection: close\r\n\r\n`
-  );
-}
-
-/** Sends every upgrade to whichever takes its address; the rest hear there's nothing there. */
-export function serveUpgrades(server: HttpServer, takers: readonly Upgrade[]) {
-  server.on('upgrade', (request, socket, head) => {
-    // Until a WebSocket takes it over, nobody listens for its errors.
-    const lost = () => socket.destroy();
-    socket.on('error', lost);
-    if (takers.some((takes) => takes(request, socket, head))) return;
-    refuse(socket, 404);
-  });
 }

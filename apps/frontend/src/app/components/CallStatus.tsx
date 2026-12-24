@@ -11,7 +11,7 @@ import { PixelIcon } from './PixelIcon';
  */
 export function CallStatus() {
   const call = useCall();
-  const state = useCallState(call?.engine ?? null);
+  const state = useCallState(call?.joined?.engine ?? null);
   const since = state?.since ?? null;
   const elapsed = useEachSecond(
     since === null ? null : () => performance.now() - since

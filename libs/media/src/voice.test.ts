@@ -10,10 +10,9 @@ import {
   voiceAnalyser,
   voiceSynthesizer,
 } from './sound.js';
-import { readVoice, VOICE_FRAMES, writeVoice } from './voice.js';
+import { VOICE_FRAMES, VOICE_SAMPLES } from './packet.js';
+import { readVoice, writeVoice } from './voice.js';
 import { PACKET_MS } from './packet.js';
-
-const PACKET = VOICE_FRAMES * FRAME_LENGTH;
 
 /** A voice of a sort: a buzz at a talker's pitch, its loudness and colour always moving. */
 const talking = (seconds: number) =>
@@ -29,26 +28,28 @@ const talking = (seconds: number) =>
 
 /** The samples as they come from a microphone: a packet's worth at a time. */
 const said = (samples: Float32Array) =>
-  Array.from({ length: Math.floor(samples.length / PACKET) }, (_, i) =>
-    samples.subarray(i * PACKET, (i + 1) * PACKET)
+  Array.from({ length: Math.floor(samples.length / VOICE_SAMPLES) }, (_, i) =>
+    samples.subarray(i * VOICE_SAMPLES, (i + 1) * VOICE_SAMPLES)
   );
 
 const clipped = (sample: number) => Math.min(1, Math.max(-1, sample));
 
 describe("a call's voice", () => {
   it('comes a packet at a time', () => {
-    expect((PACKET / SOUND_RATE) * 1000).toBe(PACKET_MS);
+    expect((VOICE_SAMPLES / SOUND_RATE) * 1000).toBe(PACKET_MS);
   });
 
   it('is heard and played in pieces as it is whole', () => {
     const samples = talking(1.2);
-    const hear = voiceAnalyser();
+    const { hear } = voiceAnalyser();
     const play = voiceSynthesizer();
     const pieces = said(samples).map((piece) => play(hear(piece)));
-    const joined = new Float32Array(PACKET * pieces.length + FRAME_LENGTH);
+    const joined = new Float32Array(
+      VOICE_SAMPLES * pieces.length + FRAME_LENGTH
+    );
     pieces.forEach((piece, i) => {
-      expect(piece).toHaveLength(PACKET + FRAME_LENGTH);
-      piece.forEach((sample, n) => (joined[i * PACKET + n] += sample));
+      expect(piece).toHaveLength(VOICE_SAMPLES + FRAME_LENGTH);
+      piece.forEach((sample, n) => (joined[i * VOICE_SAMPLES + n] += sample));
     });
     // Each laid over the end of the one before, they're the whole, a frame
     // later: nothing starts again where they meet. (The very last frame
@@ -66,12 +67,16 @@ describe("a call's voice", () => {
   });
 
   it('reads each packet back exactly, without any before it', () => {
-    const hear = voiceAnalyser();
+    const { hear } = voiceAnalyser();
     const loud = Float32Array.from(
-      { length: PACKET },
+      { length: VOICE_SAMPLES },
       (_, i) => Math.sin(i * i) * 0.99
     );
-    for (const piece of [...said(talking(1)), loud, new Float32Array(PACKET)]) {
+    for (const piece of [
+      ...said(talking(1)),
+      loud,
+      new Float32Array(VOICE_SAMPLES),
+    ]) {
       const codes = hear(piece);
       expect(readVoice(writeVoice(codes))).toEqual(codes);
     }
@@ -79,7 +84,7 @@ describe("a call's voice", () => {
 
   it('takes hardly more than a sound, for being in packets', () => {
     const samples = talking(6);
-    const hear = voiceAnalyser();
+    const { hear } = voiceAnalyser();
     const packets = said(samples).map((piece) => writeVoice(hear(piece)));
     const bytes = packets.reduce((sum, { length }) => sum + length, 0);
     expect(bytes).toBeLessThan(encodeSound(analyseSound(samples)).length * 1.5);

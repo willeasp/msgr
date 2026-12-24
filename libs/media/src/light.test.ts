@@ -2,14 +2,13 @@ import { describe, expect, it } from 'vitest';
 import {
   COARSEST,
   FINEST,
+  LIGHT_AREA,
   LIGHT_SIDE,
   readLight,
   writeLight,
   type Light,
 } from './light.js';
 import { MAX_PACKET } from './packet.js';
-
-const AREA = LIGHT_SIDE * LIGHT_SIDE;
 
 function random(seed = 2463534242) {
   return () => {
@@ -21,7 +20,7 @@ function random(seed = 2463534242) {
 }
 
 const lit = (at: (x: number, y: number) => number): Light =>
-  Uint8Array.from({ length: AREA }, (_, i) =>
+  Uint8Array.from({ length: LIGHT_AREA }, (_, i) =>
     at(i % LIGHT_SIDE, Math.floor(i / LIGHT_SIDE))
   );
 
@@ -39,7 +38,7 @@ const someone = (x: number, y: number, noise = random()) =>
 /** How far apart two pictures are, in decibels: 30 is close, 20 is rough. */
 const likeness = (a: Light, b: Light) => {
   const error = a.reduce((sum, light, i) => sum + (light - b[i]) ** 2, 0);
-  return 10 * Math.log10(255 ** 2 / (error / AREA));
+  return 10 * Math.log10(255 ** 2 / (error / LIGHT_AREA));
 };
 
 const write = (light: Light, before: Light | null, coarseness = 40) =>
@@ -103,7 +102,7 @@ describe("a call's pictures", () => {
     const before = someone(0, 0);
     for (let i = 0; i < 40; i++) {
       const junk = Uint8Array.from({ length: i * 9 }, () => noise() * 256);
-      expect(readLight(junk, i % 2 ? before : null)).toHaveLength(AREA);
+      expect(readLight(junk, i % 2 ? before : null)).toHaveLength(LIGHT_AREA);
     }
   });
 });

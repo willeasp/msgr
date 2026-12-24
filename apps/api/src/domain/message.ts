@@ -131,15 +131,26 @@ export const MessageBody = {
 export type Message = Sent & KeptBody;
 
 /**
- * Whether it's something for them to read, counted unread until they have
- * and worth notifying them of: what others wrote, and the note of a call
- * they missed. A call's note is nobody's writing, its caller's no more than
- * anyone's: they know of it from the call.
+ * Whether they wrote it, and so had read all before it. A call's note is
+ * nobody's writing, though it's posted as whoever started the call.
  */
-export const isNewsTo = (
+export const isWrittenBy = (
   { senderId, call }: Pick<Message, 'senderId' | 'call'>,
   person: UserId
-): boolean => (call ? call.missedBy.includes(person) : senderId !== person);
+): boolean => !call && senderId === person;
+
+/**
+ * Whether it's something for them to read, counted unread until they have
+ * and worth notifying them of: what others wrote, and the note of a call
+ * they missed. Anyone else knows of the call.
+ */
+export const isNewsTo = (
+  message: Pick<Message, 'senderId' | 'call'>,
+  person: UserId
+): boolean =>
+  message.call
+    ? message.call.missedBy.includes(person)
+    : !isWrittenBy(message, person);
 
 /** A message accepted but not yet stored, its media whole: under its sender's chosen id, or a new one of the server's. */
 export type NewMessage = Omit<Sent, 'id'> & {

@@ -121,14 +121,17 @@ function Opening<P extends object>({
   );
 }
 
+/** Loads as it first shows, or once the page is idle. */
+function later<P extends object>(load: () => Promise<ComponentType<P>>) {
+  loaders.push(load);
+  return lazy(() => load().then((component) => ({ default: component })));
+}
+
 /** A dialog that loads itself; a dialog opened over it never hides it. */
 function dialog<P extends object>(
   load: () => Promise<ComponentType<P>>
 ): (props: P) => ReactElement {
-  loaders.push(load);
-  const Loaded = lazy(() =>
-    load().then((component) => ({ default: component }))
-  );
+  const Loaded = later(load);
   return (props: P) => <Opening dialog={Loaded} props={props} />;
 }
 
@@ -136,10 +139,7 @@ function dialog<P extends object>(
 function part<P extends object>(
   load: () => Promise<ComponentType<P>>
 ): (props: P) => ReactElement {
-  loaders.push(load);
-  const Loaded = lazy(() =>
-    load().then((component) => ({ default: component }))
-  );
+  const Loaded = later(load);
   return (props: P) => (
     <Later>
       <Loaded {...props} />
@@ -155,6 +155,9 @@ export const AddPeopleDialog = dialog(() =>
 );
 export const CallDialog = dialog(() =>
   import('./call/CallDialog').then((m) => m.CallDialog)
+);
+export const CallStrip = part(() =>
+  import('./chat/CallStrip').then((m) => m.CallStrip)
 );
 export const CallWindow = part(() =>
   import('./call/CallWindow').then((m) => m.CallWindow)

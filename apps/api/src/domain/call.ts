@@ -12,12 +12,6 @@ export const CallId = (value: string): CallId => value as CallId;
 export const MAX_CALL_PEOPLE = 8;
 
 /**
- * How long someone keeps their place in a call without a line to it: from
- * starting it until their line opens, and while a phone finds its network.
- */
-export const LINE_LOST_MS = 15_000;
-
-/**
  * A video call in a chat, while it lasts: a chat has at most one, for its
  * participants alone. In a direct or a group chat it rings for everyone
  * else; in a channel it only shows that it's on.
@@ -27,26 +21,24 @@ export interface Call {
   readonly chatId: ChatId;
   /** Between two, it's over as soon as either goes; any other, once everyone has (`isOver`). */
   readonly betweenTwo: boolean;
-  /** Everyone it rang for; nobody, in a channel. */
-  readonly rangFor: readonly UserId[];
   readonly startedBy: UserId;
-  readonly startedAt: Date;
   /** When someone first joined whoever started it; null while nobody has. */
   readonly answeredAt: Date | null;
   /** Who is in it, in the order they came. */
   readonly people: readonly UserId[];
+  /** Whether it rings, or did: never, in a channel. */
+  readonly rang: boolean;
   /** Whom it still rings for. */
   readonly ringing: readonly UserId[];
-  /** Everyone who has been in it or turned it down: they know of it. */
-  readonly known: readonly UserId[];
+  /** Whom it has rung for in vain so far: they've neither joined it nor turned it down. */
+  readonly missedBy: readonly UserId[];
 }
 
 /** A new call in the chat; there is nobody to call in someone's chat with themselves. */
 export function startCall(
   chat: Chat,
   startedBy: UserId,
-  id: CallId,
-  now: Date
+  id: CallId
 ): Result<Call, InvalidInput> {
   if (chat.kind === 'self') {
     return err(invalidInput('chatId', 'There’s nobody to call here'));
@@ -59,32 +51,38 @@ export function startCall(
     id,
     chatId: chat.id,
     betweenTwo: chat.kind === 'direct',
-    rangFor: ringing,
     startedBy,
-    startedAt: now,
     answeredAt: null,
     people: [startedBy],
+    rang: ringing.length > 0,
     ringing,
-    known: [startedBy],
+    missedBy: ringing,
   });
 }
 
 const without = (people: readonly UserId[], person: UserId) =>
   people.filter((id) => id !== person);
-const having = (people: readonly UserId[], person: UserId) =>
-  people.includes(person) ? people : [...people, person];
 
-/** The call with `person` in it; null when it's full. Already in it, it's as it was. */
-export function joinCall(call: Call, person: UserId, now: Date): Call | null {
-  if (call.people.includes(person)) return call;
-  if (call.people.length >= MAX_CALL_PEOPLE) return null;
-  return {
-    ...call,
+/** The call once `person` knows of it: it's no longer theirs to answer, or to miss. */
+const knownTo = (call: Call, person: UserId): Call => ({
+  ...call,
+  ringing: without(call.ringing, person),
+  missedBy: without(call.missedBy, person),
+});
+
+/** The call with `person` in it, unless it's full. Already in it, it's as it was. */
+export function joinCall(
+  call: Call,
+  person: UserId,
+  now: Date
+): Result<Call, 'full'> {
+  if (call.people.includes(person)) return ok(call);
+  if (call.people.length >= MAX_CALL_PEOPLE) return err('full');
+  return ok({
+    ...knownTo(call, person),
     answeredAt: call.answeredAt ?? now,
     people: [...call.people, person],
-    ringing: without(call.ringing, person),
-    known: having(call.known, person),
-  };
+  });
 }
 
 /** The call once `person` has gone from it. */
@@ -95,13 +93,7 @@ export const leaveCall = (call: Call, person: UserId): Call =>
 
 /** The call once `person` won't answer. */
 export const declineCall = (call: Call, person: UserId): Call =>
-  call.ringing.includes(person)
-    ? {
-        ...call,
-        ringing: without(call.ringing, person),
-        known: having(call.known, person),
-      }
-    : call;
+  call.ringing.includes(person) ? knownTo(call, person) : call;
 
 /** The call once it has rung long enough. */
 export const stopRinging = (call: Call): Call => ({ ...call, ringing: [] });
@@ -124,11 +116,9 @@ export interface CallNote {
  * missed. One nobody was rung for and nobody joined leaves none.
  */
 export function callNote(call: Call, now: Date): CallNote | null {
-  const missedBy = call.rangFor.filter((id) => !call.known.includes(id));
-  if (!call.answeredAt) {
-    return call.rangFor.length > 0 ? { seconds: null, missedBy } : null;
-  }
-  const lasted = now.getTime() - call.answeredAt.getTime();
+  const { answeredAt, rang, missedBy } = call;
+  if (!answeredAt) return rang ? { seconds: null, missedBy } : null;
+  const lasted = now.getTime() - answeredAt.getTime();
   return { seconds: Math.max(1, Math.round(lasted / 1000)), missedBy };
 }
 

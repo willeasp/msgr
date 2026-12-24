@@ -1,6 +1,6 @@
 import { existsSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
-import type { Dependencies } from './application/ports.js';
+import type { Ports } from './application/ports.js';
 import { createSwitchboard } from './application/switchboard.js';
 import { parseConfig } from './config.js';
 import { startServer } from './graphql/server.js';
@@ -78,7 +78,7 @@ ready.then(
 );
 
 const clock = () => new Date();
-const ports: Omit<Dependencies, 'switchboard'> = {
+const ports: Ports = {
   repositories: prismaRepositories(db),
   passwords: createBcryptPasswordHasher(),
   tokens: createJwtTokenService({

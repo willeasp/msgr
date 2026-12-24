@@ -1,12 +1,12 @@
 import {
-  EVEN,
   LEARNED_SCALE,
   learnedOdds,
   packetDecoder,
-  rangeEncoder,
-  type RangeDecoder,
-  type RangeEncoder,
-} from './range-coder.js';
+  reading,
+  writing,
+  type Coder,
+} from './packet-coder.js';
+import { rangeEncoder } from './range-coder.js';
 import { PICTURE_ODDS } from './learned.js';
 
 /*
@@ -30,18 +30,19 @@ import { PICTURE_ODDS } from './learned.js';
  * the same whatever the bytes.
  */
 
-/** Grey levels, row after row, 0 for black to 255 for white: `LIGHT_SIDE` squared of them. */
+/** Grey levels, row after row, 0 for black to 255 for white: `LIGHT_AREA` of them. */
 export type Light = Uint8Array<ArrayBuffer>;
 
 /** A call's pictures are squares, this many pixels a side, however the camera is held. */
 export const LIGHT_SIDE = 128;
+export const LIGHT_AREA = LIGHT_SIDE * LIGHT_SIDE;
 
 /** How coarsely light may be rounded: bigger is smaller and rougher. */
 export const FINEST = 16;
 export const COARSEST = 112;
 
 const SIDE = LIGHT_SIDE;
-const AREA = SIDE * SIDE;
+const AREA = LIGHT_AREA;
 const BLOCK = 8;
 /** Blocks a row, and rows of them. */
 const ACROSS = SIDE / BLOCK;
@@ -210,41 +211,8 @@ export const PICTURE_CONTEXTS = LAST + HEIGHTS;
 /** How slowly a picture's odds leave the ones it started from. */
 const STIFFNESS = 5;
 
-/**
- * Either end of the coder, so what a picture says is written once: a writer
- * gives each bit and gets it back, a reader is given it.
- */
-type Bit = (context: number, bit: number) => number;
-interface Coder {
-  bit: Bit;
-  /** As likely as not. */
-  even: (bit: number) => number;
-}
-
 /** Exported for scripts/learn.ts, which counts what each context sees. */
 export const pictureOdds = learnedOdds(PICTURE_ODDS, STIFFNESS);
-
-function writer(range: RangeEncoder): Coder {
-  pictureOdds.reset();
-  return {
-    bit(context, bit) {
-      range.code(pictureOdds, context, bit);
-      return bit;
-    },
-    even(bit) {
-      range.code(EVEN, 0, bit);
-      return bit;
-    },
-  };
-}
-
-function reader(range: RangeDecoder): Coder {
-  pictureOdds.reset();
-  return {
-    bit: (context) => range.code(pictureOdds, context),
-    even: () => range.code(EVEN, 0),
-  };
-}
 
 /** A whole number either side of nought: whether it's nought, its size's length, its size, its sign. */
 function codeMotion(coder: Coder, context: number, value: number): number {
@@ -468,11 +436,16 @@ function finish(way: Way) {
   }
 }
 
-/** Puts the block in the picture, and remembers how it was made. */
-function place(way: Way, block: number, light: Uint8Array) {
+/** Remembers how a block was made, to foretell the next from. */
+function remember(way: Way, block: number) {
   motionX[block] = way.x;
   motionY[block] = way.y;
   changed[block] = way.kind === 'same' ? 0 : 1;
+}
+
+/** Puts the block in the picture, too. */
+function place(way: Way, block: number, light: Uint8Array) {
+  remember(way, block);
   let to = positionOf(block);
   for (let i = 0; i < CELLS; to += SIDE - BLOCK) {
     for (let n = 0; n < BLOCK; n++) light[to++] = way.light[i++];
@@ -499,13 +472,18 @@ const read = newWay();
  * was coded alone. Any bytes give a picture, for the same bounded work.
  */
 export function readLight(coded: Uint8Array, before: Light | null): Light {
-  const light = new Uint8Array(AREA);
+  // What stands still is in it already.
+  const light = before ? before.slice() : new Uint8Array(AREA);
   stepsOf(Math.min(COARSEST, Math.max(FINEST, coded[0] ?? 0)), steps);
-  const coder = reader(packetDecoder(coded.subarray(1)));
+  const coder = reading(packetDecoder(coded.subarray(1)), pictureOdds);
   for (let block = 0; block < ACROSS * ACROSS; block++) {
     const [likelyX, likelyY] = likelyMotion(block);
     read.levels.fill(0);
     codeWay(coder, read, block, !before, likelyX, likelyY);
+    if (before && read.kind === 'same' && !read.x && !read.y) {
+      remember(read, block);
+      continue;
+    }
     if (!before || read.kind === 'within') {
       neighbouring(light, block, read.light);
     } else {
@@ -558,32 +536,35 @@ function apart(
   let from = at + (y >> 1) * SIDE + (x >> 1);
   const right = x & 1;
   const down = (y & 1) * SIDE;
-  const whole = !right && !down;
   let sum = 0;
   let i = 0;
+  // Three in four are whole pixels away, which are quicker told on their own.
+  if (!right && !down) {
+    for (let row = 0; row < BLOCK && sum < most; row++, from += SIDE) {
+      for (let n = 0; n < BLOCK; n++) {
+        sum += Math.abs(wanted[i++] - before[from + n]);
+      }
+    }
+    return sum;
+  }
   for (let row = 0; row < BLOCK && sum < most; row++, from += SIDE - BLOCK) {
     for (let n = 0; n < BLOCK; n++, from++) {
-      const light = whole
-        ? before[from]
-        : (before[from] +
-            before[from + right] +
-            before[from + down] +
-            before[from + down + right] +
-            2) >>
-          2;
-      const d = wanted[i++] - light;
-      sum += d < 0 ? -d : d;
+      const light =
+        (before[from] +
+          before[from + right] +
+          before[from + down] +
+          before[from + down + right] +
+          2) >>
+        2;
+      sum += Math.abs(wanted[i++] - light);
     }
   }
   return sum;
 }
 
-const AROUND = [
-  [1, 0],
-  [-1, 0],
-  [0, 1],
-  [0, -1],
-] as const;
+/** The four ways to look from a place: right, left, down and up. */
+const ACROSS_BY = [1, -1, 0, 0];
+const DOWN_BY = [0, 0, 1, -1];
 
 /** Where the block most likely came from: downhill from where it was foretold, in ever smaller steps. */
 function search(
@@ -599,18 +580,20 @@ function search(
   const foretold = apart(before, at, likelyX, likelyY, least + 1);
   if (foretold <= least) [x, y, least] = [likelyX, likelyY, foretold];
   for (let step = 8; step >= 1; step >>= 1) {
-    for (let found = true; found; ) {
-      found = false;
-      for (const [across, down] of AROUND) {
-        const toX = x + across * step;
-        const toY = y + down * step;
-        if (Math.max(Math.abs(toX), Math.abs(toY)) > REACH) continue;
-        if (!within(block, toX, toY)) continue;
-        // A nearer match must be nearer by more than its motion costs.
-        const sum = apart(before, at, toX, toY, least - 2);
-        if (sum >= least - 2) continue;
-        [x, y, least, found] = [toX, toY, sum, true];
-      }
+    // Round and round, until none of the four in a row is nearer.
+    for (let way = 0, tried = 0; tried < 4; way = (way + 1) & 3) {
+      tried++;
+      const toX = x + ACROSS_BY[way] * step;
+      const toY = y + DOWN_BY[way] * step;
+      if (Math.max(Math.abs(toX), Math.abs(toY)) > REACH) continue;
+      if (!within(block, toX, toY)) continue;
+      // A nearer match must be nearer by more than its motion costs.
+      const sum = apart(before, at, toX, toY, least - 2);
+      if (sum >= least - 2) continue;
+      x = toX;
+      y = toY;
+      least = sum;
+      tried = 0;
     }
   }
   return [x, y];
@@ -671,7 +654,7 @@ export function writeLight(
   }
   const bitWorth = BIT_WORTH * coarseness * coarseness;
   const range = rangeEncoder();
-  const coder = writer(range);
+  const coder = writing(range, pictureOdds);
   const made = new Uint8Array(AREA);
   let changed = !before;
   for (let block = 0; block < ACROSS * ACROSS; block++) {

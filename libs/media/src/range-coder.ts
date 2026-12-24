@@ -2,12 +2,13 @@
  * A binary range coder (LZMA's), shared by everything here that's coded.
  * Each bit is coded with the odds its context has learned. A movie or a
  * sound learns from nothing as it goes (`adaptiveOdds`); a call's packets,
- * too short for that, start from odds learned beforehand (`learnedOdds`).
+ * too short for that, start from odds learned beforehand (packet-coder.ts).
  */
 
 const TOP = 1 << 24;
 const PROBABILITY_BITS = 12;
-const ONE = 1 << PROBABILITY_BITS;
+/** A certainty, as odds are given: never quite reached. */
+export const ONE = 1 << PROBABILITY_BITS;
 
 /** What each context has seen, and so the odds of its next bit. */
 export interface Odds {
@@ -43,33 +44,6 @@ export function adaptiveOdds(contexts: number, limit: number): Odds {
 
 /** The odds of a sign, or of anything else as likely as not. */
 export const EVEN: Odds = { zero: () => ONE / 2, saw: () => undefined };
-
-/** What odds learned beforehand are out of: 0 is as good as never, 256 always. */
-export const LEARNED_SCALE = 256;
-
-/**
- * Odds that start from `learned`, each context's chance of a 1 out of 256,
- * and lean a 2^`stiffness`th of the way towards each bit they see. `reset`
- * sets them back to where they started, for the next packet.
- */
-export function learnedOdds(learned: Uint8Array, stiffness: number) {
-  // The chance of a 1, out of 65,536.
-  const start = Uint16Array.from(learned, (odds) => odds * 256 + 128);
-  const ones = Uint16Array.from(start);
-  return {
-    zero: (context: number) =>
-      Math.min(ONE - 1, Math.max(1, ONE - (ones[context] >> 4))),
-    saw(context: number, bit: number) {
-      const now = ones[context];
-      ones[context] = bit
-        ? now + ((65535 - now) >> stiffness)
-        : now - (now >> stiffness);
-    },
-    reset() {
-      ones.set(start);
-    },
-  };
-}
 
 export interface RangeEncoder {
   /** Codes `bit` in `context`, then teaches the context it. */
@@ -140,9 +114,6 @@ export interface RangeDecoder {
   /** The next bit, read in `context`, which then learns it. */
   code(odds: Odds, context: number): number;
 }
-
-/** Reads what `finishPacket` made. */
-export const packetDecoder = (coded: Uint8Array) => rangeDecoder(coded, 4);
 
 /**
  * Reads `coded`, whose first `head` bytes set it going; past its end, every

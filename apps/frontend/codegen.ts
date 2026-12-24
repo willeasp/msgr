@@ -13,6 +13,8 @@ const config: CodegenConfig = {
       preset: 'client',
       presetConfig: {
         gqlTagName: 'gql',
+        // A fragment only says once what several operations select.
+        fragmentMasking: false,
       },
     },
   },

@@ -13,6 +13,7 @@ import { MacWindow, TitleBarButton } from '../MacWindow';
 import { MessageInput } from './MessageInput';
 import { MessageList } from './MessageList';
 import {
+  CallStrip,
   ChatInfoDialog,
   GifDialog,
   PaintDialog,
@@ -21,7 +22,6 @@ import {
 } from '../dialogs';
 import type { Attachment } from '../../../lib/attachment';
 import { firstMedia, isSoundFile, isVideo } from '../../../lib/files';
-import { CallStrip } from './CallStrip';
 import { ChatStatus } from './ChatStatus';
 import type { Typists } from '../../hooks/use-typing';
 import styles from './ChatWindow.module.css';

@@ -18,8 +18,6 @@ const KEPT = 0.92;
 /** The most samples `put` takes at once. */
 const MOST = 1024;
 
-export type Resampler = ReturnType<typeof createResampler>;
-
 export function createResampler(from: number, to: number) {
   /** Samples of `from` for each of `to`. */
   const step = from / to;

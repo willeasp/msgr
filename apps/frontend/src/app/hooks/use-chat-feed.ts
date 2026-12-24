@@ -46,16 +46,8 @@ const MESSAGE_RECEIVED_SUBSCRIPTION = gql(`
         kind
         title
         call {
-          id
-          ringing
-          startedBy {
-            id
-            name
-          }
-          people {
-            id
-          }
-        }
+        ...CallOn
+      }
         counterpart {
           id
           name
@@ -88,16 +80,8 @@ const CHAT_ADDED_SUBSCRIPTION = gql(`
         title
         unreadCount
         call {
-          id
-          ringing
-          startedBy {
-            id
-            name
-          }
-          people {
-            id
-          }
-        }
+        ...CallOn
+      }
         counterpart {
           id
           name
@@ -163,15 +147,7 @@ const CALL_CHANGED_SUBSCRIPTION = gql(`
     callChanged {
       id
       call {
-        id
-        ringing
-        startedBy {
-          id
-          name
-        }
-        people {
-          id
-        }
+        ...CallOn
       }
     }
   }

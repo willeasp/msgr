@@ -1,11 +1,12 @@
-import { BEAT_MS, RING_MS, type CallEnd, type CallSignal } from '@msgr/media';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
+  BEAT_MS,
   LINE_LOST_MS,
-  MAX_CALL_PEOPLE,
-  type Call,
-  type Seat,
-} from '../domain/call.js';
+  RING_MS,
+  type CallEnd,
+  type CallSignal,
+} from '@msgr/media';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { MAX_CALL_PEOPLE, type Call, type Seat } from '../domain/call.js';
 import type { Chat } from '../domain/chat.js';
 import type { User } from '../domain/user.js';
 import {
@@ -23,7 +24,7 @@ function recordingLine() {
   const closed: (CallEnd | null)[] = [];
   const line: Line = {
     say: (signal) => said.push(signal),
-    pass: (packet) => passed.push([...packet]),
+    pass: (seat, packet) => passed.push([seat, ...packet]),
     close: (why) => closed.push(why),
   };
   const last = <T extends CallSignal['type']>(type: T) =>
@@ -65,8 +66,9 @@ async function exchange() {
     const line = recordingLine();
     const call = switchboard.on(chat.id);
     if (!call) throw new Error('No call');
-    const place = switchboard.join(call.id, chat, user.id, seat, line.line);
-    if (typeof place === 'string') throw new Error(place);
+    const place = expectOk(
+      switchboard.join(call.id, chat, user.id, seat, line.line)
+    );
     return { ...line, place, seat: line.last('welcome').seat as Seat };
   };
   const notes = async (chat: Chat) =>
@@ -275,9 +277,9 @@ describe('the switchboard', () => {
       ReturnType<typeof join>
     ];
 
-    hers.place.pass(Uint8Array.of(theirs.seat, 9, 8, 7));
-    theirs.place.pass(Uint8Array.of(his.seat, 6));
-    his.place.pass(Uint8Array.of(77, 5)); // nobody's seat
+    hers.place.pass(theirs.seat, Uint8Array.of(9, 8, 7));
+    theirs.place.pass(his.seat, Uint8Array.of(6));
+    his.place.pass(77 as Seat, Uint8Array.of(5)); // nobody's
 
     expect(theirs.passed).toEqual([[hers.seat, 9, 8, 7]]);
     expect(his.passed).toEqual([[theirs.seat, 6]]);
@@ -375,9 +377,9 @@ describe('the switchboard', () => {
     const { line } = recordingLine();
     const enter = (user: User) =>
       app.switchboard.join(call.id, group, user.id, null, line);
-    expect(enter(app.cyd)).toBe('full');
+    expect(enter(app.cyd)).toEqual({ ok: false, error: 'full' });
     app.switchboard.stop();
-    expect(enter(app.cyd)).toBe('missing');
+    expect(enter(app.cyd)).toEqual({ ok: false, error: 'missing' });
   });
 
   it('takes whoever leaves a channel out of its call, and rings for nobody there', async () => {

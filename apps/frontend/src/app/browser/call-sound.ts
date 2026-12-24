@@ -2,6 +2,7 @@ import { PACKET_MS } from '@msgr/media';
 import type { OpenCall } from '../../lib/audio';
 import type { Heard, Said } from './call-sound.worklet';
 import soundUrl from './call-sound.worklet?worker&url';
+import { letGo } from './stream';
 
 /*
  * A call's speaker and microphone, for the page's audio alone, which holds
@@ -113,10 +114,3 @@ const askForMicrophone = async () =>
       autoGainControl: true,
     },
   });
-
-function letGo(stream: MediaStream) {
-  for (const track of stream.getTracks()) {
-    track.onended = null;
-    track.stop();
-  }
-}

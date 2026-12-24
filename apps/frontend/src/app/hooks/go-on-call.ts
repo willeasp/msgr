@@ -1,17 +1,20 @@
 import type { ApolloClient } from '@apollo/client';
-import { createCall, type OnCall } from '../../lib/call';
+import type { Showing } from '@msgr/media';
 import type { CallSound } from '../../lib/audio';
+import { createCall, type OnCall } from '../../lib/call';
+import { isRinging, type Ending } from '../../lib/call-words';
 import { audio } from '../browser/audio';
 import { keepAwake } from '../browser/awake';
 import { openCallSound } from '../browser/call-sound';
 import { openWay } from '../browser/call-way';
-import { openCamera, type Camera } from '../browser/camera';
+import { openCamera, type Camera, type Facing } from '../browser/camera';
 import { DECLINE_CALL, linesTo, START_CALL } from '../data/call';
 import {
   changeCall,
   currentCall,
   endCall,
   enterCall,
+  leaveCall,
   type CurrentCall,
 } from './use-call';
 
@@ -29,7 +32,7 @@ let held: Held | null = null;
 type Held = ReturnType<typeof hold>;
 
 /** Everything a call has open. Each is let go of by `end`, however it ends. */
-function hold(sound: CallSound) {
+function hold(client: ApolloClient, sound: CallSound) {
   let camera: Camera | null = null;
   let engine: OnCall | null = null;
   let waiting: ReturnType<typeof setInterval> | undefined;
@@ -41,27 +44,15 @@ function hold(sound: CallSound) {
   window.addEventListener('online', wake);
   document.addEventListener('visibilitychange', wake);
 
-  /** Opens the camera, or closes it whenever it isn't shown: its light says whether it looks. */
-  function film(on: boolean, facing: CurrentCall['facing']) {
-    camera?.close();
-    camera = on
-      ? openCamera(facing, () => {
-          camera = null;
-          engine?.film(false);
-          changeCall({ camera: false, unseen: true });
-        })
-      : null;
-    engine?.film(on);
+  /** Tells the others and the screen at once how they show themselves, so the two can't disagree. */
+  function show(showing: Partial<Showing>, besides?: Partial<CurrentCall>) {
+    if (held !== it) return;
+    engine?.show(showing);
+    changeCall({ ...showing, ...besides });
   }
 
-  /** The caller hears it ring, for as long as it does and nobody has answered. */
-  function ring({
-    over,
-    connected,
-    since,
-    ringing,
-  }: ReturnType<OnCall['state']>) {
-    const rings = !over && connected && since === null && ringing.length > 0;
+  /** Whoever called hears it ring, for as long as it does. */
+  function ring(rings: boolean) {
     if (rings && !waiting) {
       sound.waiting();
       waiting = setInterval(sound.waiting, WAITING_MS);
@@ -72,14 +63,27 @@ function hold(sound: CallSound) {
   }
 
   const it = {
-    engine: () => engine,
     tick: (samples: Float32Array | null) => engine?.tick(samples),
-    film,
+    show,
 
-    join(callId: string, { muted, camera: filming }: CurrentCall) {
+    /** Opens the camera, or closes it whenever it isn't shown: its light says whether it looks. */
+    film(on: boolean, facing: Facing) {
+      camera?.close();
+      camera = on
+        ? openCamera(facing, () => {
+            camera = null;
+            show({ camera: false }, { unseen: true });
+          })
+        : null;
+      show({ camera: on }, { facing, unseen: false });
+    },
+
+    /** Joins the call it turned out to be, showing themselves as they've chosen meanwhile. */
+    join(callId: string, { muted, camera: filming }: Showing) {
       const joined = createCall(
         {
           openLine: linesTo(callId),
+          giveUp: () => void declineCall(client, callId),
           openWay,
           play: sound.play,
           look: (light) => camera?.look(light) ?? false,
@@ -94,13 +98,18 @@ function hold(sound: CallSound) {
       engine = joined;
       joined.subscribe(() => {
         const state = joined.state();
-        ring(state);
+        ring(isRinging(state));
         if (state.over) it.end(state.over);
       });
-      return joined;
+      changeCall({ joined: { callId, engine: joined } });
     },
 
-    end(over: Parameters<typeof endCall>[0]) {
+    hangUp() {
+      if (engine) engine.leave();
+      else it.end('left');
+    },
+
+    end(over: Ending | 'left') {
       if (held !== it) return;
       held = null;
       clearInterval(waiting);
@@ -127,29 +136,17 @@ async function goOn(
   camera: boolean,
   find: () => Promise<string | null>
 ) {
-  currentCall()?.hangUp();
+  leaveCall();
   let mine: Held | null = null;
   const sound = audio.call(openCallSound, {
     moment: (samples) => mine?.tick(samples),
-    unheard: () => {
-      changeCall({ unheard: true, muted: true });
-      mine?.engine()?.mute(true);
-    },
+    unheard: () => mine?.show({ muted: true }, { unheard: true }),
   });
   if (!sound) return;
-  const now = (mine = held = hold(sound));
-  const hangUp = () => {
-    const engine = now.engine();
-    const callId = currentCall()?.callId;
-    // Without a line to close, the server would hold our place a while.
-    if (callId && !engine?.state().connected) void declineCall(client, callId);
-    if (engine) engine.leave();
-    else now.end('left');
-  };
+  const now = (mine = held = hold(client, sound));
   enterCall({
     chatId,
-    callId: null,
-    engine: null,
+    joined: null,
     over: null,
     muted: false,
     camera,
@@ -157,17 +154,20 @@ async function goOn(
     unheard: false,
     unseen: false,
     shown: true,
-    hangUp,
+    hangUp: now.hangUp,
   });
   now.film(camera, 'user');
 
   const callId = await find().catch(() => null);
   const call = currentCall();
-  if (held !== now || !call) {
-    // Hung up meanwhile, or on another call since: there's no line to say so by.
-    if (callId) void declineCall(client, callId);
-  } else if (!callId) now.end('failed');
-  else changeCall({ callId, engine: now.join(callId, call) });
+  if (held === now && call) {
+    if (callId) now.join(callId, call);
+    else now.end('failed');
+  } else if (callId && (call?.chatId !== chatId || call.over)) {
+    // Hung up meanwhile, with no line to say so by. Calling there again
+    // since, they're in this same call, which goes on.
+    void declineCall(client, callId);
+  }
 }
 
 /** Calls everyone in a chat, or joins the call that's on there. */
@@ -199,13 +199,8 @@ export const declineCall = (client: ApolloClient, callId: string) =>
     .catch(() => undefined);
 
 /** Whether the others hear them. */
-export function mute(muted: boolean) {
-  held?.engine()?.mute(muted);
-  changeCall({ muted });
-}
+export const mute = (muted: boolean) => held?.show({ muted });
 
 /** Whether the others see them, and by which camera. */
-export function film(camera: boolean, facing: CurrentCall['facing']) {
+export const film = (camera: boolean, facing: Facing) =>
   held?.film(camera, facing);
-  changeCall({ camera, facing, unseen: false });
-}

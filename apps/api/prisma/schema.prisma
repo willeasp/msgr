@@ -82,9 +82,11 @@ model Message {
   createdAt     DateTime    @default(now())
   updatedAt     DateTime    @updatedAt
 
-  @@index([chatId, createdAt, id])
+  /// A chat's history, in order. With whether each is a call's note, which
+  /// unread is counted by, so counting it reads nothing else (ADR 0014).
+  @@index([chatId, createdAt, id, callSeconds])
   /// Someone's newest message in a chat, which reads all before it, at once.
-  @@index([senderId, chatId, createdAt, id])
+  @@index([senderId, chatId, createdAt, id, callSeconds])
 }
 
 /// A message's picture, movie or sound, put by its sender ahead of the

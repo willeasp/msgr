@@ -70,6 +70,9 @@ const SEND_MESSAGE = gql(`
         id
         kind
         title
+        call {
+          ...CallOn
+        }
         counterpart {
           id
           name

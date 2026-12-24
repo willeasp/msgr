@@ -28,13 +28,14 @@ import {
   type SessionCookie,
 } from './context.js';
 import { boundedQueries } from './bounded-queries.js';
-import { serveCalls, serveUpgrades } from './calls.js';
+import { serveCalls } from './calls.js';
 import { maskDefect, maskDefects } from './errors.js';
 import { serveGiphy } from './gifs.js';
 import { serveMedia } from './media.js';
 import { oneThingPerMutation } from './one-thing-per-mutation.js';
 import { resolvers } from './resolvers.js';
 import { typeDefs } from './schema.js';
+import { serveUpgrades } from './upgrades.js';
 
 export const schema = makeExecutableSchema({ typeDefs, resolvers });
 
@@ -69,8 +70,8 @@ export interface Server {
  * Serves queries and mutations over HTTP and subscriptions over WebSocket.
  *
  * It listens at once: the app answers while `ready` (the database being
- * brought up to date) is still pending; GraphQL, over HTTP and WebSocket
- * alike, and `/healthz` wait for it.
+ * brought up to date) is still pending; `/healthz`, GraphQL over HTTP and
+ * every WebSocket wait for it.
  */
 export async function startServer(
   deps: Dependencies,
@@ -113,7 +114,6 @@ export async function startServer(
       // Browsers always say which site opened a socket. Refuse every site but
       // ours, or any page could open one riding the visitor's session cookie.
       onConnect: async (ctx) => {
-        await ready;
         const { request, socket } = ctx.extra;
         if (!isAllowedOrigin(request.headers.origin, config.corsOrigin)) {
           return false;
@@ -171,7 +171,7 @@ export async function startServer(
     },
     feeds
   );
-  serveUpgrades(httpServer, [
+  serveUpgrades(httpServer, ready, [
     (request, socket, head) => {
       if (request.url?.split('?')[0] !== PATH) return false;
       feeds.handleUpgrade(request, socket, head, (feed) =>
