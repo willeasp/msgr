@@ -7,7 +7,7 @@ import {
   useState,
 } from 'react';
 import { useApolloClient, useQuery } from '@apollo/client/react';
-import type { GetChatMessagesQuery } from '../../../lib/__generated__/graphql';
+import type { HistoryMessageFragment as Message } from '../../../lib/__generated__/graphql';
 import {
   arrivedSince,
   firstFrom,
@@ -17,8 +17,6 @@ import {
 import { waitingIn, type Outgoing } from '../../../lib/outbox';
 import { placeMessages } from '../../../lib/runs';
 import { formatDay } from '../../../lib/time';
-import type { KeptMovie } from '../../../lib/movie-wire';
-import type { KeptPicture } from '../../../lib/picture-wire';
 import Button from '../../../sacred/components/Button';
 import { GET_CHAT_MESSAGES } from '../../data/chats';
 import { settle, tryAgain } from '../../data/outbox';
@@ -32,9 +30,8 @@ import { Muted } from '../Muted';
 import { PixelIcon } from '../PixelIcon';
 import { Wristwatch } from '../Wristwatch';
 import { MessageBubble } from './MessageBubble';
+import type { Shown } from './PictureWindow';
 import styles from './MessageList.module.css';
-
-type Message = GetChatMessagesQuery['messages'][number];
 
 interface MessageListProps {
   chatId: string;
@@ -43,8 +40,7 @@ interface MessageListProps {
   showNames: boolean;
   /** How many messages the viewer has sent from this window: each takes the history to its newest. */
   sends: number;
-  onDrawOnIt?: (picture: KeptPicture) => void;
-  onDrawOnMovie?: (movie: KeptMovie) => void;
+  onDrawOnIt?: (shown: Shown) => void;
   /** Opens Get Info on a message: a click on it, or a finger held on it. */
   onGetInfo?: (messageId: string) => void;
 }
@@ -235,7 +231,6 @@ function History({
   waiting,
   loadEarlier,
   onDrawOnIt,
-  onDrawOnMovie,
   onGetInfo,
 }: MessageListProps & {
   messages: readonly Message[];
@@ -352,7 +347,6 @@ function History({
             // What the server hasn't stored has nothing to draw on or
             // tell of yet.
             onDrawOnIt={outgoing ? undefined : onDrawOnIt}
-            onDrawOnMovie={outgoing ? undefined : onDrawOnMovie}
             onGetInfo={outgoing ? undefined : onGetInfo}
             outgoing={
               outgoing?.state === 'notSent'

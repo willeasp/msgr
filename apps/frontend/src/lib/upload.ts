@@ -11,7 +11,7 @@ import { deflated } from './picture-wire';
 
 /** What goes up: which part of the message it is, its size, and its bytes. */
 export interface Upload {
-  readonly part: 'picture' | 'movie' | 'sound';
+  readonly part: Made['kind'];
   readonly size: Readonly<Record<string, number>>;
   readonly bytes: Uint8Array<ArrayBuffer>;
 }

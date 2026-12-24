@@ -13,7 +13,7 @@ import type {
 import { requireViewer, startSession } from './context.js';
 import { unwrap } from './errors.js';
 import { giphyAddress } from './gifs.js';
-import { mediaUrl, servedAvatar, servedParts } from './media.js';
+import { mediaUrl, servedAvatar, servedPart } from './media.js';
 import { DateTime } from './scalars.js';
 
 /*
@@ -240,9 +240,9 @@ export const resolvers: Resolvers = {
 
   Message: {
     // Each part's size, and where its bytes are: never the bytes themselves.
-    picture: (message) => servedParts(message).picture,
-    movie: (message) => servedParts(message).movie,
-    sound: (message) => servedParts(message).sound,
+    picture: (message) => servedPart(message, 'picture'),
+    movie: (message) => servedPart(message, 'movie'),
+    sound: (message) => servedPart(message, 'sound'),
     sender: (message, _, { loaders }) =>
       loadExisting(loaders.user, message.senderId),
     chat: (message, _, { loaders }) =>

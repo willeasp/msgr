@@ -13,21 +13,7 @@ import { ME } from '../../data/me';
 const FIND_OR_CREATE_CHAT = gql(`
   mutation FindOrCreateChat($participantId: ID!) {
     findOrCreateChat(participantId: $participantId) {
-      id
-      title
-      counterpart {
-        id
-        name
-        avatar {
-          width
-          height
-          url
-        }
-      }
-      participants {
-        id
-        name
-      }
+      ...ChatHeading
     }
   }
 `);

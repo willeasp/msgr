@@ -13,6 +13,8 @@ const config: CodegenConfig = {
       preset: 'client',
       presetConfig: {
         gqlTagName: 'gql',
+        // A fragment's fields are plain fields: the cache writes read them.
+        fragmentMasking: false,
       },
     },
   },

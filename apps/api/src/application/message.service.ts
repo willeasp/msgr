@@ -5,25 +5,18 @@ import {
   type InvalidInput,
   type NotFound,
 } from '../domain/errors.js';
+import { Media, type MediaPart, type MediaSize } from '../domain/media.js';
 import {
   idTaken,
-  mediaPartOf,
-  MessageBody,
   MessageDraft,
   MessageId,
-  type MediaPart,
   type Message,
+  type MessageBody,
 } from '../domain/message.js';
 import { Page } from '../domain/page.js';
 import { err, ok, type Result } from '../domain/result.js';
 import { typingRecipients, type Typing } from '../domain/typing.js';
-import {
-  Upload,
-  UPLOAD_KEPT_MS,
-  UPLOADS_KEPT_EACH,
-  type Media,
-  type RawUpload,
-} from '../domain/upload.js';
+import { UPLOAD_KEPT_MS, UPLOADS_KEPT_EACH } from '../domain/upload.js';
 import type { User } from '../domain/user.js';
 import type { Loaders } from './loaders.js';
 import { createNotifier } from './notifier.js';
@@ -91,10 +84,10 @@ export function createMessageService(deps: Dependencies, loaders: Loaders) {
     const upload = await loaders.upload.load(id);
     if (!upload) return ok(null);
     if (upload.uploaderId !== viewer.id) return err(idTaken());
-    if (mediaPartOf(upload) !== part) {
+    if (upload.media.size.part !== part) {
       return err(invalidInput('uploaded', `What was uploaded isn't a ${part}`));
     }
-    return ok(Upload.media(upload));
+    return ok(upload.media);
   }
 
   /**
@@ -188,7 +181,7 @@ export function createMessageService(deps: Dependencies, loaders: Loaders) {
     async upload(
       viewer: User,
       messageId: string,
-      raw: RawUpload,
+      raw: MediaSize,
       bytes: Uint8Array
     ): Promise<Result<true, InvalidInput>> {
       const id = MessageId.parseChosen(messageId);
@@ -197,18 +190,18 @@ export function createMessageService(deps: Dependencies, loaders: Loaders) {
       // answer): it's there, and nothing need be decoded to say so.
       const sent = await loaders.message.load(id.value);
       if (sent) {
-        return sent.senderId === viewer.id && mediaPartOf(sent) === raw.part
+        return sent.senderId === viewer.id && sent.media?.part === raw.part
           ? ok(true)
           : err(idTaken());
       }
-      const media = Upload.parse(raw, bytes, deps.pictures);
+      const media = Media.parse(raw, bytes, deps.pictures);
       if (!media.ok) return media;
       const now = clock();
       const kept = await repositories.uploads.put({
         id: id.value,
         uploaderId: viewer.id,
         createdAt: now,
-        ...media.value,
+        media: media.value,
       });
       // Whatever was put and never sent goes in time, and nobody holds
       // more than a few.
@@ -246,7 +239,7 @@ export function createMessageService(deps: Dependencies, loaders: Loaders) {
       );
       if (!chat.ok) return chat;
       if (draft.uploaded === null) {
-        const body = MessageBody.words(draft.content);
+        const body = { content: draft.content, media: null };
         return post(viewer, chat.value, body, draft.id);
       }
 
@@ -260,7 +253,7 @@ export function createMessageService(deps: Dependencies, loaders: Loaders) {
           ? again(viewer, chat.value, sent)
           : err(invalidInput('uploaded', 'Upload it before sending it'));
       }
-      const body = MessageBody.attaching(draft.content, upload.value);
+      const body = { content: draft.content, media: upload.value };
       return post(viewer, chat.value, body, draft.id);
     },
 

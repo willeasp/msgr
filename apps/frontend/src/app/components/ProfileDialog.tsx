@@ -31,13 +31,7 @@ async function kept(avatar: KeptPicture): Promise<Bits> {
 const UPDATE_PROFILE = gql(`
   mutation UpdateProfile($name: String!, $avatar: PictureInput) {
     updateProfile(input: { name: $name, avatar: $avatar }) {
-      id
-      name
-      avatar {
-        width
-        height
-        url
-      }
+      ...Face
     }
   }
 `);

@@ -3,10 +3,8 @@ import type { Message } from '../domain/message.js';
 import type { User } from '../domain/user.js';
 import { Page } from '../domain/page.js';
 import { ok } from '../domain/result.js';
-import { exampleMovie } from '../testing/movies.js';
-import { examplePicture } from '../testing/pictures.js';
-import { exampleSound } from '../testing/sounds.js';
 import {
+  mediaOf,
   movieUpload,
   pictureUpload,
   sendUploaded,
@@ -64,9 +62,7 @@ describe('sending a message', () => {
       chatId: chat.id,
       senderId: ada.id,
       content: 'hi',
-      picture: null,
-      movie: null,
-      sound: null,
+      media: null,
       createdAt: sentAt,
     });
   });
@@ -319,25 +315,20 @@ describe('sending what was put ahead of it', () => {
       chatId: chat.id,
       senderId: ada.id,
       content: null,
-      picture: {
-        width: examplePicture().width,
-        height: examplePicture().height,
-      },
-      movie: null,
-      sound: null,
+      media: pictureUpload().raw,
       createdAt: expect.any(Date),
     });
-    expect(movie).toMatchObject({ content: 'look', movie: { frames: 3 } });
-    expect(sound).toMatchObject({ content: null, sound: { frames: 26 } });
+    expect(movie).toMatchObject({ content: 'look', media: movieUpload().raw });
+    expect(sound).toMatchObject({ content: null, media: soundUpload().raw });
     // The bytes the server keeps, the picture's as it compressed them.
     expect(
       await services().messages.media(grace, pictureId, 'picture')
-    ).toEqual(ok(examplePicture().deflated));
+    ).toEqual(ok(mediaOf(pictureUpload()).bytes));
     expect(await services().messages.media(grace, movieId, 'movie')).toEqual(
-      ok(exampleMovie().coded)
+      ok(mediaOf(movieUpload()).bytes)
     );
     expect(await services().messages.media(grace, soundId, 'sound')).toEqual(
-      ok(exampleSound().coded)
+      ok(mediaOf(soundUpload()).bytes)
     );
     expect(await delivered).toEqual(picture);
   });
@@ -396,7 +387,7 @@ describe('sending what was put ahead of it', () => {
           uploaded: 'sound',
         })
       )
-    ).toMatchObject({ sound: { frames: 26 } });
+    ).toMatchObject({ media: soundUpload().raw });
   });
 
   it('answers a send again, its upload put again, with the message stored and delivered once', async () => {
@@ -679,7 +670,7 @@ describe("a message's media", () => {
 
     expect(
       await services().messages.media(grace, picture.id, 'picture')
-    ).toEqual(ok(examplePicture().deflated));
+    ).toEqual(ok(mediaOf(pictureUpload()).bytes));
     // Not theirs, not that part, or no media at all: all the same as missing.
     expect(
       await services().messages.media(linus, picture.id, 'picture')

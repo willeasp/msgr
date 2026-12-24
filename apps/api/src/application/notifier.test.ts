@@ -1,16 +1,12 @@
 import { describe, expect, it, vi } from 'vitest';
 import type { Chat } from '../domain/chat.js';
-import {
-  MessageId,
-  type Message,
-  type MessageContent,
-} from '../domain/message.js';
 import type { User } from '../domain/user.js';
 import {
   createTestApp,
   fakeBrowser as browser,
   recordingPushSender,
 } from '../testing/harness.js';
+import { keptMessage, newMessage } from '../testing/messages.js';
 import { createNotifier } from './notifier.js';
 import type { Dependencies } from './ports.js';
 
@@ -27,16 +23,7 @@ async function team(overrides: Partial<Dependencies> = {}) {
   await subscriptions.save(grace.id, browser('grace-laptop'));
   await subscriptions.save(linus.id, browser('linus-phone'));
   const message = (sender: User, content: string, to: Chat = chat) =>
-    ({
-      id: MessageId('m'),
-      chatId: to.id,
-      senderId: sender.id,
-      content: content as MessageContent,
-      picture: null,
-      movie: null,
-      sound: null,
-      createdAt: new Date(0),
-    } satisfies Message);
+    keptMessage({ chat: to, sender, content });
   const notifier = createNotifier(app.deps);
   return { ...app, push, ada, grace, linus, chat, message, notifier };
 }
@@ -66,15 +53,9 @@ describe('notifying about a message', () => {
   it("tells each browser how many messages its person has yet to read, for the app's badge", async () => {
     const { deps, push, notifier, ada, linus, chat } = await team();
     const keep = (sender: User, content: string, at: string) =>
-      deps.repositories.messages.append({
-        chatId: chat.id,
-        senderId: sender.id,
-        content: content as MessageContent,
-        picture: null,
-        movie: null,
-        sound: null,
-        createdAt: new Date(at),
-      });
+      deps.repositories.messages.append(
+        newMessage({ chat, sender, content, at })
+      );
     await keep(linus, 'one', '2030-01-01T00:01:00Z');
     const two = await keep(ada, 'two', '2030-01-01T00:02:00Z');
     if (!two) throw new Error('Nothing stored');

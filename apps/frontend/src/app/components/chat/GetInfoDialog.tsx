@@ -1,5 +1,6 @@
 import { useQuery } from '@apollo/client/react';
 import { gql } from '../../../lib/__generated__';
+import { attachedTo } from '../../../lib/attached';
 import {
   chatPlace,
   messageKind,
@@ -53,21 +54,9 @@ const MESSAGE_INFO = gql(`
         name
       }
       chat {
-        id
-        kind
-        title
-        counterpart {
-          id
-          name
-        }
+        ...ChatHeading
         participants {
-          id
-          name
-          avatar {
-            width
-            height
-            url
-          }
+          ...Face
         }
       }
     }
@@ -82,18 +71,20 @@ const MESSAGE_READS = gql(`
       readBy {
         at
         reader {
-          id
-          name
-          avatar {
-            width
-            height
-            url
-          }
+          ...Face
         }
       }
     }
   }
 `);
+
+/** What Finder would draw for it. */
+const DOCUMENTS = {
+  text: TEXT_DOCUMENT,
+  picture: PICTURE_DOCUMENT,
+  movie: MOVIE_DOCUMENT,
+  sound: SOUND_DOCUMENT,
+} as const;
 
 /** While it's open, reads come in as people get to the message. */
 const POLL_MS = 10_000;
@@ -130,15 +121,7 @@ export function GetInfoDialog({ messageId }: { messageId: string }) {
         <>
           <div className={styles.head}>
             <PixelIcon
-              bitmap={
-                message.movie
-                  ? MOVIE_DOCUMENT
-                  : message.sound
-                  ? SOUND_DOCUMENT
-                  : message.picture
-                  ? PICTURE_DOCUMENT
-                  : TEXT_DOCUMENT
-              }
+              bitmap={DOCUMENTS[attachedTo(message)?.kind ?? 'text']}
               scale={2}
             />
             <h3 className={styles.name}>
