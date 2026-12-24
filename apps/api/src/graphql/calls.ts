@@ -14,13 +14,7 @@ import type { Joined, Line, Place } from '../application/switchboard.js';
 import { CallSaid, Seat } from '../domain/call.js';
 import type { User } from '../domain/user.js';
 import { createContext, noCookie } from './context.js';
-import {
-  BEHIND,
-  isDeaf,
-  refuse,
-  socketServer,
-  type Upgrade,
-} from './upgrades.js';
+import { BEHIND, refuse, socketServer, type Upgrade } from './upgrades.js';
 
 /*
  * A line to a call (ADR 0020): a WebSocket at /calls/:callId, behind the
@@ -167,10 +161,10 @@ export function serveCalls(
 }
 
 export const lineOver = (
-  socket: Pick<WebSocket, 'bufferedAmount' | 'send' | 'close' | 'terminate'>
+  socket: Pick<WebSocket, 'bufferedAmount' | 'send' | 'close'>
 ): Line => ({
   say(signal: CallSignal) {
-    if (!isDeaf(socket)) socket.send(JSON.stringify(signal));
+    socket.send(JSON.stringify(signal));
   },
   pass(seat, packet) {
     if (socket.bufferedAmount < BEHIND) socket.send(addressed(seat, packet));

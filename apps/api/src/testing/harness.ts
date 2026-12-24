@@ -117,7 +117,7 @@ export function recordingPushSender(gone: readonly string[] = []) {
   const sender: PushSender = {
     send: async ({ endpoint }, { notification, unread }) => {
       sent.push({ endpoint, notification, unread });
-      return gone.includes(endpoint) ? 'gone' : 'sent';
+      return ok(gone.includes(endpoint) ? 'gone' : 'sent');
     },
   };
   return { sender, sent };

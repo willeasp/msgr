@@ -42,6 +42,11 @@ describe('PushSubscription.parse', () => {
     'https://localhost/',
     'https://169.254.169.254/latest/meta-data',
     'not a url',
+    // One host to `URL`, and another to older parsers, or none.
+    'https://evil.example;x.notify.windows.com/w/',
+    "https://127.0.0.1'x.notify.windows.com/w/",
+    'https:///fcm.googleapis.com/fcm/send/abc',
+    'https:/\tfcm.googleapis.com/fcm/send/abc',
     `https://fcm.googleapis.com/${'a'.repeat(2048)}`,
   ])(
     'refuses anything else, so Msgr only ever calls push services: %s',

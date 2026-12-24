@@ -22,7 +22,7 @@ import type { MediaPart } from '../domain/media.js';
 import type { Message, MessageId, NewMessage } from '../domain/message.js';
 import type { Page } from '../domain/page.js';
 import type { PasswordReset, ResetCode } from '../domain/password-reset.js';
-import type { Push, PushSubscription } from '../domain/push.js';
+import type { Push, PushFailed, PushSubscription } from '../domain/push.js';
 import type { Read, Unread, UnreadTotal } from '../domain/read.js';
 import type { Result } from '../domain/result.js';
 import type { StorageUsage } from '../domain/storage.js';
@@ -298,8 +298,11 @@ export interface Watching {
 
 /** Sends one notification to one browser through its push service. */
 export interface PushSender {
-  /** 'gone' when the push service says the browser unsubscribed. Other failures throw. */
-  send(subscription: PushSubscription, push: Push): Promise<'sent' | 'gone'>;
+  /** 'gone' when the browser has unsubscribed, or never can be reached. */
+  send(
+    subscription: PushSubscription,
+    push: Push
+  ): Promise<Result<'sent' | 'gone', PushFailed>>;
 }
 
 export type Clock = () => Date;

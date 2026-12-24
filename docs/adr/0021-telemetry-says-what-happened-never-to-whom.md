@@ -41,7 +41,9 @@ people write, or who they are.
   Postgres's the row, messages, names and password hashes included, so of those
   goes only which call it was and how it failed; the host's own log has the
   rest. What a client got wrong isn't logged at all: it would be in the client's
-  words, and look like our mistake.
+  words, and look like our mistake. A push that fails may be the doing of
+  whoever registered the browser, so it's only a warning, and says how, not
+  where.
 - **The dashboard and the alerts are code** (`grafana/`), put in place by
   `npm run grafana`, made for a phone's one column.
 

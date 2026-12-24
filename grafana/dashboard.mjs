@@ -136,7 +136,7 @@ export function dashboard({ prometheus, loki, tempo }) {
 
   const panels = [
     [
-      4,
+      6,
       24,
       numbers(
         'Right now',

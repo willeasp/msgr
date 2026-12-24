@@ -129,12 +129,12 @@ function nameOf({ operation, selectionSet }: OperationDefinitionNode): string {
 /** What a socket is open for: the live feed, or a line to a call. */
 export type SocketKind = 'feed' | 'call';
 
-/** How many sockets of a kind are open right now: apps with the live feed, or people in calls. */
+/** How many sockets of a kind are open right now. */
 export function measureSockets(kind: SocketKind, open: () => number): void {
   metrics
     .getMeter('msgr')
     .createObservableGauge('msgr.sockets', {
-      description: 'Apps with the live feed open, and lines to calls',
+      description: 'Open sockets, by what they are for',
     })
     .addCallback((result) => result.observe(open(), { kind }));
 }

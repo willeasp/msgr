@@ -36,7 +36,7 @@ import { resolvers } from './resolvers.js';
 import { keepableText } from './scalars.js';
 import { typeDefs } from './schema.js';
 import { measureOperations, traceRequests } from './telemetry.js';
-import { isDeaf, serveUpgrades, socketServer } from './upgrades.js';
+import { serveUpgrades, socketServer } from './upgrades.js';
 
 export const schema = makeExecutableSchema({
   typeDefs,
@@ -210,19 +210,9 @@ export async function startServer(
     ),
   ]);
 
+  // A frame that isn't one is the client's mistake, for which `ws` has closed
+  // the socket already; graphql-ws logs it as ours, so we listen in its place.
   feeds.on('connection', (socket) => {
-    // An answer that can't be sent has nobody to hear it: the client has gone.
-    // graphql-ws would log each as ours, and one that left may be owed many.
-    const send = socket.send.bind(socket);
-    Object.assign(socket, {
-      send: (data: string, sent: () => void) => {
-        // Nor is one that never reads them kept: they'd fill our memory.
-        void isDeaf(socket);
-        send(data, () => sent());
-      },
-    });
-    // A frame that isn't one is the client's mistake, for which `ws` has closed
-    // the socket already; graphql-ws logs that too, so we listen in its place.
     socket.removeAllListeners('error').on('error', (error) => {
       if (!('code' in error && String(error.code).startsWith('WS_ERR_'))) {
         console.error('A socket failed:', error);

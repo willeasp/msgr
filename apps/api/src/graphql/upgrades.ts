@@ -37,20 +37,26 @@ export const BEHIND = 8 * 1024;
 /** And one this far behind isn't listening: it's let go. */
 const DEAF = 256 * 1024;
 
-/** Whether nobody reads what a socket is sent any more. It's then let go. */
-export function isDeaf(
-  socket: Pick<WebSocket, 'bufferedAmount' | 'terminate'>
-): boolean {
-  if (socket.bufferedAmount <= DEAF) return false;
-  socket.terminate();
-  return true;
-}
-
-/** Answers a socket's pings, and hears what it says, only while it reads what it's sent. */
+/** Answers a socket's pings, hears what it says and tells it anything, only while it reads what it's sent. */
 export function mind(
-  socket: Pick<WebSocket, 'bufferedAmount' | 'terminate' | 'on' | 'pong'>
+  socket: Pick<
+    WebSocket,
+    'bufferedAmount' | 'terminate' | 'on' | 'pong' | 'send'
+  >
 ): void {
-  socket.on('message', () => void isDeaf(socket));
+  const dropIfDeaf = () => {
+    if (socket.bufferedAmount > DEAF) socket.terminate();
+  };
+  const send = socket.send.bind(socket);
+  Object.assign(socket, {
+    send: (data: string | Uint8Array, sent?: () => void) => {
+      dropIfDeaf();
+      // What can't be sent has nobody to hear it: they've gone. graphql-ws
+      // would log each as a failure of ours, and one that left may be owed many.
+      send(data, () => sent?.());
+    },
+  });
+  socket.on('message', dropIfDeaf);
   socket.on('ping', (data) => {
     if (socket.bufferedAmount < BEHIND) socket.pong(data);
   });

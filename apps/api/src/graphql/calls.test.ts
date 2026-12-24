@@ -214,10 +214,9 @@ describe('a line to a call', () => {
     const { hers, his, her, him } = await both();
     await hers.signal('people');
     const logged = vi.spyOn(console, 'error').mockReturnValue();
-    const send = vi.spyOn(WebSocket.prototype, 'send');
     hers.say({ type: 'to', seat: him, said: 'hello' });
-    // Hers has gone; the next to be sent is the server's, to him.
-    send.mockImplementationOnce(() => {
+    // Hers has gone; the next to be written is the server's, to him.
+    vi.spyOn(JSON, 'stringify').mockImplementationOnce(() => {
       throw new Error('a defect');
     });
     expect((await hers.closed).code).toBe(1006);
@@ -259,20 +258,15 @@ describe('a line that falls behind', () => {
       bufferedAmount,
       send: vi.fn(),
       close: vi.fn(),
-      terminate: vi.fn(),
     };
     const line = lineOver(socket);
     line.pass(1 as Seat, Uint8Array.of(2, 3));
     line.say({ type: 'beat' });
-    return {
-      sent: socket.send.mock.calls.length,
-      gone: socket.terminate.mock.calls.length > 0,
-    };
+    return socket.send.mock.calls.flat();
   };
 
-  it('misses packets, then nothing said, until it’s let go: no page piles up what it won’t read', () => {
-    expect(behind(0)).toEqual({ sent: 2, gone: false });
-    expect(behind(20_000)).toEqual({ sent: 1, gone: false });
-    expect(behind(1_000_000)).toEqual({ sent: 0, gone: true });
+  it('misses packets, but nothing said: no page piles up what it won’t read', () => {
+    expect(behind(0)).toEqual([Uint8Array.of(1, 2, 3), '{"type":"beat"}']);
+    expect(behind(20_000)).toEqual(['{"type":"beat"}']);
   });
 });

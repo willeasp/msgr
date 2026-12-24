@@ -28,7 +28,7 @@ const PUSH_SERVICES = new Set([
   'web.push.apple.com',
 ]);
 const isPushService = (host: string) =>
-  PUSH_SERVICES.has(host) || host.endsWith('.notify.windows.com');
+  PUSH_SERVICES.has(host) || /^[a-z0-9.-]+\.notify\.windows\.com$/.test(host);
 
 const base64url = (length: number) => new RegExp(`^[A-Za-z0-9_-]{${length}}$`);
 const P256DH = base64url(87); // a 65-byte P-256 public key
@@ -49,6 +49,9 @@ export const PushSubscription = {
     }
     if (
       !url ||
+      // Not one that `URL` had to put right: older parsers, such as the one
+      // that says in a push's signature whom it's for, find no host in some.
+      url.href !== raw.endpoint ||
       url.protocol !== 'https:' ||
       url.port !== '' ||
       url.username !== '' ||
@@ -87,6 +90,18 @@ export interface Push {
   /** Null when it couldn't be counted: the badge stays as it was. */
   readonly unread: number | null;
 }
+
+/** A push that didn't get there: the browser's doing or its push service's, not ours. */
+export type PushFailed = {
+  readonly type: 'PushFailed';
+  /** In words that never say where it was going, which whoever registered the browser wrote. */
+  readonly why: string;
+};
+
+export const pushFailed = (why: string): PushFailed => ({
+  type: 'PushFailed',
+  why,
+});
 
 // Push payloads stop at about 4 KB, and a notification shows a few lines anyway.
 const BODY_LENGTH = 200;

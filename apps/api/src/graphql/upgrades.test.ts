@@ -25,24 +25,50 @@ it('lets a refused stream go once it’s answered, whether or not the other end 
   server.close();
 });
 
-describe('a socket that asks', () => {
-  /** One with so much waiting to be read, and what it's been answered. */
-  const asking = (bufferedAmount: number) => {
+describe('a socket', () => {
+  /** One with so much waiting to be read. */
+  const minded = (bufferedAmount: number) => {
+    const send = vi.fn();
     const socket = Object.assign(new EventEmitter(), {
       bufferedAmount,
+      send,
       pong: vi.fn(),
       terminate: vi.fn(),
     });
     mind(socket as unknown as WebSocket);
+    return {
+      socket,
+      send,
+      isGone: () => socket.terminate.mock.calls.length > 0,
+    };
+  };
+  /** What one is answered, and whether it's let go. */
+  const asking = (bufferedAmount: number) => {
+    const { socket, isGone } = minded(bufferedAmount);
     socket.emit('ping', Buffer.from('there?'));
     const answered = socket.pong.mock.calls.map(([data]) => String(data));
     socket.emit('message', Buffer.from('hello'));
-    return { answered, gone: socket.terminate.mock.calls.length > 0 };
+    return { answered, gone: isGone() };
   };
 
-  it('is answered while it reads, not while it’s behind, and let go once it never does', () => {
+  it('that asks is answered while it reads, not while it’s behind, and let go once it never does', () => {
     expect(asking(0)).toEqual({ answered: ['there?'], gone: false });
     expect(asking(20_000)).toEqual({ answered: [], gone: false });
     expect(asking(1_000_000)).toEqual({ answered: [], gone: true });
+  });
+
+  it('that only listens is let go too once it never reads, and nobody hears that it wasn’t told', () => {
+    for (const [behind, gone] of [
+      [20_000, false],
+      [1_000_000, true],
+    ] as const) {
+      const { socket, send, isGone } = minded(behind);
+      const sent = vi.fn();
+      socket.send('news', sent);
+      expect(isGone()).toBe(gone);
+      // As `ws` answers for one that's closed.
+      send.mock.calls[0]?.[1](new Error('WebSocket is not open'));
+      expect(sent.mock.calls).toEqual([[]]);
+    }
   });
 });
