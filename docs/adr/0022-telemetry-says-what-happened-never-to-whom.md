@@ -59,7 +59,9 @@ people write, or who they are.
 - What the live feed looks up for its events, and what goes on once a request is
   answered (a push, a call's note), is timed but not traced.
 - What happens in browsers isn't measured: a crash of the page there is still
-  only known if someone says so.
+  only known if someone says so, and so is how a call looks and sounds. The
+  server knows how each call went, how many lines broke off and how much it
+  carried itself; what goes straight between two pages it never sees.
 - What's measured in a process's last minute is lost if the host kills it (out
   of memory). A deploy, a sleep and a crash send it first.
 - Any other OTLP endpoint takes the same two variables.

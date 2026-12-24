@@ -260,8 +260,8 @@ mustn't be in any of it (`graphql/telemetry.test.ts`).
 - **An old account's email may be someone else's.** Until an admin changes it,
   whoever really has that address can ask for a code and sign in to the account.
 - **Grafana sees how busy Msgr is**, when telemetry is on: how many requests of
-  each kind and when, how many have the app open or are in a call, and the words
-  of errors.
+  each kind and when, how many have the app open or are in a call, how many calls
+  there were and how long, and the words of errors.
 - **No account deletion** yet.
 
 ## Running it safely

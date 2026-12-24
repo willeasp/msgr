@@ -15,6 +15,7 @@ import {
   fakeBrowser,
   recordingPushSender,
 } from '../testing/harness.js';
+import type { CountCall } from './ports.js';
 import type { Line } from './switchboard.js';
 
 /** A line that remembers all it was told. */
@@ -40,8 +41,10 @@ const settled = () => vi.advanceTimersByTimeAsync(0);
 
 async function exchange() {
   const push = recordingPushSender();
+  const counted: Parameters<CountCall>[] = [];
   const app = createTestApp({
     clock: () => new Date(),
+    countCall: (...call) => void counted.push(call),
     pushSender: push.sender,
     stunUrl: 'stun:stun.example.com',
   });
@@ -90,6 +93,7 @@ async function exchange() {
       .then(([total]) => total?.count ?? 0);
   return {
     ...app,
+    counted,
     switchboard,
     ada,
     bob,
@@ -147,6 +151,7 @@ describe('the switchboard', () => {
     expect(await app.notes(direct)).toEqual([
       { by: ada.id, call: { seconds: 4, missedBy: [] } },
     ]);
+    expect(app.counted).toEqual([['answered', 4]]);
     // They were in it: there's nothing to tell them, or for them to read.
     expect(app.pushed()).toHaveLength(1);
     expect(await app.unread(bob, direct)).toBe(0);
@@ -167,6 +172,7 @@ describe('the switchboard', () => {
     expect(await app.notes(direct)).toEqual([
       { by: ada.id, call: { seconds: null, missedBy: [bob.id] } },
     ]);
+    expect(app.counted).toEqual([['missed', 0]]);
     expect(app.pushed()[1]).toEqual(['Bob', 'Ada', 'Missed call.']);
     expect(await app.unread(bob, direct)).toBe(1);
   });
@@ -402,14 +408,17 @@ describe('the switchboard', () => {
     join(channel, ada).place.hangUp();
     await settled();
     expect(await app.notes(channel)).toHaveLength(1);
+    expect(app.counted[1]).toEqual(['alone', 0]);
   });
 
   it('lets go of everything when the server stops', async () => {
     const { ada, bob, direct, start, join, ...app } = await exchange();
     await start(direct, ada);
     const [hers, his] = [join(direct, ada), join(direct, bob)];
+    await vi.advanceTimersByTimeAsync(3_000);
     app.switchboard.stop();
     expect([hers.closed, his.closed]).toEqual([[null], [null]]);
+    expect(app.counted).toEqual([['interrupted', 3]]);
     expect(vi.getTimerCount()).toBe(0);
   });
 });

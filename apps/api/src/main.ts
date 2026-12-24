@@ -6,6 +6,7 @@ import { parseConfig } from './config.js';
 import { startServer } from './graphql/server.js';
 import { createPubSubMessageEvents } from './infrastructure/message-events.js';
 import { createPubSubCallEvents } from './infrastructure/call-events.js';
+import { callCounter } from './infrastructure/call-counter.js';
 import { createPubSubChatEvents } from './infrastructure/chat-events.js';
 import { createPubSubProfileEvents } from './infrastructure/profile-events.js';
 import { createPubSubTypingEvents } from './infrastructure/typing-events.js';
@@ -122,11 +123,14 @@ const ports: Ports = {
   profileEvents: createPubSubProfileEvents(),
   typingEvents: createPubSubTypingEvents(),
   callEvents: createPubSubCallEvents(),
+  countCall: callCounter(),
   clock,
   inviteCodes: randomInviteCodes,
   signInLinkCodes: randomSignInLinkCodes,
   emailCodes: randomEmailCodes,
-  mailer: mail ? traced('mail', createResendMailer(mail)) : consoleMailer,
+  mailer: mail
+    ? traced('mail', createResendMailer(mail), ['refused'])
+    : consoleMailer,
   // Ten tries per email every fifteen minutes is plenty for a person and
   // hopeless for someone guessing passwords.
   throttle: createMemoryThrottle({
@@ -154,7 +158,9 @@ const ports: Ports = {
   ),
   giphy: giphyKey ? traced('giphy', createGiphy({ apiKey: giphyKey })) : null,
   pictures: zlibPictureCodec,
-  pushSender: push ? traced('push', createWebPushSender(push)) : noPushSender,
+  pushSender: push
+    ? traced('push', createWebPushSender(push), ['gone'])
+    : noPushSender,
   pushKey: push?.publicKey ?? null,
   watching: createMemoryWatching(),
   liveSessions: createMemoryLiveSessions(),

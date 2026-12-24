@@ -1,4 +1,5 @@
 import type { ApolloServerPlugin } from '@apollo/server';
+import type { CallEnd } from '@msgr/media';
 import {
   context,
   createContextKey,
@@ -30,29 +31,48 @@ const METHODS = new Set(['GET', 'HEAD', 'POST', 'PUT', 'OPTIONS']);
 /** When the request being answered came, as `performance.now()` had it. */
 const ASKED_AT = createContextKey('msgr.asked_at');
 
-/** Follows each request from when it came to when its answer had gone. */
+/** What people do, by how it went. */
+const countOperations = () =>
+  metrics.getMeter('msgr').createCounter('msgr.operations', {
+    description: 'Queries, mutations and other requests, by how they went',
+  });
+
+/**
+ * Follows each request from when it came to when its answer had gone, and
+ * counts those that aren't GraphQL's, which `measureOperations` does. They
+ * aren't timed: how long a movie takes is up to the phone it goes to.
+ */
 export function traceRequests(): RequestHandler {
   const tracer = trace.getTracer('msgr');
+  const count = countOperations();
   return (req, res, next) => {
     const route = TRACED_ROUTES.get(
       req.path.split('/')[1]?.toLowerCase() ?? ''
     );
     if (!route) return next();
     const method = METHODS.has(req.method) ? req.method : '_OTHER';
-    const span = tracer.startSpan(`${method} ${route}`, {
+    const operation = `${method} ${route}`;
+    const span = tracer.startSpan(operation, {
       kind: SpanKind.SERVER,
       attributes: { 'http.request.method': method, 'http.route': route },
       // Never part of a trace the client says it's in.
       root: true,
     });
     res.once('close', () => {
-      span.setAttribute(
-        'http.response.status_code',
-        // As nginx counts one whose client left before its answer was sent.
-        res.writableFinished ? res.statusCode : 499
-      );
-      if (res.statusCode >= 500) span.setStatus({ code: SpanStatusCode.ERROR });
+      // As nginx counts one whose client left before its answer was sent.
+      const status = res.writableFinished ? res.statusCode : 499;
+      const failed = res.statusCode >= 500;
+      span.setAttribute('http.response.status_code', status);
+      if (failed) span.setStatus({ code: SpanStatusCode.ERROR });
       span.end();
+      if (route !== '/graphql') {
+        const outcome = failed
+          ? DEFECT_CODE
+          : status < 400
+          ? 'ok'
+          : String(status);
+        count.add(1, { operation, outcome });
+      }
     });
     context.with(
       trace
@@ -72,9 +92,7 @@ export function traceRequests(): RequestHandler {
  */
 export function measureOperations(): ApolloServerPlugin {
   const meter = metrics.getMeter('msgr');
-  const count = meter.createCounter('msgr.operations', {
-    description: 'Queries and mutations, by how they went',
-  });
+  const count = countOperations();
   const duration = meter.createHistogram('msgr.operation.duration', {
     description: 'Queries and mutations, from request to answer',
     unit: 's',
@@ -137,4 +155,24 @@ export function measureSockets(kind: SocketKind, open: () => number): void {
       description: 'Open sockets, by what they are for',
     })
     .addCallback((result) => result.observe(open(), { kind }));
+}
+
+/** How a line to a call closes: as the server says, or its page hung up, or without a word. */
+export type LineEnd = CallEnd | 'left' | 'lost';
+
+/** Counts lines to calls as they close, and the bytes of packets passed on down them. */
+export function measureLines() {
+  const meter = metrics.getMeter('msgr');
+  const lines = meter.createCounter('msgr.call.lines', {
+    description: 'Lines to calls that have closed, by why',
+  });
+  const relayed = meter.createCounter('msgr.call.relayed', {
+    description:
+      'Packets the server passed on, for want of a way straight there',
+    unit: 'By',
+  });
+  return {
+    closed: (outcome: LineEnd) => lines.add(1, { outcome }),
+    passed: (bytes: number) => relayed.add(bytes),
+  };
 }

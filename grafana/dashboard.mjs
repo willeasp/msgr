@@ -16,6 +16,7 @@ import {
 
 const MINUTE = '1m'; // How often Msgr sends its metrics.
 const CPU_LIMIT = 0.1; // Of one CPU: what Render's free instance has.
+const MAILS_A_DAY = 100; // What Resend sends for nothing.
 
 const BLUE = '#338ced';
 const ORANGE = '#e76624';
@@ -29,10 +30,19 @@ const CRITICAL = '#dc3c3d';
 
 const PORT_CALLS = 'msgr_port_duration_seconds';
 const operations = (labels) => ours('msgr_operations_total', labels);
+const calls = (outcome) => ours('msgr_calls_total', `,outcome="${outcome}"`);
+/** What was handed to a port and got where it should, or didn't. */
+const delivered = (port) =>
+  ours(`${PORT_CALLS}_count`, `,port="${port}",error_type=""`);
+const undelivered = (port) =>
+  ours(`${PORT_CALLS}_count`, `,port="${port}",error_type!=""`);
 /** Over the whole time shown. */
 const total = (series, by) => counted(series, { window: '$__range', by });
 /** None at all has no series to count. */
 const totalOrNone = (series) => `${total(series)} or vector(0)`;
+const mailsToday = `(${counted(delivered('mail'), {
+  window: '24h',
+})} or vector(0)) / ${MAILS_A_DAY}`;
 
 /** Long enough that a minute's sample is always in it. */
 const eachMoment = { window: '$__rate_interval' };
@@ -223,6 +233,59 @@ export function dashboard({ prometheus, loki, tempo }) {
       ),
     ],
     [
+      6,
+      12,
+      numbers(
+        'Calls',
+        'Counted once they’re over. “Interrupted” ones ended because the server stopped, as it does for a deploy. A line is lost when a phone changes network or falls asleep, and is usually back in seconds. “Carried” is what the server passed on for pages that couldn’t reach each other directly, or hadn’t yet.',
+        [
+          now(totalOrNone(calls('answered')), 'Answered'),
+          now(totalOrNone(calls('missed')), 'Missed'),
+          now(totalOrNone(ours('msgr_call_time_seconds_total')), 'Talked'),
+          now(totalOrNone(calls('interrupted')), 'Interrupted'),
+          now(
+            totalOrNone(ours('msgr_call_lines_total', ',outcome="lost"')),
+            'Lines lost'
+          ),
+          now(totalOrNone(ours('msgr_call_relayed_bytes_total')), 'Carried'),
+        ],
+        [
+          ['Talked', { unit: 's' }],
+          ['Interrupted', { thresholds: steps([null, 'text'], [1, WARNING]) }],
+          ['Carried', { unit: 'bytes' }],
+        ]
+      ),
+    ],
+    [
+      6,
+      12,
+      numbers(
+        'Mail and notifications',
+        `Codes and invites; when the day’s ${MAILS_A_DAY} mails are used up, nobody new can sign in until the next. A notification mostly goes undelivered because its browser is gone, which is then forgotten.`,
+        [
+          now(totalOrNone(delivered('mail')), 'Mails'),
+          now(totalOrNone(undelivered('mail')), 'Not sent'),
+          now(mailsToday, 'Of a day’s mail'),
+          now(totalOrNone(delivered('push')), 'Notifications'),
+          now(totalOrNone(undelivered('push')), 'Not delivered'),
+        ],
+        [
+          ['Not sent', { thresholds: steps([null, 'text'], [1, CRITICAL]) }],
+          [
+            'Of a day’s mail',
+            {
+              unit: 'percentunit',
+              thresholds: steps(
+                [null, 'text'],
+                [0.75, WARNING],
+                [0.95, CRITICAL]
+              ),
+            },
+          ],
+        ]
+      ),
+    ],
+    [
       8,
       12,
       lines(
@@ -258,6 +321,8 @@ export function dashboard({ prometheus, loki, tempo }) {
       {
         type: 'table',
         title: 'What people do',
+        description:
+          'Pictures, movies and sounds aren’t timed: that’s up to the phone they go to.',
         datasource: metrics,
         targets: [
           now(`(${total(operations(''), ['operation'])}) > 0`, ''),
@@ -272,7 +337,7 @@ export function dashboard({ prometheus, loki, tempo }) {
         transformations: [
           {
             id: 'joinByField',
-            options: { byField: 'operation', mode: 'inner' },
+            options: { byField: 'operation', mode: 'outer' },
           },
           {
             id: 'organize',

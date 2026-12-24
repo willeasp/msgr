@@ -5,6 +5,7 @@ import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { WebSocket } from 'ws';
 import type { Call } from '../domain/call.js';
 import type { User } from '../domain/user.js';
+import { callCounter } from '../infrastructure/call-counter.js';
 import { traced, tracedRepositories } from '../infrastructure/traced.js';
 import {
   APP_ORIGIN,
@@ -18,7 +19,7 @@ import { startServer, type Server } from './server.js';
 describe('what the server measures', () => {
   // Before the server, which measures from the moment it starts.
   const telemetry = recordTelemetry();
-  const app = createTestApp();
+  const app = createTestApp({ countCall: callCounter() });
   let server: Server;
   let ada: User;
   let cookie: string;
@@ -34,6 +35,9 @@ describe('what the server measures', () => {
   const dataOf = async (response: Response) =>
     ((await response.json()) as { data: Record<string, unknown> }).data;
   const operations = () => telemetry.metric('msgr.operations');
+  /** Where the server is, for its other addresses. */
+  const site = (protocol = 'http') =>
+    server.url.replace(/^http/, protocol).replace(/\/graphql$/, '');
   /** The last span to end that isn't part of another: a request's. */
   const lastRequest = () =>
     vi.waitFor(async () => {
@@ -235,15 +239,77 @@ describe('what the server measures', () => {
     });
   });
 
+  it('counts calls, how their lines closed and what it carried for them, never whose', async () => {
+    const bob = await app.fixtures.user({ name: 'Bob' });
+    const chat = await app.fixtures.groupChat('Surprise party', [ada, bob]);
+    await app.services().calls.start(ada, chat.id);
+    const { id } = app.services().calls.on(chat) as Call;
+    const open = async (user: User, version = CALL_VERSION) => {
+      const socket = new WebSocket(
+        `${site('ws')}/calls/${id}?version=${version}`,
+        {
+          headers: {
+            cookie: `token=${await app.tokenFor(user)}`,
+            origin: APP_ORIGIN,
+          },
+        }
+      );
+      const heard = once(socket, 'message');
+      return { socket, heard, closed: once(socket, 'close') };
+    };
+    const outdated = await open(bob, CALL_VERSION - 1);
+    await outdated.closed;
+    const hers = await open(ada);
+    await hers.heard;
+    const his = await open(bob);
+    await his.heard;
+    const packet = new Promise((heard) =>
+      his.socket.on('message', (_, isBinary) => isBinary && heard(true))
+    );
+    // To him, in the second seat; to a seat nobody has, nothing's carried.
+    hers.socket.send(Uint8Array.of(1, 7, 7, 7));
+    hers.socket.send(Uint8Array.of(9, 7, 7, 7));
+    await packet;
+    his.socket.terminate();
+    await his.closed;
+    hers.socket.close(1000);
+
+    await vi.waitFor(async () =>
+      expect(await telemetry.metric('msgr.call.lines')).toEqual([
+        { attributes: { outcome: 'outdated' }, value: 1 },
+        { attributes: { outcome: 'lost' }, value: 1 },
+        { attributes: { outcome: 'left' }, value: 1 },
+      ])
+    );
+    expect(await telemetry.metric('msgr.call.relayed')).toEqual([
+      { attributes: {}, value: 3 },
+    ]);
+    // Bob keeps his place a while; the server stops first.
+    app.deps.switchboard.stop();
+    expect(await telemetry.metric('msgr.calls')).toEqual([
+      { attributes: { outcome: 'interrupted' }, value: 1 },
+    ]);
+    const [time] = await telemetry.metric('msgr.call.time');
+    expect(time).toMatchObject({ attributes: {} });
+    expect(time?.value).toBeGreaterThan(0);
+    const everything = await telemetry.everything();
+    for (const secret of [id, chat.id, bob.id, 'Bob']) {
+      expect(everything).not.toContain(secret);
+    }
+  });
+
   it('counts the apps open and the people in calls, never which', async () => {
     const chat = await app.fixtures.groupChat('Surprise party', [ada]);
     await app.services().calls.start(ada, chat.id);
     const { id } = app.services().calls.on(chat) as Call;
-    const site = server.url.replace(/^http/, 'ws').replace(/\/graphql$/, '');
     const headers = { cookie, origin: APP_ORIGIN };
     const sockets = [
-      new WebSocket(`${site}/graphql`, 'graphql-transport-ws', { headers }),
-      new WebSocket(`${site}/calls/${id}?version=${CALL_VERSION}`, { headers }),
+      new WebSocket(`${site('ws')}/graphql`, 'graphql-transport-ws', {
+        headers,
+      }),
+      new WebSocket(`${site('ws')}/calls/${id}?version=${CALL_VERSION}`, {
+        headers,
+      }),
     ];
     await Promise.all(sockets.map((socket) => once(socket, 'open')));
 
@@ -256,16 +322,19 @@ describe('what the server measures', () => {
   });
 
   it("names an address by its route, never by what's in it", async () => {
-    const site = server.url.replace(/\/graphql$/, '');
-    await fetch(`${site}/media/3f0e1c2a/movie`, { headers: { cookie } });
-    await fetch(`${site}/reset/a-secret-code`);
-    await fetch(`${site}/healthz`);
+    await fetch(`${site()}/media/3f0e1c2a/movie`, { headers: { cookie } });
+    await fetch(`${site()}/reset/a-secret-code`);
+    await fetch(`${site()}/healthz`);
     // Not a route, whatever JavaScript finds by that name.
-    await fetch(`${site}/constructor`);
+    await fetch(`${site()}/constructor`);
 
     const { request } = await lastRequest();
     expect(request?.name).toBe('GET /media/:messageId/:part');
     expect(request?.attributes['http.response.status_code']).toBe(404);
+    expect(await operations()).toContainEqual({
+      attributes: { operation: 'GET /media/:messageId/:part', outcome: '404' },
+      value: 1,
+    });
     const everything = await telemetry.everything();
     expect(everything).not.toContain('3f0e1c2a');
     expect(everything).not.toContain('a-secret-code');

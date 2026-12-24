@@ -1,3 +1,4 @@
+import type { CallOutcome } from '../domain/call.js';
 import type {
   ChannelChat,
   ChannelName,
@@ -294,6 +295,9 @@ export interface CallEvents {
   subscribe(recipient: UserId): AsyncIterableIterator<Chat>;
 }
 
+/** Counts a call that's over: how it went, and how long it was from when someone answered. Never whose. */
+export type CountCall = (outcome: CallOutcome, seconds: number) => void;
+
 /** Tells a chat's other participants that someone is writing to it, live. */
 export interface TypingEvents {
   publish(event: Typing, recipients: readonly UserId[]): Promise<void>;
@@ -389,6 +393,7 @@ export interface Ports {
   readonly profileEvents: ProfileEvents;
   readonly typingEvents: TypingEvents;
   readonly callEvents: CallEvents;
+  readonly countCall: CountCall;
   readonly clock: Clock;
   readonly inviteCodes: InviteCodes;
   readonly signInLinkCodes: SignInLinkCodes;

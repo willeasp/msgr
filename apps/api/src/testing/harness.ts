@@ -216,6 +216,7 @@ export function createTestApp(overrides: Partial<Dependencies> = {}) {
     profileEvents: createPubSubProfileEvents(),
     typingEvents: createPubSubTypingEvents(),
     callEvents: createPubSubCallEvents(),
+    countCall: () => undefined,
     clock,
     inviteCodes: sequentialInviteCodes(),
     signInLinkCodes: sequentialLinkCodes(),
