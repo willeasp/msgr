@@ -45,6 +45,11 @@
   <img src="docs/screenshots/live.png" width="824" alt="Test User and Alice Johnson side by side: each message appears on the other's screen as soon as it is sent">
 </p>
 
+<p align="center">
+  <img src="docs/screenshots/call.png" width="824" alt="A video call with Alice Johnson in a window of its own over their chat: both of them dithered to black and white, 8 seconds in, at 4 KB a second">
+  <br><sub>A video call, and what it costs</sub>
+</p>
+
 <table>
   <tr>
     <td width="50%" align="center">

@@ -141,7 +141,7 @@ where no way across is found they go through our server, which could then see
 and hear them, though it keeps nothing and never decodes them. What a page
 sends up its line is checked before anything is done with it (`CallSaid.parse`),
 and at most 16 KB a message, 1.2 KB a packet and 48 KB a second, so nobody can
-make the server carry much; how two pages may reach each other is passed on
+make the server carry much, nor keep much for a page that won't read it; how two pages may reach each other is passed on
 unread, and only the browser's WebRTC reads it. A packet's decoders are whole
 numbers with a bounded amount of work whatever the bytes, and one that makes
 no sense is dropped. The browser asks for the microphone and the camera when

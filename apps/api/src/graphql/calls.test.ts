@@ -9,7 +9,7 @@ import {
   expectOk,
   TEST_JWT_SECRET,
 } from '../testing/harness.js';
-import { ALLOWANCE } from './calls.js';
+import { ALLOWANCE, lineOver } from './calls.js';
 import { startServer, type Server } from './server.js';
 
 const APP_ORIGIN = 'http://localhost:4200';
@@ -236,5 +236,29 @@ describe('a line to a call', () => {
     app.deps.liveSessions.end(bob.id);
     expect((await his.closed).reason).toBe('ended');
     expect((await hers.closed).reason).toBe('ended');
+  });
+});
+
+describe('a line that falls behind', () => {
+  const behind = (bufferedAmount: number) => {
+    const socket = {
+      bufferedAmount,
+      send: vi.fn(),
+      close: vi.fn(),
+      terminate: vi.fn(),
+    };
+    const line = lineOver(socket);
+    line.pass(Uint8Array.of(1, 2, 3));
+    line.say({ type: 'beat' });
+    return {
+      sent: socket.send.mock.calls.length,
+      gone: socket.terminate.mock.calls.length > 0,
+    };
+  };
+
+  it('misses packets, then nothing said, until it’s let go: no page piles up what it won’t read', () => {
+    expect(behind(0)).toEqual({ sent: 2, gone: false });
+    expect(behind(20_000)).toEqual({ sent: 1, gone: false });
+    expect(behind(1_000_000)).toEqual({ sent: 0, gone: true });
   });
 });

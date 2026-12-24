@@ -39,10 +39,14 @@ const MAX_SAID = 16 * 1024;
  */
 export const ALLOWANCE = 48 * 1024;
 const AT_ONCE = 4 * ALLOWANCE;
-/** What each message counts for beside its bytes, so that empty ones aren't free. */
-const EACH = 64;
+/** What a packet counts for beside its bytes, so that empty ones aren't free. */
+const EACH_PACKET = 64;
+/** And what's said: rare, and some of it is told on to everyone in the call. */
+const EACH_SAID = 512;
 /** A line this far behind gets no more packets until it has caught up. */
 const BEHIND = 8 * 1024;
+/** And one this far behind, on words alone, isn't listening: it's let go. */
+const DEAF = 256 * 1024;
 
 const ADDRESS = /^\/calls\/([0-9a-f-]{36})$/;
 
@@ -118,7 +122,8 @@ export function serveCalls(
     });
     socket.on('message', (data: RawData, isBinary) => {
       const bytes = data as Buffer;
-      if (!place || !allowed(bytes.length)) return;
+      const cost = bytes.length + (isBinary ? EACH_PACKET : EACH_SAID);
+      if (!place || !allowed(cost)) return;
       if (isBinary) {
         if (bytes.length > 2 && bytes.length <= MAX_PACKET + 1) {
           place.pass(bytes);
@@ -161,8 +166,13 @@ export function serveCalls(
   };
 }
 
-const lineOver = (socket: WebSocket): Line => ({
-  say: (signal: CallSignal) => socket.send(JSON.stringify(signal)),
+export const lineOver = (
+  socket: Pick<WebSocket, 'bufferedAmount' | 'send' | 'close' | 'terminate'>
+): Line => ({
+  say(signal: CallSignal) {
+    if (socket.bufferedAmount > DEAF) socket.terminate();
+    else socket.send(JSON.stringify(signal));
+  },
   pass(packet) {
     if (socket.bufferedAmount < BEHIND) socket.send(packet);
   },
@@ -181,16 +191,16 @@ function saidIn(bytes: Buffer): CallSaid | null {
   }
 }
 
-/** Whether so many more bytes may come now: a bucket that fills at `ALLOWANCE`. */
+/** Whether what costs so many bytes may come now: a bucket that fills at `ALLOWANCE`. */
 function allowance() {
   let left = AT_ONCE;
   let at = performance.now();
-  return (bytes: number) => {
+  return (cost: number) => {
     const now = performance.now();
     left = Math.min(AT_ONCE, left + ((now - at) / 1000) * ALLOWANCE);
     at = now;
-    if (left < bytes + EACH) return false;
-    left -= bytes + EACH;
+    if (left < cost) return false;
+    left -= cost;
     return true;
   };
 }
