@@ -130,6 +130,17 @@ export const MessageBody = {
 /** Posted by a participant to a chat, as kept: its media's bytes apart. */
 export type Message = Sent & KeptBody;
 
+/**
+ * Whether it's something for them to read, counted unread until they have
+ * and worth notifying them of: what others wrote, and the note of a call
+ * they missed. A call's note is nobody's writing, its caller's no more than
+ * anyone's: they know of it from the call.
+ */
+export const isNewsTo = (
+  { senderId, call }: Pick<Message, 'senderId' | 'call'>,
+  person: UserId
+): boolean => (call ? call.missedBy.includes(person) : senderId !== person);
+
 /** A message accepted but not yet stored, its media whole: under its sender's chosen id, or a new one of the server's. */
 export type NewMessage = Omit<Sent, 'id'> & {
   readonly id?: MessageId;

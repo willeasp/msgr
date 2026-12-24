@@ -28,6 +28,7 @@ const messageFields = {
   movieFrames: true,
   soundFrames: true,
   callSeconds: true,
+  callMissedBy: true,
   createdAt: true,
 } satisfies Prisma.MessageSelect;
 
@@ -101,8 +102,15 @@ export function prismaMessageRepository(db: PrismaClient): MessageRepository {
 
     async append(message) {
       const { id, chatId, senderId, createdAt, content } = message;
-      const callSeconds = message.call ? message.call.seconds ?? 0 : null;
-      const body = { content, callSeconds, ...mediaColumns(message) };
+      const { call } = message;
+      const body = {
+        content,
+        ...mediaColumns(message),
+        ...(call && {
+          callSeconds: call.seconds ?? 0,
+          callMissedBy: [...call.missedBy],
+        }),
+      };
       try {
         const [row] = await db.$transaction([
           db.message.create({
@@ -140,7 +148,13 @@ function toMessage(row: MessageRow): Message {
   };
   // A call nobody answered lasted no time; one somebody did, a second at least.
   if (row.callSeconds !== null) {
-    return { ...sent, ...callBody({ seconds: row.callSeconds || null }) };
+    return {
+      ...sent,
+      ...callBody({
+        seconds: row.callSeconds || null,
+        missedBy: row.callMissedBy.map(UserId),
+      }),
+    };
   }
   const body = MessageBody.of(
     row.content as MessageContent | null,

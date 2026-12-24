@@ -2,6 +2,7 @@ import type {
   GetChatsQuery,
   OnMessageReceivedForSidebarSubscription,
 } from './__generated__/graphql';
+import { isNews } from './news';
 
 export type ChatRow = GetChatsQuery['chats'][number];
 type FedMessage = OnMessageReceivedForSidebarSubscription['messageReceived'];
@@ -26,22 +27,25 @@ export interface Receiver {
  * be, and one already there changes nothing. It's unread, as the server
  * counts it (`Chat.unreadCount`), unless the viewer is reading the chat or
  * sent it, which reads everything before it; arriving late, only if what
- * came after it is unread.
+ * came after it is unread. A call's note is unread to whoever missed the
+ * call; to the rest it's no news, and reads nothing.
  */
 export function withReceivedMessage(
   chats: readonly ChatRow[],
-  { chat, id, content, movie, sound, createdAt, sender }: ReceivedMessage,
+  { chat, id, content, movie, sound, call, createdAt, sender }: ReceivedMessage,
   { viewerId, reading }: Receiver
 ): readonly ChatRow[] {
   const known = chats.find((row) => row.id === chat.id);
   const preview = known?.messages[0];
   if (preview?.id === id) return chats;
-  const read = reading || sender.id === viewerId;
+  const read = reading || (!call && sender.id === viewerId);
+  const news = isNews({ sender, call }, viewerId);
+  const unread = read ? 0 : (known?.unreadCount ?? 0) + (news ? 1 : 0);
   if (preview && Date.parse(preview.createdAt) > Date.parse(createdAt)) {
     // Late: the preview stays. Unread too if what came after it is.
     return !read && known.unreadCount > 0
       ? chats.map((row) =>
-          row === known ? { ...row, unreadCount: row.unreadCount + 1 } : row
+          row === known ? { ...row, unreadCount: unread } : row
         )
       : chats;
   }
@@ -51,7 +55,7 @@ export function withReceivedMessage(
       // What the list holds follows every call as it changes; an answer to
       // a send may have been written before the last of them.
       call: known ? known.call : chat.call ?? null,
-      unreadCount: read ? 0 : (known?.unreadCount ?? 0) + 1,
+      unreadCount: unread,
       messages: [
         {
           id,

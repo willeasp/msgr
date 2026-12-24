@@ -144,7 +144,7 @@ describe('the switchboard', () => {
     expect([hers.closed, his.closed]).toEqual([['ended'], ['ended']]);
     expect(app.switchboard.on(direct.id)).toBeNull();
     expect(await app.notes(direct)).toEqual([
-      { by: ada.id, call: { seconds: 4 } },
+      { by: ada.id, call: { seconds: 4, missedBy: [] } },
     ]);
     // They were in it: there's nothing to tell them, or for them to read.
     expect(app.pushed()).toHaveLength(1);
@@ -164,7 +164,7 @@ describe('the switchboard', () => {
 
     expect(hers.closed).toEqual(['unanswered']);
     expect(await app.notes(direct)).toEqual([
-      { by: ada.id, call: { seconds: null } },
+      { by: ada.id, call: { seconds: null, missedBy: [bob.id] } },
     ]);
     expect(app.pushed()[1]).toEqual(['Bob', 'Ada', 'Missed call.']);
     expect(await app.unread(bob, direct)).toBe(1);
@@ -180,10 +180,26 @@ describe('the switchboard', () => {
 
     expect(hers.closed).toEqual(['declined']);
     expect(await app.notes(direct)).toEqual([
-      { by: ada.id, call: { seconds: null } },
+      { by: ada.id, call: { seconds: null, missedBy: [] } },
     ]);
     expect(app.pushed()).toHaveLength(1);
     expect(await app.unread(bob, direct)).toBe(0);
+  });
+
+  it('reads nothing for whoever knew of the call: what they hadn’t read, they still haven’t', async () => {
+    const { ada, bob, direct, start, join, ...app } = await exchange();
+    expectOk(
+      await app
+        .services()
+        .messages.send(ada, { chatId: direct.id, content: 'Call me?' })
+    );
+    await start(direct, ada);
+    join(direct, ada);
+    app.switchboard.decline(direct.id, bob.id);
+    await settled();
+
+    expect((await app.notes(direct)).at(-1)?.call?.missedBy).toEqual([]);
+    expect(await app.unread(bob, direct)).toBe(1);
   });
 
   it('is over at once when its caller hangs up before their line opened, or after losing it', async () => {
@@ -223,6 +239,23 @@ describe('the switchboard', () => {
     theirs.place.hangUp();
     await settled();
     expect(await app.notes(group)).toHaveLength(1);
+    expect(app.pushed()).toHaveLength(2);
+  });
+
+  it('tells whoever missed a call that others answered, and only them', async () => {
+    const { ada, bob, cyd, group, start, join, ...app } = await exchange();
+    await start(group, ada);
+    const [hers, his] = [join(group, ada), join(group, bob)];
+    await vi.advanceTimersByTimeAsync(1000);
+    hers.place.hangUp();
+    his.place.hangUp();
+    await settled();
+
+    expect(app.pushed().slice(2)).toEqual([
+      ['Cyd', expect.stringMatching(/^Ada/), 'Call, 1 sec.'],
+    ]);
+    expect(await app.unread(cyd, group)).toBe(1);
+    expect(await app.unread(bob, group)).toBe(0);
   });
 
   it('has one call per chat: starting another joins it', async () => {

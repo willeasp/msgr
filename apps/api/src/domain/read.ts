@@ -18,8 +18,9 @@ export const firstReadFirst = (a: Read, b: Read): number =>
   (a.readerId < b.readerId ? -1 : a.readerId > b.readerId ? 1 : 0);
 
 /**
- * How many messages others sent in a chat after the last one someone read or
- * sent there: sending a message reads everything before it. Joining starts
+ * How many messages in a chat are news to someone (`isNewsTo`) after the last
+ * one they read or sent there: sending a message reads everything before it,
+ * though having called doesn't. Joining starts
  * a newcomer just before the newest, so what came before isn't theirs to
  * catch up on.
  * Counted up to `UNREAD_LIMIT`.

@@ -62,6 +62,31 @@ describe('a call ringing', () => {
   });
 });
 
+describe('a call’s note', () => {
+  const note = (chatId: string, missed: boolean, by = 'bob') => ({
+    ...received(chatId, 'Call, 2 min'),
+    sender: { id: by, name: by },
+    call: { missed },
+  });
+
+  it('is unread to whoever missed the call, and reads nothing for anyone else', () => {
+    const chats = [row('a', 'x', 2)];
+    const after = (message: ReceivedMessage, receiver = away) =>
+      withReceivedMessage(chats, message, receiver)[0];
+
+    expect(after(note('a', true))?.unreadCount).toBe(3);
+    expect(after(note('a', false))).toMatchObject({
+      unreadCount: 2,
+      messages: [{ content: 'Call, 2 min' }],
+    });
+    // Their own call: nothing they wrote.
+    expect(after(note('a', false, 'me'))?.unreadCount).toBe(2);
+    expect(
+      after(note('a', true), { ...away, reading: true })?.unreadCount
+    ).toBe(0);
+  });
+});
+
 describe('withReceivedMessage', () => {
   it('adds a chat the list has never seen, on top', () => {
     const existing = row('a', 'earlier');

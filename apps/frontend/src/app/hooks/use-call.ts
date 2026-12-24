@@ -35,9 +35,6 @@ export interface CurrentCall {
 }
 
 let current: CurrentCall | null = null;
-/** The chat whose call they were in last, and until when its note is no news to them. */
-let last: { readonly chatId: string; readonly until: number } | null = null;
-const NO_NEWS_MS = 10_000;
 const listeners = new Set<() => void>();
 
 /** The call they're in now, for whoever isn't rendering. */
@@ -62,10 +59,6 @@ export const changeCall = (changed: Partial<CurrentCall>) => {
 /** It's over. Its window stays to say why, unless they know. */
 export function endCall(over: Ending) {
   if (!current) return;
-  last = {
-    chatId: current.chatId,
-    until: performance.now() + NO_NEWS_MS,
-  };
   if (over === 'left') become(null);
   else changeCall({ over, shown: true });
 }
@@ -79,11 +72,6 @@ export function leaveCall() {
 
 /** Puts the call's window away, or brings it back; the call goes on. */
 export const showCall = (shown: boolean) => changeCall({ shown });
-
-/** Whether a call's note in this chat is about the one they're in, or were a moment ago. */
-export const wasInCall = (chatId: string): boolean =>
-  (current?.chatId === chatId && !current.over) ||
-  (last?.chatId === chatId && performance.now() < last.until);
 
 const subscribe = (listener: () => void) => {
   listeners.add(listener);

@@ -180,7 +180,11 @@ describe('messageNotification', () => {
 
   it('says a call was missed', () => {
     const none = { content: null, picture: null, movie: null, sound: null };
-    const missed: Message = { ...text('x'), ...none, call: { seconds: null } };
+    const missed: Message = {
+      ...text('x'),
+      ...none,
+      call: { seconds: null, missedBy: [] },
+    };
     expect(messageNotification(missed, bob, direct).body).toBe('Missed call.');
   });
 

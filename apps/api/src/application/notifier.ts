@@ -1,6 +1,6 @@
 import type { Call } from '../domain/call.js';
 import type { Chat, ChatAdded } from '../domain/chat.js';
-import type { Message } from '../domain/message.js';
+import { isNewsTo, type Message } from '../domain/message.js';
 import {
   callNotification,
   chatAddedNotification,
@@ -72,20 +72,12 @@ export function createNotifier({
 
   return {
     /**
-     * A new message, for its chat's participants except the sender and
-     * whoever knows of it already. Never rejects.
+     * A new message, for whoever in its chat it's news to. Never rejects.
      */
-    message: (
-      message: Message,
-      chat: Chat,
-      sender: User,
-      known: readonly UserId[] = []
-    ) =>
+    message: (message: Message, chat: Chat, sender: User) =>
       quietly(
         push(
-          chat.participantIds.filter(
-            (id) => id !== sender.id && !known.includes(id)
-          ),
+          chat.participantIds.filter((id) => isNewsTo(message, id)),
           messageNotification(message, sender, chat)
         )
       ),

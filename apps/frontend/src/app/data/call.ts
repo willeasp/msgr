@@ -50,6 +50,9 @@ const ENDS: ReadonlySet<string> = new Set<CallEnd>([
   'outdated',
 ]);
 
+/** Closes a line that has gone quiet: any code but 1000 or 1001, and the server keeps our place. */
+const DROPPED = 4001;
+
 /** Opens lines to a call: a socket whose text is signals, and whose bytes are packets, each after its seat's. */
 export const linesTo =
   (callId: string): CallPorts['openLine'] =>
@@ -76,6 +79,11 @@ export const linesTo =
         code === LINE_OVER && ENDS.has(reason) ? (reason as CallEnd) : null
       );
     const open = () => socket.readyState === WebSocket.OPEN;
+    const letGo = (code: number) => {
+      socket.onclose = null;
+      socket.onmessage = null;
+      socket.close(code);
+    };
     return {
       say(said) {
         if (open()) socket.send(JSON.stringify(said));
@@ -87,11 +95,8 @@ export const linesTo =
         bytes.set(packet, 1);
         socket.send(bytes);
       },
-      close() {
-        socket.onclose = null;
-        socket.onmessage = null;
-        // On purpose: the server doesn't keep our place.
-        socket.close(1000);
-      },
+      // On purpose, which 1000 says: the server doesn't keep our place.
+      close: () => letGo(1000),
+      drop: () => letGo(DROPPED),
     };
   };

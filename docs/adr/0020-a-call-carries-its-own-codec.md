@@ -63,7 +63,10 @@ encrypted, without resending or queueing them.
   `application/switchboard.ts` keeps the calls that are on, in process memory
   as typing and the feed are (ADR 5). `Chat.call` shows one that's on, and
   `callChanged` says so live. What stays is a message, its note: "Call, 12
-  min", or "Missed call".
+  min", or "Missed call". The note keeps whom the call rang for in vain
+  (`missedBy`): it's unread to them, and they're told of it; to everyone else
+  it's no news, nor does it read what came before it, though it stands as sent
+  by whoever called.
 - **It rings in direct and group chats, not in channels.** Anyone may join a
   channel, so a channel's call only shows that it's on, for its people to
   join.

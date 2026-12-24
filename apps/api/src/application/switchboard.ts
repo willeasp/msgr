@@ -152,8 +152,8 @@ export function createSwitchboard(
   }
 
   /**
-   * Posts to the chat how long the call was, or that it was missed. Those
-   * who know of it have read it; the rest are told if they missed it.
+   * Posts to the chat how long the call was, or that it was missed, and
+   * tells whoever missed it.
    */
   async function leaveNote({ call, chat }: Room) {
     const note = callNote(call, clock());
@@ -165,15 +165,10 @@ export function createSwitchboard(
       createdAt: clock(),
     });
     if (!message) throw new Error('A note without an id of its own was taken');
-    await Promise.all(
-      call.known
-        .filter((id) => id !== call.startedBy)
-        .map((id) => repositories.reads.markRead(message, id, clock()))
-    );
     await events.publish(message, chat.participantIds);
-    if (note.seconds !== null) return;
+    if (note.missedBy.length === 0) return;
     const [caller] = await repositories.users.findByIds([call.startedBy]);
-    if (caller) void notifier.message(message, chat, caller, call.known);
+    if (caller) void notifier.message(message, chat, caller);
   }
 
   /** They have a line again, or are gone: there's nothing to give up. */
@@ -263,7 +258,7 @@ export function createSwitchboard(
       rooms.set(chat.id, room);
       wait(room, add(room, by.id));
       announce(room);
-      if (call.value.rang) {
+      if (call.value.rangFor.length > 0) {
         room.ringing = setTimeout(
           () => become(room, stopRinging(room.call), 'unanswered'),
           RING_MS

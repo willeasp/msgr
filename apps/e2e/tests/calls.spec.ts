@@ -195,6 +195,39 @@ test('goes on while the line to the server is down', async ({
   await expect(lou.getByText('The call is over.')).toBeVisible();
 });
 
+test('finds the way straight across, though what was said of it at first was lost', async ({
+  page,
+  browser,
+  playwright,
+}) => {
+  const uma = await someone({ browser, playwright }, page, 'Uma');
+  let first = true;
+  let cut = async () => undefined as void;
+  await page.routeWebSocket(/\/calls\//, (line) => {
+    const [lossy, server] = [first, line.connectToServer()];
+    first = false;
+    cut = () => line.close({ code: 1013 });
+    // At first nothing said of how to meet gets there; later, no packet does.
+    const lost = (said: string | Buffer) =>
+      lossy ? /^{"type":"(to|from)"/.test(String(said)) : Buffer.isBuffer(said);
+    line.onMessage((said) => void (lost(said) || server.send(said)));
+    server.onMessage((said) => void (lost(said) || line.send(said)));
+  });
+  await ready(page, uma, 'Uma');
+  await calls(page);
+  await uma.getByRole('button', { name: 'Answer' }).click();
+  await Promise.all([sees(page, 'Uma'), sees(uma, 'Frank Moss')]);
+
+  await cut();
+  await expect(call(page, 'Uma').getByRole('status')).toHaveText(
+    'Reconnecting…'
+  );
+  await expect(call(page, 'Uma').getByRole('status')).toBeEmpty();
+  await Promise.all([hears(page, 'Uma'), hears(uma, 'Frank Moss')]);
+  await Promise.all([sees(page, 'Uma'), sees(uma, 'Frank Moss')]);
+  await page.getByRole('button', { name: 'Hang Up' }).click();
+});
+
 test('a call declined, and one given up on, are missed', async ({
   page,
   browser,
@@ -207,6 +240,10 @@ test('a call declined, and one given up on, are missed', async ({
   await expect(incoming(max)).toBeHidden();
   await expect(page.getByText('They can’t talk now.')).toBeVisible();
   await page.getByRole('button', { name: 'OK' }).click();
+  // Its note is on the list, and no news to whoever turned it down.
+  const row = chatsWindow(max).getByRole('link', { name: 'Frank Moss' });
+  await expect(row).toContainText('Missed call');
+  await expect(row).not.toContainText(/\d+ unread/);
 
   await calls(page);
   await expect(incoming(max)).toBeVisible();
@@ -214,7 +251,8 @@ test('a call declined, and one given up on, are missed', async ({
   await expect(incoming(max).locator(':focus')).toHaveCount(0);
   await page.getByRole('button', { name: 'Hang Up' }).click();
   await expect(incoming(max)).toBeHidden();
-  await chatsWindow(max).getByRole('link', { name: 'Frank Moss' }).click();
+  await expect(row).toContainText(/(^|\D)1 unread/);
+  await row.click();
   await expect(max.getByRole('log').getByText('Missed call')).toHaveCount(2);
 });
 

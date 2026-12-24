@@ -81,6 +81,9 @@ export function serveCalls(
     const [, callId] = ADDRESS.exec(url.pathname) ?? [];
     const seat = url.searchParams.get('seat');
     sockets.handleUpgrade(request, stream, head, (socket) => {
+      // First of all, and even for one about to be closed: an error nobody
+      // listens for, such as a frame too long, ends the whole process.
+      socket.on('error', () => socket.terminate());
       const line = lineOver(socket);
       if (url.searchParams.get('version') !== String(CALL_VERSION)) {
         return line.close('outdated');
@@ -113,7 +116,6 @@ export function serveCalls(
       if (place) place.hangUp();
       else line.close('missing');
     });
-    socket.on('error', () => socket.terminate());
     socket.on('message', (data: RawData, isBinary) => {
       const bytes = data as Buffer;
       if (!place || !allowed(bytes.length)) return;

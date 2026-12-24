@@ -201,6 +201,25 @@ describe('a line to a call', () => {
     await hers.closed;
   });
 
+  it('outlives a frame too long, or no frame at all, on a line it’s closing', async () => {
+    for (const wrong of ['too long', 'nonsense']) {
+      const page = await open(ada, { query: 'version=0' });
+      page.socket.once('open', () => {
+        if (wrong === 'too long') page.socket.send(Buffer.alloc(64 * 1024));
+        // Beneath the socket: bytes no WebSocket would write.
+        else {
+          const { _socket: wire } = page.socket as unknown as {
+            _socket: import('node:net').Socket;
+          };
+          wire.write(Buffer.alloc(64, 0xff));
+        }
+      });
+      await page.closed;
+    }
+    // An error nobody heard would have failed the run, and ended the process.
+    expect(app.services().calls.on(chat)).toBeNull();
+  });
+
   it('gives a page that lost its line its seat back', async () => {
     const { hers, his, him } = await both();
     his.socket.terminate();

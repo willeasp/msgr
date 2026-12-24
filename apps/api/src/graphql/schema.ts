@@ -89,6 +89,8 @@ export const typeDefs = /* GraphQL */ `
   type CallNote {
     "How long it lasted from when someone answered; null when nobody did."
     seconds: Int
+    "Whether it rang for the viewer in vain. The note is then unread to them until they've read it, as others' messages are; to anyone else it never is."
+    missed: Boolean!
   }
 
   enum ChatAddedReason {

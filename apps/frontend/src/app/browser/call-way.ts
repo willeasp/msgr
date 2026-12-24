@@ -16,6 +16,8 @@ const WAITING = 4096;
 /** What the two say to each other to meet. */
 interface Said {
   readonly description?: RTCSessionDescriptionInit;
+  /** Which offer it is, or answers: words get lost, and an old answer fits no new offer. */
+  readonly round?: number;
   readonly candidate?: RTCIceCandidateInit;
   /** The one who answers asks the one who offers to start again. */
   readonly again?: true;
@@ -53,12 +55,13 @@ export const openWay: CallPorts['openWay'] = (
     working = working.then(work).catch(() => undefined);
   };
 
+  /** The newest offer, ours or theirs. One that was never answered is simply made again. */
+  let round = 0;
   const offer = (iceRestart: boolean) =>
     then(async () => {
-      if (peer.signalingState !== 'stable') return;
       await peer.setLocalDescription(await peer.createOffer({ iceRestart }));
       const description = peer.localDescription;
-      if (description) say({ description });
+      if (description) say({ description, round: ++round });
     });
   const again = () => {
     clearTimeout(broken);
@@ -84,16 +87,17 @@ export const openWay: CallPorts['openWay'] = (
   return {
     hear: (said) =>
       then(async () => {
-        const { description, candidate, again: asked } = said as Said;
+        const { description, candidate, again: asked, ...of } = said as Said;
         if (asked && offers) return offer(true);
         if (description) {
+          if (offers && of.round !== round) return;
           await peer.setRemoteDescription(description);
           for (const one of early) await peer.addIceCandidate(one);
           early = [];
           if (description.type !== 'offer') return;
           await peer.setLocalDescription();
           const answer = peer.localDescription;
-          if (answer) say({ description: answer });
+          if (answer) say({ description: answer, round: of.round });
         } else if (candidate) {
           if (peer.remoteDescription) await peer.addIceCandidate(candidate);
           else early.push(candidate);
@@ -107,7 +111,8 @@ export const openWay: CallPorts['openWay'] = (
     },
     again() {
       const { iceConnectionState: state } = peer;
-      if (state === 'failed' || state === 'disconnected') again();
+      const found = state === 'connected' || state === 'completed';
+      if (!found && state !== 'checking') again();
     },
     close() {
       clearTimeout(broken);

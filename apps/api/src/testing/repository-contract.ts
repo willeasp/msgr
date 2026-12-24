@@ -795,14 +795,20 @@ export function repositoryContract(
         appended({
           chatId: chat.id,
           senderId: ada.id,
-          ...callBody({ seconds }),
+          ...callBody({ seconds, missedBy: seconds ? [] : [grace.id] }),
           createdAt: new Date(Date.UTC(2030, 0, 1, 0, minute)),
         });
       const missed = await note(null, 1);
       const answered = await note(725, 2);
 
-      expect(missed).toMatchObject({ content: null, call: { seconds: null } });
-      expect(answered).toMatchObject({ content: null, call: { seconds: 725 } });
+      expect(missed).toMatchObject({
+        content: null,
+        call: { seconds: null, missedBy: [grace.id] },
+      });
+      expect(answered).toMatchObject({
+        content: null,
+        call: { seconds: 725, missedBy: [] },
+      });
       expect(
         await repositories.messages.findPages([chat.id], newest(5))
       ).toEqual([missed, answered]);
@@ -1256,6 +1262,29 @@ export function repositoryContract(
       expect(
         await repositories.reads.countUnread(grace.id, [direct.id])
       ).toEqual([{ chatId: direct.id, count: 1 }]);
+    });
+
+    it('counts a call’s note for whoever missed the call, and reads nothing for its caller', async () => {
+      const ada = await fixtures.user({ name: 'Ada' });
+      const grace = await fixtures.user({ name: 'Grace' });
+      const linus = await fixtures.user({ name: 'Linus' });
+      const team = await fixtures.groupChat('Team', [ada, grace, linus]);
+      await send(team, ada, 'one', '2030-01-01T00:01:00Z');
+      await appended({
+        ...callBody({ seconds: 60, missedBy: [linus.id] }),
+        chatId: team.id,
+        senderId: grace.id,
+        createdAt: new Date('2030-01-01T00:02:00Z'),
+      });
+      const unread = async (reader: User) =>
+        (await repositories.reads.countUnread(reader.id, [team.id]))[0]?.count;
+
+      expect(await unread(linus)).toBe(2);
+      expect(await unread(grace)).toBe(1);
+      expect(await unread(ada)).toBeUndefined();
+      expect(await repositories.reads.countAllUnread([linus.id])).toEqual([
+        { readerId: linus.id, total: 2 },
+      ]);
     });
 
     it('orders their own last message among others at the same moment by id', async () => {

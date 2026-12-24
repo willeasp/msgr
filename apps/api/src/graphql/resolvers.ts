@@ -222,6 +222,10 @@ export const resolvers: Resolvers = {
     ringing: (call, _, ctx) => call.ringing.includes(requireViewer(ctx).id),
   },
 
+  CallNote: {
+    missed: (note, _, ctx) => note.missedBy.includes(requireViewer(ctx).id),
+  },
+
   ChannelListing: {
     name: (channel) => channel.name,
     participantCount: (channel) => channel.participantIds.length,

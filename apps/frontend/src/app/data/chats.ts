@@ -133,7 +133,7 @@ export const GET_CHAT_MESSAGES = gql(`
         url
       }
       call {
-        seconds
+        missed
       }
       sender {
         id

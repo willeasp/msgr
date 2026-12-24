@@ -39,8 +39,10 @@ export interface Line {
   say(said: CallSaid): void;
   /** A packet, for the page in `seat`. */
   pass(seat: number, packet: Uint8Array): void;
-  /** Closes it: we're leaving. */
+  /** Closes it: we're leaving, and give up our place. */
   close(): void;
+  /** Lets go of it, dead as it seems, to open another: our place is kept. */
+  drop(): void;
 }
 export interface LineEvents {
   said(signal: CallSignal): void;
@@ -56,7 +58,7 @@ export interface Way {
   hear(said: unknown): void;
   /** False while it isn't open. */
   send(packet: Uint8Array<ArrayBuffer>): boolean;
-  /** Looks for a new way: the network may have changed. */
+  /** Looks for a way anew, unless there's one: the network may have changed, or what was said of it been lost. */
   again(): void;
   close(): void;
 }
@@ -241,10 +243,11 @@ export function createCall(ports: CallPorts, showing: Showing) {
     reopening = ports.after(wait, open);
   }
 
-  function dropLine() {
-    const dropped = line;
+  /** Takes our hands off the line, before it says it closed. */
+  function letGo(): Line | null {
+    const mine = line;
     line = null;
-    dropped?.close();
+    return mine;
   }
 
   function hear(signal: CallSignal) {
@@ -258,6 +261,8 @@ export function createCall(ports: CallPorts, showing: Showing) {
         tries = 0;
         line?.say({ type: 'showing', ...state.showing });
         become({ connected: true });
+        // What was said of a way while the line was down never arrived.
+        for (const { way } of others.values()) way.again();
         break;
       case 'people':
         meet(signal.people);
@@ -404,7 +409,7 @@ export function createCall(ports: CallPorts, showing: Showing) {
     if (state.over) return;
     const now = ports.now();
     if (line && now - beatAt > DEAF_MS) {
-      dropLine();
+      letGo()?.drop();
       reopen();
     }
     if (lostAt !== null && now - lostAt > LOST_MS) return end('lost');
@@ -464,7 +469,7 @@ export function createCall(ports: CallPorts, showing: Showing) {
   function end(over: Over) {
     if (state.over) return;
     reopening?.();
-    dropLine();
+    letGo()?.close();
     for (const { way } of others.values()) way.close();
     others.clear();
     become({ over, connected: false, people: [], ringing: [] });

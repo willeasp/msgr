@@ -27,8 +27,8 @@ export interface Call {
   readonly chatId: ChatId;
   /** Between two, it's over as soon as either goes; any other, once everyone has (`isOver`). */
   readonly betweenTwo: boolean;
-  /** Whether it rang for anyone: a channel's never does. */
-  readonly rang: boolean;
+  /** Everyone it rang for; nobody, in a channel. */
+  readonly rangFor: readonly UserId[];
   readonly startedBy: UserId;
   readonly startedAt: Date;
   /** When someone first joined whoever started it; null while nobody has. */
@@ -59,7 +59,7 @@ export function startCall(
     id,
     chatId: chat.id,
     betweenTwo: chat.kind === 'direct',
-    rang: ringing.length > 0,
+    rangFor: ringing,
     startedBy,
     startedAt: now,
     answeredAt: null,
@@ -115,6 +115,8 @@ export const isOver = ({ betweenTwo, people, ringing }: Call): boolean =>
 export interface CallNote {
   /** How long it lasted from when someone answered; null when nobody did. */
   readonly seconds: number | null;
+  /** Whom it rang for in vain. To them its note is news; the rest know. */
+  readonly missedBy: readonly UserId[];
 }
 
 /**
@@ -122,13 +124,16 @@ export interface CallNote {
  * missed. One nobody was rung for and nobody joined leaves none.
  */
 export function callNote(call: Call, now: Date): CallNote | null {
-  if (!call.answeredAt) return call.rang ? { seconds: null } : null;
+  const missedBy = call.rangFor.filter((id) => !call.known.includes(id));
+  if (!call.answeredAt) {
+    return call.rangFor.length > 0 ? { seconds: null, missedBy } : null;
+  }
   const lasted = now.getTime() - call.answeredAt.getTime();
-  return { seconds: Math.max(1, Math.round(lasted / 1000)) };
+  return { seconds: Math.max(1, Math.round(lasted / 1000)), missedBy };
 }
 
 /** What a note says: "Missed call", "Call, 48 sec", "Call, 12 min" or "Call, 1 hr 5 min". */
-export function noteWords({ seconds }: CallNote): string {
+export function noteWords({ seconds }: Pick<CallNote, 'seconds'>): string {
   if (seconds === null) return 'Missed call';
   if (seconds < 60) return `Call, ${seconds} sec`;
   const minutes = Math.round(seconds / 60);

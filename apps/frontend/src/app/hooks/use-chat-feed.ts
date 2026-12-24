@@ -5,7 +5,7 @@ import type { OnChatAddedSubscription } from '../../lib/__generated__/graphql';
 import type { TypingEvent } from '../../lib/typing';
 import { recordChat, recordMessage } from '../data/chats';
 import { received } from '../data/outbox';
-import type { ArrivedMessage } from './use-alerts';
+import type { useAlerts } from './use-alerts';
 
 // Selects a whole chat-list row, so a chat the list hasn't seen can join it.
 const MESSAGE_RECEIVED_SUBSCRIPTION = gql(`
@@ -29,7 +29,7 @@ const MESSAGE_RECEIVED_SUBSCRIPTION = gql(`
         url
       }
       call {
-        seconds
+        missed
       }
       createdAt
       sender {
@@ -190,7 +190,7 @@ export function useChatFeed(handlers: {
   viewerId: string;
   /** Whether the viewer is reading a chat now: on screen at its newest, on a page they see. */
   isReading: (chatId: string) => boolean;
-  onMessage: (message: ArrivedMessage) => void;
+  onMessage: ReturnType<typeof useAlerts>['alert'];
   onChatAdded: (event: AddedChat) => void;
   onTyping: (event: TypingEvent) => void;
 }) {

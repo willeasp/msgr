@@ -71,6 +71,8 @@ model Message {
   soundFrames   Int?        @db.SmallInt
   /// Set for the note a call leaves, alone: its seconds, 0 when nobody answered; see domain/call.ts.
   callSeconds   Int?
+  /// Whom that call rang for in vain; null, which reads as nobody, on every other message.
+  callMissedBy  String[]
   senderId      String
   sender        User        @relation(fields: [senderId], references: [id], onDelete: Cascade)
   chatId        String

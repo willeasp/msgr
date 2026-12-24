@@ -163,14 +163,27 @@ describe('ringing out', () => {
 describe('the note a call leaves', () => {
   it('says how long it lasted from when it was answered', () => {
     const call = join(start(direct), bob, 5);
-    expect(callNote(call, at(65))).toEqual({ seconds: 60 });
+    expect(callNote(call, at(65))).toEqual({ seconds: 60, missedBy: [] });
     // Never nothing: an answered call isn't a missed one.
-    expect(callNote(call, at(5))).toEqual({ seconds: 1 });
+    expect(callNote(call, at(5))).toMatchObject({ seconds: 1 });
   });
 
   it('says it was missed when nobody answered', () => {
-    expect(callNote(start(direct), at(45))).toEqual({ seconds: null });
-    expect(callNote(start(group), at(45))).toEqual({ seconds: null });
+    expect(callNote(start(direct), at(45))).toEqual({
+      seconds: null,
+      missedBy: [bob],
+    });
+    expect(callNote(start(group), at(45))).toEqual({
+      seconds: null,
+      missedBy: [bob, cyd],
+    });
+  });
+
+  it('says who missed it: whoever it rang for that neither answered nor turned it down', () => {
+    const answered = join(start(group), bob);
+    expect(callNote(stopRinging(answered), at(65))?.missedBy).toEqual([cyd]);
+    expect(callNote(declineCall(answered, cyd), at(65))?.missedBy).toEqual([]);
+    expect(callNote(join(start(channel), bob), at(65))?.missedBy).toEqual([]);
   });
 
   it('is none for a channel’s that nobody joined: it never rang', () => {

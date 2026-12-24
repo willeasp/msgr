@@ -7,7 +7,7 @@ import { useModals } from '../../sacred/components/page/ModalContext';
 import { ME } from '../data/me';
 import { useAlerts } from '../hooks/use-alerts';
 import { useAppBadge } from '../hooks/use-app-badge';
-import { leaveCall, wasInCall } from '../hooks/use-call';
+import { leaveCall } from '../hooks/use-call';
 import { useChatFeed } from '../hooks/use-chat-feed';
 import { useInstallPrompt } from '../hooks/use-install-prompt';
 import { useMediaRetry } from '../hooks/use-media';
@@ -153,8 +153,7 @@ function Live({
     onMessage: (message) => {
       // Their message is what they were typing.
       typists.stopped(message.chat.id, message.sender.id);
-      // Nor is it news that the call they were in is over.
-      if (!message.call || !wasInCall(message.chat.id)) alerts.alert(message);
+      alerts.alert(message);
     },
     onChatAdded: alerts.alertChatAdded,
     onTyping: typists.started,

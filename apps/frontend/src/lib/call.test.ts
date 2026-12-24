@@ -97,6 +97,10 @@ function world(network: Network, { direct = true } = {}) {
     readonly played: { seat: number; number: number; at: number }[];
     readonly does: { talks: boolean; sway: number };
     opened: number;
+    /** Has hung up. */
+    gone: boolean;
+    /** How often its ways were looked for anew. */
+    again: number;
   }
   const pages: Page[] = [];
   const bySeat = (seat: number) =>
@@ -134,6 +138,8 @@ function world(network: Network, { direct = true } = {}) {
       played: [],
       does,
       opened: 0,
+      gone: false,
+      again: 0,
     } as unknown as Page;
     pages.push(page);
     const call = createCall(
@@ -149,6 +155,7 @@ function world(network: Network, { direct = true } = {}) {
           page.opened++;
           after(net.ms * 2, () => {
             if (!serving) return events.closed(null);
+            if (page.gone) return events.closed('ended');
             page.line = events;
             if (seat === null || seat !== page.caller.seat) {
               page.caller = { ...page.caller, seat: seats++ };
@@ -176,7 +183,14 @@ function world(network: Network, { direct = true } = {}) {
               const { seat } = page.caller;
               carry(() => carry(() => bySeat(to)?.line?.packet(seat, packet)));
             },
-            close: () => close(page, null),
+            // Hung up: the server doesn't keep their place.
+            close() {
+              if (page.line === events) page.line = null;
+              page.gone = true;
+            },
+            drop() {
+              if (page.line === events) page.line = null;
+            },
           };
         },
         openWay: (offers, _stun, events) => {
@@ -197,7 +211,7 @@ function world(network: Network, { direct = true } = {}) {
               carry(() => deliver?.(packet));
               return true;
             },
-            again: () => undefined,
+            again: () => void page.again++,
             close: () => undefined,
           };
         },
@@ -443,6 +457,8 @@ describe('a call', () => {
     expect(ada.call.state().connected).toBe(true);
     expect(ada.caller.seat).toBe(seat);
     expect(freeze(bob, seat, from, net.now())).toBeLessThan(500);
+    // What they said meanwhile of how to meet never got there.
+    expect(ada.again).toBe(1);
   });
 
   it('gives up once it has had no line for long, and says so', () => {

@@ -2,6 +2,7 @@ import { useApolloClient } from '@apollo/client/react';
 import { RING_MS } from '@msgr/media';
 import { useEffect, useState } from 'react';
 import { ringingIn } from '../../lib/chat-list';
+import { stopNotifyingOfCall } from '../browser/service-worker';
 import { GET_CHATS } from '../data/chats';
 
 /** A call ringing for the viewer. */
@@ -19,7 +20,8 @@ export interface Ringing {
  * feed brings each as it begins, and stops it as it's answered, declined or
  * given up on, on whichever device. A watch on the cache, as the badge's is,
  * so a message arriving renders nothing here. One the server never says has
- * stopped (the network went meanwhile) stops by itself.
+ * stopped (the network went meanwhile) stops by itself. As it stops, so
+ * does its notification.
  */
 export function useRinging(): Ringing | null {
   const client = useApolloClient();
@@ -55,7 +57,11 @@ export function useRinging(): Ringing | null {
   useEffect(() => {
     if (!ringing) return;
     const timer = setTimeout(() => setRinging(null), RING_MS + 2000);
-    return () => clearTimeout(timer);
+    return () => {
+      clearTimeout(timer);
+      // Left up, it only says so a little longer: the worker takes it away.
+      stopNotifyingOfCall(ringing.chatId).catch(() => undefined);
+    };
   }, [ringing]);
 
   return ringing;

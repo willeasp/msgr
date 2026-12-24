@@ -54,7 +54,7 @@ const SEND_MESSAGE = gql(`
         url
       }
       call {
-        seconds
+        missed
       }
       createdAt
       sender {

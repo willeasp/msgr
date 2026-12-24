@@ -1300,10 +1300,10 @@ describe('calls', () => {
   });
 
   it('leave a note in the history, in words for whoever knows nothing of calls', async () => {
-    const { app, ada, direct } = await world();
+    const { app, ada, grace, direct } = await world();
     for (const seconds of [null, 725]) {
       await app.deps.repositories.messages.append({
-        ...callBody({ seconds }),
+        ...callBody({ seconds, missedBy: seconds ? [] : [grace.id] }),
         chatId: direct.id,
         senderId: ada.id,
         createdAt: app.deps.clock(),
@@ -1311,12 +1311,20 @@ describe('calls', () => {
     }
     const { data } = await execute(
       app,
-      `query ($id: ID!) { messages(chatId: $id) { content call { seconds } picture { width } } }`,
-      { as: ada, variables: { id: direct.id } }
+      `query ($id: ID!) { messages(chatId: $id) { content call { seconds missed } picture { width } } }`,
+      { as: grace, variables: { id: direct.id } }
     );
     expect(data?.['messages']).toEqual([
-      { content: 'Missed call', call: { seconds: null }, picture: null },
-      { content: 'Call, 12 min', call: { seconds: 725 }, picture: null },
+      {
+        content: 'Missed call',
+        call: { seconds: null, missed: true },
+        picture: null,
+      },
+      {
+        content: 'Call, 12 min',
+        call: { seconds: 725, missed: false },
+        picture: null,
+      },
     ]);
   });
 

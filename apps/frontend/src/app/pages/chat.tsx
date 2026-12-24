@@ -53,7 +53,12 @@ export function Chat() {
   const isChannel = chatData?.chat?.kind === ChatKind.Channel;
   const addPeople =
     chatId && isChannel ? () => open(AddPeopleDialog, { chatId }) : undefined;
-  const call = chatId ? () => open(CallDialog, { chatId }) : undefined;
+  // There's nobody to call in a chat with oneself.
+  const alone = chatData?.chat?.counterpart?.id === viewer.id;
+  const call =
+    chatData?.chat && chatId && !alone
+      ? () => open(CallDialog, { chatId })
+      : undefined;
   const closeChat = () => navigate('/');
   const leaveOpenChannel =
     chatId && isChannel

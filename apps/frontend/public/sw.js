@@ -115,6 +115,7 @@ async function fromShell(key, request) {
 self.addEventListener('push', (event) => {
   // Show every push: iOS takes away the subscription of a site whose pushes show nothing.
   const { title, body, chatId, unread, ringsFor } = event.data.json();
+  const ringsUntil = ringsFor && Date.now() + ringsFor * 1000;
   event.waitUntil(
     Promise.all([
       self.registration.showNotification(title, {
@@ -125,12 +126,25 @@ self.addEventListener('push', (event) => {
         requireInteraction: !!ringsFor,
         ...(ringsFor && { vibrate: [600, 300, 600, 300, 600] }),
         icon: '/icon-192.png',
-        data: { chatId },
+        data: { chatId, ringsUntil },
       }),
       badge(unread),
+      ringsUntil && stopRinging(chatId, ringsUntil),
     ])
   );
 });
+
+/**
+ * Takes a call's notification away once it no longer rings, if no page was
+ * open to do it sooner and nothing newer in its chat has taken its place.
+ */
+async function stopRinging(chatId, ringsUntil) {
+  await new Promise((done) => setTimeout(done, ringsUntil - Date.now()));
+  const shown = await self.registration.getNotifications({ tag: chatId });
+  for (const notification of shown) {
+    if (notification.data?.ringsUntil === ringsUntil) notification.close();
+  }
+}
 
 /** The app icon's number: how many messages wait unread, as the server counts them. */
 async function badge(unread) {

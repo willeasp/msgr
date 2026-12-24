@@ -14,6 +14,7 @@ import type { Invite, InviteCode } from '../domain/invite.js';
 import {
   mediaPartOf,
   callBody,
+  isNewsTo,
   MessageBody,
   MessageId,
   type Message,
@@ -81,12 +82,12 @@ export function createInMemoryRepositories(): {
   const places = new Map<string, Message>();
   const placeKey = (readerId: UserId, chatId: ChatId) =>
     `${readerId} ${chatId}`;
-  /** What others sent in a chat after the last message `readerId` read or sent there. */
+  /** What's news to `readerId` in a chat after the last message they read or sent there. */
   const unreadIn = (chatId: ChatId, readerId: UserId) => {
     const inChat = messages.filter((message) => message.chatId === chatId);
     const seen = [
       places.get(placeKey(readerId, chatId)),
-      ...inChat.filter((message) => message.senderId === readerId),
+      ...inChat.filter(({ senderId, call }) => senderId === readerId && !call),
     ].reduce<Message | undefined>(
       (latest, message) =>
         !latest || (message && isBefore(latest, message)) ? message : latest,
@@ -96,7 +97,7 @@ export function createInMemoryRepositories(): {
       UNREAD_LIMIT,
       inChat.filter(
         (message) =>
-          message.senderId !== readerId && (!seen || isBefore(seen, message))
+          isNewsTo(message, readerId) && (!seen || isBefore(seen, message))
       ).length
     );
   };

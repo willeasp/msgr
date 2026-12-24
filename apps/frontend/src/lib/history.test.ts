@@ -53,6 +53,15 @@ describe('arrivedSince', () => {
     expect(arrivedSince(history, 'd', 'me')).toBe(0);
   });
 
+  it('counts the note of a call only if they missed it', () => {
+    const note = (id: string, missed: boolean) => ({
+      ...message(id, 'ada'),
+      call: { missed },
+    });
+    const calls = [...history, note('e', false), note('f', true)];
+    expect(arrivedSince(calls, 'd', 'me')).toBe(1);
+  });
+
   it('counts nothing once the one seen is no longer held', () => {
     expect(arrivedSince(history, 'gone', 'me')).toBe(0);
   });

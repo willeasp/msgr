@@ -97,7 +97,7 @@ What a call does for someone who hasn't answered, declined or missed it: on ever
 _Avoid_: Inviting, dialling
 
 **Note**:
-What a call leaves in its chat's history once it's over, as a message from whoever started it: how long it was, or that it was missed.
+What a call leaves in its chat's history once it's over, as a message from whoever started it: how long it was, or that it was missed. It's news, unread and notified of, only to whoever missed the call: it rang for them, and they neither joined it nor declined it.
 _Avoid_: Call log, record
 
 **Light**:
@@ -120,7 +120,7 @@ That a participant other than its sender has read a message, and when they first
 _Avoid_: Seen, read receipt (in code)
 
 **Unread**:
-How many messages others sent to a chat after the last one the viewer read or sent there: sending a message reads everything before it, and joining a chat starts you just before its newest. Counted up to 100. The chat list shows each chat's, and the app's badge shows them all together.
+How many messages others sent to a chat after the last one the viewer read or sent there: sending a message reads everything before it, and joining a chat starts you just before its newest. A call's note counts only for whoever missed the call, and having called reads nothing. Counted up to 100. The chat list shows each chat's, and the app's badge shows them all together.
 _Avoid_: New (that's the history's button, New messages), badge count (in code)
 
 **Get Info**:

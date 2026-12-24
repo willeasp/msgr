@@ -1,6 +1,8 @@
 -- The note a call leaves in its chat: how many seconds it lasted, or 0 when
--- nobody answered. It says nothing else: neither words nor anything attached.
-ALTER TABLE "Message" ADD COLUMN "callSeconds" INTEGER;
+-- nobody answered, and whom it rang for in vain. It says nothing else:
+-- neither words nor anything attached.
+ALTER TABLE "Message" ADD COLUMN "callSeconds" INTEGER,
+ADD COLUMN "callMissedBy" TEXT[];
 
 ALTER TABLE "Message" DROP CONSTRAINT "Message_body_check";
 
@@ -9,6 +11,7 @@ ALTER TABLE "Message" ADD CONSTRAINT "Message_body_check" CHECK (
   AND num_nonnulls("picture", "movie", "sound") <= 1
   AND ("callSeconds" IS NULL OR num_nonnulls("content", "picture", "movie", "sound") = 0)
   AND "callSeconds" >= 0
+  AND ("callSeconds" IS NOT NULL OR COALESCE(cardinality("callMissedBy"), 0) = 0)
   AND num_nonnulls("picture", "pictureWidth", "pictureHeight") IN (0, 3)
   AND "pictureWidth" BETWEEN 1 AND 320
   AND "pictureHeight" BETWEEN 1 AND 320
