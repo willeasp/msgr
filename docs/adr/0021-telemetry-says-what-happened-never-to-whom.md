@@ -54,7 +54,8 @@ people write, or who they are.
 - The database isn't measured on a timer, as it sleeps when nobody asks it
   anything, and asking every minute would use up its free hours. Its size stays
   on the admin page.
-- What the live feed looks up for its events is timed but not traced.
+- What the live feed looks up for its events, and what goes on once a request is
+  answered (a push, a call's note), is timed but not traced.
 - What happens in browsers isn't measured: a crash of the page there is still
   only known if someone says so.
 - What's measured in a process's last minute is lost if the host kills it (out

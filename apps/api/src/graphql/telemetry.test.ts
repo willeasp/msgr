@@ -1,8 +1,12 @@
 import { SpanStatusCode } from '@opentelemetry/api';
+import { CALL_VERSION } from '@msgr/media';
+import { once } from 'node:events';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
+import { WebSocket } from 'ws';
+import type { Call } from '../domain/call.js';
 import type { User } from '../domain/user.js';
 import { tracedRepositories } from '../infrastructure/traced.js';
-import { createTestApp, testConfig } from '../testing/harness.js';
+import { APP_ORIGIN, createTestApp, testConfig } from '../testing/harness.js';
 import { recordTelemetry } from '../testing/telemetry.js';
 import { startServer, type Server } from './server.js';
 
@@ -190,6 +194,26 @@ describe('what the server measures', () => {
       attributes: { operation: 'unknown', outcome: 'INTERNAL_SERVER_ERROR' },
       value: 1,
     });
+  });
+
+  it('counts the apps open and the people in calls, never which', async () => {
+    const chat = await app.fixtures.groupChat('Surprise party', [ada]);
+    await app.services().calls.start(ada, chat.id);
+    const { id } = app.services().calls.on(chat) as Call;
+    const site = server.url.replace(/^http/, 'ws').replace(/\/graphql$/, '');
+    const headers = { cookie, origin: APP_ORIGIN };
+    const sockets = [
+      new WebSocket(`${site}/graphql`, 'graphql-transport-ws', { headers }),
+      new WebSocket(`${site}/calls/${id}?version=${CALL_VERSION}`, { headers }),
+    ];
+    await Promise.all(sockets.map((socket) => once(socket, 'open')));
+
+    expect(await telemetry.metric('msgr.sockets')).toEqual([
+      { attributes: { kind: 'feed' }, value: 1 },
+      { attributes: { kind: 'call' }, value: 1 },
+    ]);
+    expect(await telemetry.everything()).not.toContain(id);
+    for (const socket of sockets) socket.close();
   });
 
   it("names an address by its route, never by what's in it", async () => {

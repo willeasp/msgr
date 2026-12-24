@@ -55,7 +55,7 @@ export function serveCalls(
   tokenOf: (request: IncomingMessage) => string | undefined,
   isOurs: (request: IncomingMessage) => boolean
 ): Upgrade {
-  const sockets = socketServer(MAX_SAID);
+  const sockets = socketServer('call', MAX_SAID);
 
   async function admit(
     request: IncomingMessage,

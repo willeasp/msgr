@@ -218,7 +218,8 @@ mustn't be in any of it (`graphql/telemetry.test.ts`).
   one meant for someone else. Msgr doesn't tell the person why; they find
   themselves signed out, and their old password no longer works.
 - **Grafana sees how busy Msgr is**, when telemetry is on: how many requests of
-  each kind and when, how many have the app open, and the words of errors.
+  each kind and when, how many have the app open or are in a call, and the words
+  of errors.
 - **No account deletion** yet.
 
 ## Running it safely

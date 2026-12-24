@@ -18,7 +18,7 @@ export function traced<T extends AsyncPort<T>>(name: string, port: T): T {
   const tracer = trace.getTracer('msgr');
   const duration = metrics
     .getMeter('msgr')
-    .createHistogram('msgr.call.duration', {
+    .createHistogram('msgr.port.duration', {
       description: 'Calls to the database, GIPHY, push services and the like',
       unit: 's',
     });
@@ -26,9 +26,10 @@ export function traced<T extends AsyncPort<T>>(name: string, port: T): T {
   const timed =
     (operation: string, call: (...args: unknown[]) => Promise<unknown>) =>
     async (...args: unknown[]) => {
-      // Only as part of a request: what the live feed looks up for each of
-      // its events would each be a trace of its own.
-      const span = trace.getActiveSpan()
+      // Only as part of a request still being answered. What the live feed
+      // looks up for each of its events would be a trace of its own, and a
+      // call's note would have the request that started the call last as long.
+      const span = trace.getActiveSpan()?.isRecording()
         ? tracer.startSpan(`${name}.${operation}`)
         : null;
       const within = span

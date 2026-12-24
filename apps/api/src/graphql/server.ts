@@ -35,11 +35,7 @@ import { oneThingPerMutation } from './one-thing-per-mutation.js';
 import { resolvers } from './resolvers.js';
 import { keepableText } from './scalars.js';
 import { typeDefs } from './schema.js';
-import {
-  measureOperations,
-  measureSockets,
-  traceRequests,
-} from './telemetry.js';
+import { measureOperations, traceRequests } from './telemetry.js';
 import { isDeaf, serveUpgrades, socketServer } from './upgrades.js';
 
 export const schema = makeExecutableSchema({
@@ -122,8 +118,7 @@ export async function startServer(
   });
 
   // Sockets carry subscriptions, a few hundred bytes; messages go over HTTP.
-  const feeds = socketServer(64 * 1024);
-  measureSockets(() => feeds.clients.size);
+  const feeds = socketServer('feed', 64 * 1024);
   const subscriptions = useServer(
     {
       schema,

@@ -5,6 +5,7 @@ import {
 } from 'node:http';
 import type { Duplex } from 'node:stream';
 import { WebSocketServer, type WebSocket } from 'ws';
+import { measureSockets, type SocketKind } from './telemetry.js';
 
 /*
  * Sockets, before they are: each asks for its address over HTTP, and is
@@ -55,14 +56,18 @@ export function mind(
   });
 }
 
-/** Makes the sockets one of `serveUpgrades`' takers serves, each minded from its `connection`. */
-export function socketServer(maxPayload: number): WebSocketServer {
+/** Makes the sockets one of `serveUpgrades`' takers serves, counted, and each minded from its `connection`. */
+export function socketServer(
+  kind: SocketKind,
+  maxPayload: number
+): WebSocketServer {
   // Left to itself, the library answers every ping, read or not.
   const server = new WebSocketServer({
     noServer: true,
     autoPong: false,
     maxPayload,
   });
+  measureSockets(kind, () => server.clients.size);
   return server.on('connection', mind);
 }
 

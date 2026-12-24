@@ -22,7 +22,7 @@ describe('traced', () => {
     expect(await giphy.search('busy')).toEqual(err(unavailable('GIPHY', true)));
     await expect(giphy.file('a-secret')).rejects.toThrow('Lost a-secret');
 
-    expect(await telemetry.metric('msgr.call.duration')).toMatchObject([
+    expect(await telemetry.metric('msgr.port.duration')).toMatchObject([
       { attributes: { port: 'giphy', operation: 'search' }, value: 1 },
       {
         attributes: {
@@ -46,15 +46,17 @@ describe('traced', () => {
     expect(sent).not.toContain('a-secret');
   });
 
-  it("is a span of the request it's part of, and none outside one", async () => {
+  it("is a span of the request it's part of, and none outside one or once it's answered", async () => {
     expect(await telemetry.spans()).toEqual([]);
 
     await trace.getTracer('test').startActiveSpan('request', async (parent) => {
       await giphy.search('cats');
       parent.end();
+      await giphy.search('dogs');
     });
 
-    const [search, parent] = await telemetry.spans();
+    const [search, parent, ...later] = await telemetry.spans();
+    expect(later).toEqual([]);
     expect(search?.name).toBe('giphy.search');
     expect(search?.parentSpanContext?.spanId).toBe(
       parent?.spanContext().spanId

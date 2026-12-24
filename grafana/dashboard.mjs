@@ -26,7 +26,7 @@ const GREEN = '#0aac23';
 const WARNING = '#fbb315';
 const CRITICAL = '#dc3c3d';
 
-const PORT_CALLS = 'msgr_call_duration_seconds';
+const PORT_CALLS = 'msgr_port_duration_seconds';
 const operations = (labels) => ours('msgr_operations_total', labels);
 /** Over the whole time shown. */
 const total = (series, by) => counted(series, { window: '$__range', by });
@@ -146,7 +146,8 @@ export function dashboard({ prometheus, loki, tempo }) {
             `count(${ours('process_uptime_seconds')}) or vector(0)`,
             'Server'
           ),
-          now(`sum(${ours('msgr_sockets')})`, 'Apps open'),
+          now(`sum(${ours('msgr_sockets', ',kind="feed"')})`, 'Apps open'),
+          now(`sum(${ours('msgr_sockets', ',kind="call"')})`, 'In calls'),
           now(memoryUsed, 'Memory'),
           now(`max(${ours('process_uptime_seconds')})`, 'Up for'),
         ],
