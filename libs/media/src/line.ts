@@ -71,8 +71,8 @@ export type CallSignal =
       /** Seconds since someone answered; null while nobody has. */
       readonly seconds: number | null;
     }
-  /** What another page has to say about the way between the two: only they know what it means. */
-  | { readonly type: 'from'; readonly seat: number; readonly said: unknown }
+  /** What another page has to say about the way between the two. */
+  | { readonly type: 'from'; readonly seat: number; readonly said: string }
   /** Said every so often, and answered with one: a line where it isn't is dead. */
   | { readonly type: 'beat' };
 
@@ -84,7 +84,8 @@ export const BEAT_MS = 5000;
 
 /** What a page says. */
 export type CallSaid =
-  | { readonly type: 'to'; readonly seat: number; readonly said: unknown }
+  /** To another, about the way between the two: text of their own, which the server passes on unread. */
+  | { readonly type: 'to'; readonly seat: number; readonly said: string }
   | ({ readonly type: 'showing' } & Showing)
   | { readonly type: 'beat' };
 

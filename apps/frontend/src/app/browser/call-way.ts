@@ -30,6 +30,7 @@ export const openWay: CallPorts['openWay'] = (
 ) => {
   // Not every browser has it: iOS in Lockdown Mode doesn't.
   if (typeof RTCPeerConnection === 'undefined') return NO_WAY;
+  const tell = (said: Said) => say(JSON.stringify(said));
   const peer = new RTCPeerConnection({
     iceServers: stun ? [{ urls: stun }] : [],
   });
@@ -61,17 +62,17 @@ export const openWay: CallPorts['openWay'] = (
     then(async () => {
       await peer.setLocalDescription(await peer.createOffer({ iceRestart }));
       const description = peer.localDescription;
-      if (description) say({ description, round: ++round });
+      if (description) tell({ description, round: ++round });
     });
   const again = () => {
     clearTimeout(broken);
     broken = undefined;
     if (offers) offer(true);
-    else say({ again: true });
+    else tell({ again: true });
   };
 
   peer.onicecandidate = ({ candidate }) => {
-    if (candidate) say({ candidate: candidate.toJSON() });
+    if (candidate) tell({ candidate: candidate.toJSON() });
   };
   peer.oniceconnectionstatechange = () => {
     const { iceConnectionState: state } = peer;
@@ -87,7 +88,8 @@ export const openWay: CallPorts['openWay'] = (
   return {
     hear: (said) =>
       then(async () => {
-        const { description, candidate, again: asked, ...of } = said as Said;
+        const words = JSON.parse(said) as Said;
+        const { description, candidate, again: asked, ...of } = words;
         if (asked && offers) return offer(true);
         if (description) {
           if (offers && of.round !== round) return;
@@ -97,7 +99,7 @@ export const openWay: CallPorts['openWay'] = (
           if (description.type !== 'offer') return;
           await peer.setLocalDescription();
           const answer = peer.localDescription;
-          if (answer) say({ description: answer, round: of.round });
+          if (answer) tell({ description: answer, round: of.round });
         } else if (candidate) {
           if (peer.remoteDescription) await peer.addIceCandidate(candidate);
           else early.push(candidate);

@@ -107,8 +107,7 @@ export function serveCalls(
       if (place) place.hangUp();
       else line.close('missing');
     });
-    socket.on('message', (data: RawData, isBinary) => {
-      const bytes = data as Buffer;
+    const heard = (bytes: Buffer, isBinary: boolean) => {
       const cost = bytes.length + (isBinary ? EACH_PACKET : EACH_SAID);
       if (!place || !allowed(cost)) return;
       if (isBinary) {
@@ -123,6 +122,16 @@ export function serveCalls(
       if (said?.type === 'to') place.tell(said.seat, said.said);
       else if (said?.type === 'showing') place.show(said);
       else if (said) place.beat();
+    };
+    socket.on('message', (data: RawData, isBinary) => {
+      // A defect here is this line's alone: thrown on, it would end the
+      // process, and with it every other call and feed.
+      try {
+        heard(data as Buffer, isBinary);
+      } catch (error) {
+        console.error('A line failed', error);
+        socket.terminate();
+      }
     });
     socket.on('close', (code) => {
       forget();

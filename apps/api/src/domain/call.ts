@@ -166,7 +166,7 @@ export const CallSaid = {
           : null;
       case 'to': {
         const to = Seat.parse(seat);
-        return to !== null && said !== undefined
+        return to !== null && typeof said === 'string'
           ? { type, seat: to, said }
           : null;
       }

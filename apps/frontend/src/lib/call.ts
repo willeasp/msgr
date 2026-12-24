@@ -60,7 +60,7 @@ export interface LineEvents {
 /** A way straight to another page (browser/call-way.ts). */
 export interface Way {
   /** What the other page said of it. */
-  hear(said: unknown): void;
+  hear(said: string): void;
   /** False while it isn't open. */
   send(packet: Uint8Array<ArrayBuffer>): boolean;
   /** Looks for a way anew, unless there's one: the network may have changed, or what was said of it been lost. */
@@ -69,7 +69,7 @@ export interface Way {
 }
 export interface WayEvents {
   /** For the other page, to find each other by. */
-  say(said: unknown): void;
+  say(said: string): void;
   packet(bytes: Uint8Array): void;
 }
 

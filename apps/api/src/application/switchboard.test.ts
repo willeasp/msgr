@@ -290,11 +290,11 @@ describe('the switchboard', () => {
     await start(direct, ada);
     const [hers, his] = [join(direct, ada), join(direct, bob)];
 
-    hers.place.tell(his.seat, { offer: 1 });
+    hers.place.tell(his.seat, 'an offer');
     expect(his.last('from')).toEqual({
       type: 'from',
       seat: hers.seat,
-      said: { offer: 1 },
+      said: 'an offer',
     });
     expect(hers.last('from')).toBeUndefined();
 

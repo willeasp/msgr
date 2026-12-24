@@ -17,8 +17,12 @@ export type Upgrade = (
   head: Buffer
 ) => boolean;
 
-/** Answers an upgrade as HTTP would, with no socket. */
+/**
+ * Answers an upgrade as HTTP would, with no socket, and lets go of it: whoever
+ * asked may never close their end.
+ */
 export function refuse(stream: Duplex, status: number): void {
+  stream.once('finish', () => stream.destroy());
   stream.end(
     `HTTP/1.1 ${status} ${STATUS_CODES[status]}\r\nConnection: close\r\n\r\n`
   );

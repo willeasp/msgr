@@ -213,7 +213,7 @@ describe('what a note says', () => {
 
 describe('what comes up a line', () => {
   it('is something to another page, how they show themselves, or a beat', () => {
-    const to = { type: 'to', seat: 3, said: { any: 'thing' } };
+    const to = { type: 'to', seat: 3, said: 'anything' };
     const showing = { type: 'showing', muted: true, camera: false };
     expect(CallSaid.parse({ ...to, more: 1 })).toEqual(to);
     expect(CallSaid.parse({ ...showing, more: 1 })).toEqual(showing);
@@ -227,8 +227,9 @@ describe('what comes up a line', () => {
       'beat',
       [],
       { type: 'welcome', seat: 1 },
-      { type: 'to', seat: 256, said: 1 },
-      { type: 'to', seat: '1', said: 1 },
+      { type: 'to', seat: 256, said: '' },
+      { type: 'to', seat: '1', said: '' },
+      { type: 'to', seat: 1, said: { any: 'thing' } },
       { type: 'to', seat: 1 },
       { type: 'showing', muted: 1, camera: false },
     ]) {

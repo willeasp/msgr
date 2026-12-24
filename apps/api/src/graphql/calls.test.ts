@@ -107,10 +107,10 @@ describe('a line to a call', () => {
 
     hers.socket.send(Uint8Array.of(him, 1, 2, 3));
     expect(await his.packet()).toEqual([her, 1, 2, 3]);
-    his.say({ type: 'to', seat: her, said: { ice: 1 } });
+    his.say({ type: 'to', seat: her, said: '{"ice":1}' });
     expect(await hers.signal('from')).toMatchObject({
       seat: him,
-      said: { ice: 1 },
+      said: '{"ice":1}',
     });
     his.say({ type: 'showing', muted: false, camera: true });
     let people = await hers.signal('people');
@@ -129,6 +129,9 @@ describe('a line to a call', () => {
     hers.socket.send(new Uint8Array(0));
     hers.socket.send(Uint8Array.of(him, 1));
     hers.socket.send(new Uint8Array(MAX_PACKET + 2).fill(him));
+    // Nested deeper than anything could be written out again.
+    const deep = '['.repeat(7000) + ']'.repeat(7000);
+    hers.socket.send(`{"type":"to","seat":${him},"said":${deep}}`);
     hers.socket.send(Uint8Array.of(him, 4, 2));
     expect(await his.packet()).toEqual([her, 4, 2]);
 
@@ -205,6 +208,30 @@ describe('a line to a call', () => {
     }
     // An error nobody heard would have failed the run, and ended the process.
     expect(app.services().calls.on(chat)).toBeNull();
+  });
+
+  it('loses only the line whose words it fails at, never the server', async () => {
+    const { hers, his, her, him } = await both();
+    await hers.signal('people');
+    const logged = vi.spyOn(console, 'error').mockReturnValue();
+    const send = vi.spyOn(WebSocket.prototype, 'send');
+    hers.say({ type: 'to', seat: him, said: 'hello' });
+    // Hers has gone; the next to be sent is the server's, to him.
+    send.mockImplementationOnce(() => {
+      throw new Error('a defect');
+    });
+    expect((await hers.closed).code).toBe(1006);
+    expect(logged).toHaveBeenCalledOnce();
+    vi.restoreAllMocks();
+
+    const back = await open(ada, {
+      query: `version=${CALL_VERSION}&seat=${her}`,
+    });
+    await back.signal('welcome');
+    back.say({ type: 'to', seat: him, said: 'hello again' });
+    expect((await his.signal('from')).said).toBe('hello again');
+    his.socket.close(1000);
+    await back.closed;
   });
 
   it('gives a page that lost its line its seat back', async () => {

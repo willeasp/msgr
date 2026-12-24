@@ -55,7 +55,7 @@ export interface Line {
 /** What comes up a line, from whoever's it is. Once it's no longer theirs, nothing. */
 export interface Place {
   /** To the page in `seat`, about the way between them. */
-  tell(seat: Seat, said: unknown): void;
+  tell(seat: Seat, said: string): void;
   /** A packet for the page in `seat`. */
   pass(seat: Seat, packet: Uint8Array): void;
   show(showing: Showing): void;

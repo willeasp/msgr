@@ -12,6 +12,12 @@ import {
 import { describe, expect, it } from 'vitest';
 import { createCall, type LineEvents, type OnCall, type Whose } from './call';
 
+/** What two ways say to each other to meet: whose they are. */
+interface Words {
+  readonly hello?: number;
+  readonly back?: number;
+}
+
 /** How a network treats packets: how long they take, how much that varies, and the share lost. */
 interface Network {
   readonly ms: number;
@@ -193,15 +199,16 @@ function world(network: Network, { direct = true } = {}) {
         },
         openWay: (offers, _stun, events) => {
           // Its other end is whichever page says the word back.
-          if (offers) after(300, () => events.say({ hello: page.caller.seat }));
+          const tell = (words: Words) => events.say(JSON.stringify(words));
+          if (offers) after(300, () => tell({ hello: page.caller.seat }));
           let to: Page | undefined;
           return {
             hear(said) {
-              const { hello, back } = said as { hello?: number; back?: number };
+              const { hello, back } = JSON.parse(said) as Words;
               to = bySeat(hello ?? back ?? -1) || undefined;
               // What they send this way comes here.
               to?.ways.set(page.caller.seat, events.packet);
-              if (hello !== undefined) events.say({ back: page.caller.seat });
+              if (hello !== undefined) tell({ back: page.caller.seat });
             },
             send(packet) {
               if (!to || !straight) return false;
