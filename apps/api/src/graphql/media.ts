@@ -7,16 +7,19 @@ import {
 } from 'express';
 import type { Dependencies } from '../application/ports.js';
 import type { NotFound } from '../domain/errors.js';
-import type { MediaPart, Message, MessageId } from '../domain/message.js';
-import type { MovieSize } from '../domain/movie.js';
+import {
+  isMediaPart,
+  type MediaPart,
+  type MediaSize,
+} from '../domain/media.js';
+import type { Message, MessageId } from '../domain/message.js';
 import {
   pictureVersion,
   type Picture,
   type PictureSize,
 } from '../domain/picture.js';
 import type { Result } from '../domain/result.js';
-import type { SoundLength } from '../domain/sound.js';
-import { MAX_UPLOAD_BYTES, type RawUpload } from '../domain/upload.js';
+import { MAX_UPLOAD_BYTES } from '../domain/upload.js';
 import type { User, UserId } from '../domain/user.js';
 import { createContext, noCookie } from './context.js';
 
@@ -46,32 +49,28 @@ interface AvatarOf {
 export type MediaSource = MessagePart<MediaPart> | AvatarOf;
 
 /** As the schema serves them: their size, and where their bytes are. */
+type Served<P extends MediaPart> = Extract<MediaSize, { readonly part: P }> & {
+  readonly source: MessagePart<P>;
+};
 export type ServedPicture = PictureSize & {
   readonly source: MessagePart<'picture'> | AvatarOf;
 };
-export type ServedMovie = MovieSize & { readonly source: MessagePart<'movie'> };
-export type ServedSound = SoundLength & {
-  readonly source: MessagePart<'sound'>;
-};
+export type ServedMovie = Served<'movie'>;
+export type ServedSound = Served<'sound'>;
 
-/** What a message holds, each with its size and where its bytes are. */
-export const servedParts = ({ id, picture, movie, sound }: Message) => ({
-  picture: picture && {
-    width: picture.width,
-    height: picture.height,
-    source: { kind: 'message', message: id, part: 'picture' } as const,
-  },
-  movie: movie && {
-    width: movie.width,
-    height: movie.height,
-    frames: movie.frames,
-    source: { kind: 'message', message: id, part: 'movie' } as const,
-  },
-  sound: sound && {
-    frames: sound.frames,
-    source: { kind: 'message', message: id, part: 'sound' } as const,
-  },
-});
+const isPart = <P extends MediaPart>(
+  media: MediaSize | null,
+  part: P
+): media is Extract<MediaSize, { readonly part: P }> => media?.part === part;
+
+/** A message's picture, movie or sound, with where its bytes are, if that's what it holds. */
+export const servedPart = <P extends MediaPart>(
+  { id, media }: Message,
+  part: P
+): Served<P> | null =>
+  isPart(media, part)
+    ? { ...media, source: { kind: 'message', message: id, part } }
+    : null;
 
 /** Someone's profile picture, its size its own. */
 export const servedAvatar = ({ id, avatar }: User): ServedPicture | null =>
@@ -176,7 +175,7 @@ const bytesOf = (req: Request, res: Response) =>
   );
 
 /** An upload's size, from its address's query, for the domain to check. */
-function rawUpload(part: MediaPart, query: Request['query']): RawUpload {
+function rawUpload(part: MediaPart, query: Request['query']): MediaSize {
   const number = (name: string) => {
     const value = query[name];
     return typeof value === 'string' && /^\d{1,5}$/.test(value)
@@ -200,9 +199,6 @@ function rawUpload(part: MediaPart, query: Request['query']): RawUpload {
 
 /** What an id looks like here; anything else can't name a thing. */
 const isId = (id: string) => /^[A-Za-z0-9_-]{1,64}$/.test(id);
-
-const isMediaPart = (part: string): part is MediaPart =>
-  part === 'picture' || part === 'movie' || part === 'sound';
 
 function send(res: Response, bytes: Result<Uint8Array, NotFound>): void {
   if (!bytes.ok) return missing(res);

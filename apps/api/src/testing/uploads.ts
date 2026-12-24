@@ -1,8 +1,9 @@
 import { fromBase64 } from '@msgr/media';
 import { randomUUID } from 'node:crypto';
 import type { MessageService } from '../application/message.service.js';
-import type { RawUpload } from '../domain/upload.js';
+import { Media, type MediaSize } from '../domain/media.js';
 import type { User } from '../domain/user.js';
+import { zlibPictureCodec } from '../infrastructure/zlib-picture-codec.js';
 import { expectOk } from './harness.js';
 import { movieBytes } from './movies.js';
 import { pictureInput } from './pictures.js';
@@ -10,7 +11,7 @@ import { soundBytes } from './sounds.js';
 
 /** What a browser puts ahead of its message: which part, its size, and its raw bytes. */
 export interface Put {
-  readonly raw: RawUpload;
+  readonly raw: MediaSize;
   readonly bytes: Uint8Array;
 }
 
@@ -33,6 +34,10 @@ export function soundUpload(...args: Parameters<typeof soundBytes>): Put {
   const { coded, ...length } = soundBytes(...args);
   return { raw: { part: 'sound', ...length }, bytes: coded };
 }
+
+/** What was put, checked, as the server keeps it. */
+export const mediaOf = ({ raw, bytes }: Put): Media =>
+  expectOk(Media.parse(raw, bytes, zlibPictureCodec));
 
 /** Puts a picture, movie or sound, then sends the message that names it, as a browser does. */
 export async function sendUploaded(

@@ -1,10 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { ChatId, type ChannelName, type Chat, type ChatAdded } from './chat.js';
-import type { MovieSize } from './movie.js';
-import type { SoundLength } from './sound.js';
-import type { PictureSize } from './picture.js';
+import { keptMessage } from '../testing/messages.js';
 import { invalidInput } from './errors.js';
-import { MessageId, type Message, type MessageContent } from './message.js';
+import type { MediaSize } from './media.js';
 import {
   chatAddedNotification,
   messageNotification,
@@ -88,16 +86,8 @@ const general: Chat = {
   name: 'general' as ChannelName,
   participantIds: [ada, bob.id],
 };
-const text = (content: string, chat: Chat = direct): Message => ({
-  id: MessageId('m'),
-  chatId: chat.id,
-  senderId: bob.id,
-  content: content as MessageContent,
-  picture: null,
-  movie: null,
-  sound: null,
-  createdAt: new Date(0),
-});
+const text = (content: string, chat: Chat = direct) =>
+  keptMessage({ chat, sender: bob, content });
 
 describe('messageNotification', () => {
   it('names the sender, and where they said it unless it was a direct chat', () => {
@@ -114,63 +104,21 @@ describe('messageNotification', () => {
     );
   });
 
-  it('says a picture was sent, unless it came with text', () => {
-    const picture: PictureSize = { width: 8, height: 8 };
-    const alone: Message = {
-      ...text('x'),
-      content: null,
-      picture,
-      movie: null,
-      sound: null,
-    };
-    expect(messageNotification(alone, bob, direct).body).toBe(
-      'Sent a picture.'
-    );
-    expect(
+  it('says a picture, movie or sound was sent, unless it came with text', () => {
+    const bodyOf = (media: MediaSize, content?: string) =>
       messageNotification(
-        { ...text('look'), picture, movie: null, sound: null },
+        keptMessage({ chat: direct, sender: bob, content, media }),
         bob,
         direct
-      ).body
-    ).toBe('look');
-  });
-
-  it('says a movie was sent, unless it came with text', () => {
-    const movie: MovieSize = { width: 8, height: 8, frames: 2 };
-    const alone: Message = {
-      ...text('x'),
-      content: null,
-      picture: null,
-      movie,
-      sound: null,
-    };
-    expect(messageNotification(alone, bob, direct).body).toBe('Sent a movie.');
-    expect(
-      messageNotification(
-        { ...text('look'), picture: null, movie, sound: null },
-        bob,
-        direct
-      ).body
-    ).toBe('look');
-  });
-
-  it('says a sound was sent, unless it came with text', () => {
-    const sound: SoundLength = { frames: 50 };
-    const alone: Message = {
-      ...text('x'),
-      content: null,
-      picture: null,
-      movie: null,
-      sound,
-    };
-    expect(messageNotification(alone, bob, direct).body).toBe('Sent a sound.');
-    expect(
-      messageNotification(
-        { ...text('listen'), picture: null, movie: null, sound },
-        bob,
-        direct
-      ).body
-    ).toBe('listen');
+      ).body;
+    for (const [media, body] of [
+      [{ part: 'picture', width: 8, height: 8 }, 'Sent a picture.'],
+      [{ part: 'movie', width: 8, height: 8, frames: 2 }, 'Sent a movie.'],
+      [{ part: 'sound', frames: 50 }, 'Sent a sound.'],
+    ] as const) {
+      expect(bodyOf(media)).toBe(body);
+      expect(bodyOf(media, 'look')).toBe('look');
+    }
   });
 
   it('cuts long text to 200 characters without splitting an emoji', () => {

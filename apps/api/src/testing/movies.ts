@@ -1,5 +1,5 @@
 import { byteLength, encodeMovie, frameOf, setPixel } from '@msgr/media';
-import { Movie, type MovieBytes } from '../domain/movie.js';
+import type { MovieBytes } from '../domain/movie.js';
 
 /**
  * A movie as a browser makes it: `width`×`height`, `frames` long, each frame
@@ -21,11 +21,4 @@ export function movieBytes(
     setPixel(frameOf(movie, f), f + ink, 0, true);
   }
   return { width, height, frames, coded: encodeMovie(movie) };
-}
-
-/** The same movie, parsed as the server keeps it. */
-export function exampleMovie(...args: Parameters<typeof movieBytes>) {
-  const parsed = Movie.parse(movieBytes(...args));
-  if (!parsed.ok) throw new Error(parsed.error.reason);
-  return parsed.value;
 }

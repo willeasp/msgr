@@ -1,6 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { blank, frameOf } from '@msgr/media';
 import { fullSize, type Size } from '../../../lib/full-size';
+import type { Attached } from '../../../lib/attached';
 import type { KeptMovie } from '../../../lib/movie-wire';
 import type { KeptPicture } from '../../../lib/picture-wire';
 import { useModals } from '../../../sacred/components/page/ModalContext';
@@ -14,9 +15,10 @@ import { MacWindow } from '../MacWindow';
 import styles from './PictureWindow.module.css';
 
 /** What a picture window shows: a message's picture, or its movie. */
-export type Shown =
-  | { readonly kind: 'picture'; readonly picture: KeptPicture }
-  | { readonly kind: 'movie'; readonly movie: KeptMovie };
+export type Shown = Exclude<
+  Attached<KeptPicture, KeptMovie, never>,
+  { readonly kind: 'sound' }
+>;
 
 /**
  * A message's picture or movie, full screen: in a window of its own on the
