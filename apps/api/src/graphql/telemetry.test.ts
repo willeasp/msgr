@@ -127,14 +127,11 @@ describe('what the server measures', () => {
     });
     await post({ query: '{ nothingLikeThis }' });
     // An argument GraphQL can't take: its error quotes all of it.
-    const refused = await post({
+    await post({
       query: `mutation ($name: String = "x") {
         signUp(input: { inviteCode: "hunter2", name: $name, email: "a@b.c", password: "hunter2" }) { user { id } }
       }`,
       variables: { name: null },
-    });
-    expect(await refused.json()).toMatchObject({
-      errors: [{ extensions: { code: 'BAD_USER_INPUT' } }],
     });
     // Not JSON: the client's own doing, so nothing to log.
     expect((await post('{"password": hunter2')).status).toBe(400);

@@ -85,11 +85,9 @@ export function maskDefect(error: GraphQLError): GraphQLError {
 
 const MISTAKE = { code: 'BAD_USER_INPUT' };
 
-/** What went wrong at bottom: GraphQL wraps an error in ones that say where it was. */
+/** What went wrong: GraphQL wraps an error in one that says where it was. */
 const rootOf = (error: unknown): unknown =>
-  error instanceof GraphQLError && error.originalError
-    ? rootOf(error.originalError)
-    : error;
+  (error instanceof GraphQLError && error.originalError) || error;
 
 /**
  * Whether GraphQL couldn't take a variable or an argument, which it points at,
@@ -99,8 +97,7 @@ const rootOf = (error: unknown): unknown =>
  */
 const isClients = (error: unknown): boolean =>
   error instanceof GraphQLError &&
-  ((error.nodes?.[0] !== undefined && error.nodes[0].kind !== Kind.FIELD) ||
-    isClients(error.originalError));
+  (error.nodes?.[0]?.kind ?? Kind.FIELD) !== Kind.FIELD;
 
 /**
  * The same for whatever fails outside an operation. What the client got wrong

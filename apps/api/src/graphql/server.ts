@@ -130,11 +130,16 @@ export async function startServer(
   const subscriptions = useServer(
     {
       schema,
-      // What only a server says, graphql-ws would log as a failure of ours;
-      // what it can't read, it closes the socket for.
+      // Logged by graphql-ws as failures of ours, unless it can't read them,
+      // which closes the socket: what only a server says, and an id too long
+      // for the reason it gives when one is used twice.
       jsonMessageReviver: (key, value) => {
-        if (key === '' && SERVERS_OWN.has(value?.type)) {
-          throw new Error('Only a server says that');
+        if (
+          key === '' &&
+          (SERVERS_OWN.has(value?.type) ||
+            !/^[\w-]{1,64}$/.test(value?.id ?? '0'))
+        ) {
+          throw new Error('No client says that');
         }
         return value;
       },
@@ -204,8 +209,9 @@ export async function startServer(
     // An answer that can't be sent has nobody to hear it: the client has gone.
     // graphql-ws would log each as ours, and one that left may be owed many.
     const send = socket.send.bind(socket);
-    socket.send = (data: string, sent?: unknown) =>
-      send(data, () => typeof sent === 'function' && sent());
+    Object.assign(socket, {
+      send: (data: string, sent: () => void) => send(data, () => sent()),
+    });
     // A frame that isn't one is the client's mistake, for which `ws` has closed
     // the socket already; graphql-ws logs that too, so we listen in its place.
     socket.removeAllListeners('error').on('error', (error) => {

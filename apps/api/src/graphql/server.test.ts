@@ -57,6 +57,18 @@ const socketWith = (headers: Record<string, string>) =>
     }
   };
 
+const postTo = (
+  { url }: Server,
+  query: string,
+  cookie?: string,
+  variables?: object
+) =>
+  fetch(url, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json', ...(cookie && { cookie }) },
+    body: JSON.stringify({ query, variables }),
+  });
+
 const SCRIPT = 'console.log("msgr")';
 
 let largest: Uint8Array | undefined;
@@ -112,14 +124,7 @@ describe('server', () => {
   let ada: User;
 
   const post = (query: string, cookie?: string, variables?: object) =>
-    fetch(server.url, {
-      method: 'POST',
-      headers: {
-        'content-type': 'application/json',
-        ...(cookie && { cookie }),
-      },
-      body: JSON.stringify({ query, variables }),
-    });
+    postTo(server, query, cookie, variables);
 
   beforeAll(async () => {
     ada = await app.fixtures.user({
@@ -579,27 +584,6 @@ describe('server', () => {
     }
   });
 
-  it('closes a WebSocket that sends more than a subscription needs', async () => {
-    const socket = new WebSocket(
-      server.url.replace(/^http/, 'ws'),
-      'graphql-transport-ws',
-      { headers: { origin: APP_ORIGIN } }
-    );
-    await new Promise((resolve) => socket.once('open', resolve));
-    const closed = new Promise<number>((resolve) =>
-      socket.once('close', resolve)
-    );
-
-    const logged = vi.spyOn(console, 'error');
-
-    socket.send('x'.repeat(256 * 1024));
-
-    expect(await closed).toBe(1009);
-    // The client's mistake, which anyone could make all day.
-    expect(logged).not.toHaveBeenCalled();
-    logged.mockRestore();
-  });
-
   it("serves a message's media at its own address, to whoever may see it", async () => {
     const grace = await app.fixtures.user({ name: 'Grace' });
     const notes = await app.fixtures.groupChat('Pictures', [ada]);
@@ -930,11 +914,7 @@ describe('what a client gets wrong is answered, and never logged:', () => {
 
   /** Over HTTP. */
   const ask = async (query: string, variables?: object) => {
-    const answer = await fetch(server.url, {
-      method: 'POST',
-      headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({ query, variables }),
-    });
+    const answer = await postTo(server, query, undefined, variables);
     return { status: answer.status, body: await answer.json() };
   };
   /** Over the socket. */
@@ -1014,6 +994,28 @@ describe('what a client gets wrong is answered, and never logged:', () => {
     expect(code).toBe(CloseCode.BadRequest);
   });
 
+  it('two subscriptions under one id, too long to be told of', async () => {
+    const mistaken = await socket();
+    mistaken.send('{"type":"connection_init"}');
+    await once(mistaken, 'message');
+    const subscription = JSON.stringify({
+      type: 'subscribe',
+      id: 'x'.repeat(200),
+      payload: { query: 'subscription { messageReceived { id } }' },
+    });
+    mistaken.send(subscription);
+    mistaken.send(subscription);
+    const [code] = await once(mistaken, 'close');
+    expect(code).toBe(CloseCode.BadRequest);
+  });
+
+  it('more than a subscription needs', async () => {
+    const mistaken = await socket();
+    mistaken.send('x'.repeat(256 * 1024));
+    const [code] = await once(mistaken, 'close');
+    expect(code).toBe(1009);
+  });
+
   it('leaving before hearing the answers, more than the network holds', async () => {
     const rude = await socket();
     rude.send('{"type":"connection_init"}');
@@ -1048,14 +1050,9 @@ describe("a defect's own words", () => {
     try {
       const token = await app.tokenFor(ada);
       const ask = (query: string) =>
-        fetch(server.url, {
-          method: 'POST',
-          headers: {
-            'content-type': 'application/json',
-            cookie: `token=${token}`,
-          },
-          body: JSON.stringify({ query }),
-        }).then((response) => response.json());
+        postTo(server, query, `token=${token}`).then((response) =>
+          response.json()
+        );
 
       expect(await ask('{ chats { id } }')).toEqual({
         data: null,

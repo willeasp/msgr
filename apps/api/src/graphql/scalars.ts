@@ -28,7 +28,10 @@ function keepable<T>(scalar: GraphQLScalarType<T>): GraphQLScalarType<T> {
   });
 }
 
-/** Every text and id a client sends is one of these. */
+/**
+ * Every text and id a client sends is one of these. They take the place of
+ * GraphQL's own in the whole process, not in our schema alone.
+ */
 export const keepableText = {
   String: keepable(GraphQLString),
   ID: keepable(GraphQLID),
