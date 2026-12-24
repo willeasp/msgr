@@ -12,7 +12,7 @@ export const MAX_DEPTH = 10;
 /** Fields one operation may select; the app's largest selects 37. */
 export const MAX_FIELDS = 200;
 /**
- * How long a query may be, in words and signs; the app's longest has 102. One
+ * How long a query may be, in words and signs; the app's longest has under 200. One
  * nested thousands deep would otherwise overflow the stack, as it's read or as
  * it's checked, and look like a defect of ours.
  */
