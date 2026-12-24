@@ -9,6 +9,7 @@ import {
   signIn,
 } from '../tests/support';
 import { animatedPng } from './animated-png';
+import { sitsForCamera } from './sitter';
 
 /**
  * Remakes the README's pictures in docs/screenshots from the seed data, at
@@ -370,6 +371,48 @@ test('a photo and a link, in a chat', async ({ browser }) => {
     .evaluate((log) => log.scrollTo({ top: log.scrollHeight }));
 
   await capture(page, 'pictures.png');
+});
+
+test('a video call', async ({ browser }) => {
+  const [you, alice] = await Promise.all(
+    ['test@example.com', 'alice@example.com'].map((email) =>
+      screen(browser, { email })
+    )
+  );
+  await sitsForCamera(you, {
+    hair: 25,
+    skin: 150,
+    shirt: 90,
+    wall: 130,
+    longHair: false,
+    glasses: true,
+    light: 1,
+  });
+  await sitsForCamera(alice, {
+    hair: 60,
+    skin: 165,
+    shirt: 120,
+    wall: 125,
+    longHair: true,
+    glasses: false,
+    light: -1,
+  });
+  // The sitters come with the next page, as the app's own scripts do.
+  await Promise.all([you.reload(), alice.reload()]);
+  await openChat(you, 'Alice Johnson', 'Tell me more about them!');
+  await expect(chatsWindow(alice)).toBeVisible();
+
+  await chatWindow(you, 'Alice Johnson')
+    .getByRole('button', { name: 'Call…' })
+    .click();
+  await you.getByRole('button', { name: 'Call', exact: true }).click();
+  await alice.getByRole('button', { name: 'Answer' }).click();
+  const hers = you.getByRole('figure', { name: 'Alice Johnson', exact: true });
+  await expect(hers).toBeVisible();
+  // Long enough for the pictures to settle at their finest.
+  await you.waitForTimeout(8000);
+  await capture(you, 'call.png');
+  await you.getByRole('button', { name: 'Hang Up' }).click();
 });
 
 /** Two screens side by side with a clear gap, drawn on a canvas. */

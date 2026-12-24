@@ -44,6 +44,12 @@ export const liveConnection = {
   },
 };
 
+/** A socket's address at the app's own, where the session cookie goes with it. */
+export const socketAddress = (path: string): string =>
+  `${window.location.protocol === 'https:' ? 'wss' : 'ws'}://${
+    window.location.host
+  }${path}`;
+
 /**
  * The app's one Apollo client. The API lives at the app's own address (Vite
  * proxies it in development), so the httpOnly session cookie authenticates
@@ -66,9 +72,7 @@ export function createApolloClient(): ApolloClient {
 
   // The live feed over a socket, only while something subscribes.
   const feed = createClient({
-    url: `${window.location.protocol === 'https:' ? 'wss' : 'ws'}://${
-      window.location.host
-    }/graphql`,
+    url: socketAddress('/graphql'),
     lazy: true,
     // A phone drops the socket whenever it sleeps: keep coming back, at
     // most 10 s apart.

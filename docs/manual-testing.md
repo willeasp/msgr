@@ -286,7 +286,40 @@ all feels.
 - [ ] **Joins don't reorder:** joining or leaving doesn't bump a channel to the
       top of anyone's list. Only messages do.
 
-## 7. Notifications and alerts
+## 7. Video calls
+
+Chromium against itself is covered by `apps/e2e` (`calls.spec.ts`); these need
+real cameras, ears, phones and networks. Two devices, with headphones on one.
+
+- [ ] **Calling:** in a direct chat, Call… in the info line (or File → Call…).
+      The other side rings with a trill every three seconds, on every device
+      of theirs at once, and stops on all of them when one answers. You hear
+      two soft hums while it rings.
+- [ ] **Both ways:** you see each other dithered, about 8 pictures a second,
+      your own picture mirrored; voices are crunchy but every word comes
+      through, and lips and voice agree. The info line counts up and says some
+      5 KB/s, less when one of you sits still or is quiet.
+- [ ] **No echo:** without headphones, neither hears themselves back.
+- [ ] **Themes:** in Dark and a tint the pictures repaint in their colours.
+- [ ] **Mute, Camera, Flip:** the other side sees a struck-through microphone,
+      or your face in place of the picture; the camera's light goes out with
+      Camera. On a phone, Flip looks the other way.
+- [ ] **iPhone, in Safari and from the Home Screen:** answer from the lock
+      screen's notification; sound plays from the speaker, ringer switch
+      either way. Play a sound in the chat and record one after the call: both
+      work.
+- [ ] **Away and back:** switch apps for ten seconds, or lock the phone. The
+      other side says Connecting…; coming back, it goes on.
+- [ ] **Networks:** start on Wi-Fi and walk out of it. It says Reconnecting…,
+      and goes on over the phone's own network within a few seconds. Call
+      between Wi-Fi and a phone's network, and between two phones' networks.
+- [ ] **In your ear:** answer with Bluetooth headphones on, and take them off.
+- [ ] **A phone call meanwhile:** answer it, hang up, and Msgr's call goes on,
+      or says why it's over.
+- [ ] **Groups:** three or more in a group chat, each on their own device. One
+      speaking gets a heavy frame, and nobody's voice breaks up when two do.
+
+## 8. Notifications and alerts
 
 - [ ] **The offer:** in a fresh browser profile, sign in. A dialog offers
       notifications. Not Now closes it, and it doesn't come back after a
@@ -317,14 +350,14 @@ all feels.
 - [ ] **Tab count:** switch to another tab and have Alice send two messages. The
       tab title becomes "(2) Msgr" and resets when you come back.
 
-## 8. Keyboard
+## 9. Keyboard
 
 - [ ] **Tab** moves through the controls with a visible dashed focus outline.
 - [ ] **Menus:** ↑↓ to move, Return to choose, Esc to close.
 - [ ] **Dialogs from menus:** a dialog opened from a menu (Join Channel…, New
       Chat…) has its text field focused, so you can type straight away.
 
-## 9. Optional: the production container
+## 10. Optional: the production container
 
 This runs it the way Render will: one address, migrations on startup,
 security headers.

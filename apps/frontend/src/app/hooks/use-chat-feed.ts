@@ -5,7 +5,7 @@ import type { OnChatAddedSubscription } from '../../lib/__generated__/graphql';
 import type { TypingEvent } from '../../lib/typing';
 import { recordChat, recordMessage } from '../data/chats';
 import { received } from '../data/outbox';
-import type { ArrivedMessage } from './use-alerts';
+import type { useAlerts } from './use-alerts';
 
 const MESSAGE_RECEIVED_SUBSCRIPTION = gql(`
   subscription OnMessageReceivedForSidebar {
@@ -53,20 +53,33 @@ const TYPING_SUBSCRIPTION = gql(`
   }
 `);
 
+// A call began in one of the viewer's chats, changed, or is over. The chat is
+// cached by id, so its row and its window follow, and it rings (use-ringing).
+const CALL_CHANGED_SUBSCRIPTION = gql(`
+  subscription OnCallChanged {
+    callChanged {
+      id
+      call {
+        ...CallOn
+      }
+    }
+  }
+`);
+
 export type AddedChat = OnChatAddedSubscription['chatAdded'];
 
 /**
  * Everything live for the viewer, for as long as the chat page is open,
  * whichever windows are showing: every message to any of their chats,
- * every chat that comes to include them, everyone writing to one, and every
- * change to the profile of someone they share a chat with. Keeps the chat list and each chat's
- * history current, and hands each event on to be alerted.
+ * every chat that comes to include them, everyone writing to one, every call
+ * in one, and every change to the profile of someone they share a chat with.
+ * Keeps the chat list and each chat's history current, and hands each event on to be alerted.
  */
 export function useChatFeed(handlers: {
   viewerId: string;
   /** Whether the viewer is reading a chat now: on screen at its newest, on a page they see. */
   isReading: (chatId: string) => boolean;
-  onMessage: (message: ArrivedMessage) => void;
+  onMessage: ReturnType<typeof useAlerts>['alert'];
   onChatAdded: (event: AddedChat) => void;
   onTyping: (event: TypingEvent) => void;
 }) {
@@ -94,6 +107,7 @@ export function useChatFeed(handlers: {
   });
 
   useSubscription(PROFILE_CHANGED_SUBSCRIPTION, { ignoreResults: true });
+  useSubscription(CALL_CHANGED_SUBSCRIPTION, { ignoreResults: true });
 
   useSubscription(TYPING_SUBSCRIPTION, {
     ignoreResults: true,

@@ -9,7 +9,7 @@ import {
 
 /** Deeper than any query the app makes, with room to spare. */
 export const MAX_DEPTH = 10;
-/** Fields one operation may select; the app's largest selects 37. */
+/** Fields one operation may select; the app's largest selects 47. */
 export const MAX_FIELDS = 200;
 
 /** What a selection asks for, counting a fragment each time it's spread. */

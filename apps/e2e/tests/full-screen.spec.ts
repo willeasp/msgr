@@ -7,6 +7,7 @@ import {
 } from '@playwright/test';
 import { byteLength } from '@msgr/media';
 import {
+  box,
   chatWindow,
   feedListening,
   graphql,
@@ -90,12 +91,6 @@ const inkAt = (canvas: Locator, x: number, y: number) =>
     },
     [x, y] as const
   );
-
-const box = async (locator: Locator) => {
-  const found = await locator.boundingBox();
-  if (!found) throw new Error(`${locator} has no box`);
-  return found;
-};
 
 test('a picture opens full screen in a window of its own, as large as fits, and a click anywhere closes it', async ({
   page,

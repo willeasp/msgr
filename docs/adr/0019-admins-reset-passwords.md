@@ -1,6 +1,6 @@
 # 19. Admins reset passwords, with a link
 
-Date: 2026-12-23 · Status: accepted, amended by [20](0020-people-sign-in-with-a-code-by-email.md): the link signs in, with no password to choose
+Date: 2026-12-23 · Status: accepted, amended by [21](0021-people-sign-in-with-a-code-by-email.md): the link signs in, with no password to choose
 
 ## Context
 

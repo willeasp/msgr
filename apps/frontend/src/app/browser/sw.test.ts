@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { runInNewContext } from 'node:vm';
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 /*
  * public/sw.js, run as the browser would after a build wrote its VERSION and
@@ -69,12 +69,13 @@ const openPage = (path: string) => ({
 });
 type Page = ReturnType<typeof openPage>;
 
-/** One build of the service worker, installed and (if that works) activated. */
-async function deploy(
+/** One build of the service worker, running: `fire` sends it an event, and waits for what it does. */
+function start(
   env: ReturnType<typeof cacheStorage>,
   version: string,
   shell: string[],
-  pages: Page[] = []
+  pages: Page[] = [],
+  registration: object = {}
 ) {
   const listeners = new Map<string, (event: unknown) => void>();
   const self = {
@@ -82,6 +83,7 @@ async function deploy(
     addEventListener: (type: string, listener: (event: unknown) => void) =>
       listeners.set(type, listener),
     skipWaiting: async () => undefined,
+    registration,
     clients: {
       claim: async () => undefined,
       matchAll: async () => pages,
@@ -92,24 +94,40 @@ async function deploy(
       "const VERSION = 'development';",
       `const VERSION = '${version}';`
     ).replace('const SHELL = [];', `const SHELL = ${JSON.stringify(shell)};`),
-    { self, caches: env.caches, fetch: env.fetch, URL, Response }
+    {
+      self,
+      caches: env.caches,
+      fetch: env.fetch,
+      navigator: {},
+      setTimeout,
+      Date,
+      URL,
+      Response,
+    }
   );
-  const fire = (type: string, event: unknown) => {
+  return async (type: string, event: object = {}) => {
     const listener = listeners.get(type);
     if (!listener) throw new Error(`sw.js listens for no ${type}`);
-    listener(event);
-  };
-  const lifecycle = async (type: string) => {
     let work: Promise<unknown> = Promise.resolve();
-    fire(type, { waitUntil: (p: Promise<unknown>) => (work = p) });
+    listener({ ...event, waitUntil: (p: Promise<unknown>) => (work = p) });
     await work;
   };
-  await lifecycle('install');
-  await lifecycle('activate');
+}
+
+/** One build of the service worker, installed and (if that works) activated. */
+async function deploy(
+  env: ReturnType<typeof cacheStorage>,
+  version: string,
+  shell: string[],
+  pages: Page[] = []
+) {
+  const fire = start(env, version, shell, pages);
+  await fire('install');
+  await fire('activate');
   /** What the worker answers for a request: a body, or null when it lets it pass. */
   return async (url: string, init: { method?: string; mode?: string } = {}) => {
     let answer = null as Promise<Response> | null;
-    fire('fetch', {
+    await fire('fetch', {
       request: {
         url: new URL(url, ORIGIN).href,
         method: init.method ?? 'GET',
@@ -230,5 +248,56 @@ describe('the shell (public/sw.js)', () => {
     expect(
       [...env.stores.keys()].filter((name) => name.includes('shell'))
     ).toEqual(['msgr-shell-v1', 'msgr-shell-v3']);
+  });
+});
+
+describe('a notification (public/sw.js)', () => {
+  beforeEach(() => void vi.useFakeTimers());
+  afterEach(() => void vi.useRealTimers());
+
+  /** What's on the lock screen: one for each tag, the newest. */
+  function lockScreen() {
+    const shown = new Map<string, { title: string; data: unknown }>();
+    const registration = {
+      async showNotification(
+        title: string,
+        { tag, data }: { tag: string; data: unknown }
+      ) {
+        shown.set(tag, { title, data });
+      },
+      getNotifications: async ({ tag }: { tag: string }) =>
+        [shown.get(tag)].flatMap((one) =>
+          one ? [{ ...one, close: () => void shown.delete(tag) }] : []
+        ),
+    };
+    const network: Network = { files: new Map(), down: new Set() };
+    const fire = start(cacheStorage(network), 'v1', [], [], registration);
+    return {
+      titles: () => [...shown.values()].map(({ title }) => title),
+      push: (said: object) => fire('push', { data: { json: () => said } }),
+    };
+  }
+  const calling = { title: 'Ana is calling', chatId: 'c1', ringsFor: 45 };
+
+  it('says a call rings only as long as it does', async () => {
+    const { titles, push } = lockScreen();
+    const pushed = push(calling);
+    await vi.advanceTimersByTimeAsync(44_000);
+    expect(titles()).toEqual(['Ana is calling']);
+    await vi.advanceTimersByTimeAsync(1000);
+    await pushed;
+    expect(titles()).toEqual([]);
+  });
+
+  it('keeps what came after the call in its chat, a call too', async () => {
+    const { titles, push } = lockScreen();
+    void push(calling);
+    await vi.advanceTimersByTimeAsync(30_000);
+    void push({ ...calling, title: 'Ana is calling again' });
+    await vi.advanceTimersByTimeAsync(30_000);
+    expect(titles()).toEqual(['Ana is calling again']);
+    await push({ title: 'Ana', body: 'Missed call.', chatId: 'c1' });
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect(titles()).toEqual(['Ana']);
   });
 });

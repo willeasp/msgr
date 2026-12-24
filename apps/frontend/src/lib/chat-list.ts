@@ -2,6 +2,7 @@ import type {
   ChatRowFragment,
   ReceivedMessageFragment,
 } from './__generated__/graphql';
+import { isNews, isWrittenBy } from './news';
 
 export type ChatRow = ChatRowFragment;
 export type ReceivedMessage = ReceivedMessageFragment;
@@ -21,38 +22,36 @@ export interface Receiver {
  * be, and one already there changes nothing. It's unread, as the server
  * counts it (`Chat.unreadCount`), unless the viewer is reading the chat or
  * sent it, which reads everything before it; arriving late, only if what
- * came after it is unread.
+ * came after it is unread. A call's note is unread to whoever missed the
+ * call; to the rest it's no news, and reads nothing.
  */
 export function withReceivedMessage(
   chats: readonly ChatRow[],
-  {
-    chat,
-    id,
-    content,
-    picture,
-    movie,
-    sound,
-    createdAt,
-    sender,
-  }: ReceivedMessage,
+  message: ReceivedMessage,
   { viewerId, reading }: Receiver
 ): readonly ChatRow[] {
+  const { chat, id, content, picture, movie, sound, createdAt } = message;
   const known = chats.find((row) => row.id === chat.id);
   const preview = known?.messages[0];
   if (preview?.id === id) return chats;
-  const read = reading || sender.id === viewerId;
+  const read = reading || isWrittenBy(message, viewerId);
+  const news = isNews(message, viewerId);
+  const unread = read ? 0 : (known?.unreadCount ?? 0) + (news ? 1 : 0);
   if (preview && Date.parse(preview.createdAt) > Date.parse(createdAt)) {
     // Late: the preview stays. Unread too if what came after it is.
     return !read && known.unreadCount > 0
       ? chats.map((row) =>
-          row === known ? { ...row, unreadCount: row.unreadCount + 1 } : row
+          row === known ? { ...row, unreadCount: unread } : row
         )
       : chats;
   }
   return [
     {
       ...chat,
-      unreadCount: read ? 0 : (known?.unreadCount ?? 0) + 1,
+      // What the list holds follows every call as it changes; an answer to
+      // a send may have been written before the last of them.
+      call: known ? known.call : chat.call,
+      unreadCount: unread,
       messages: [
         {
           id,
@@ -89,3 +88,7 @@ export function withChat(
 /** A chat's unread count as the list shows it: a small number stays small. */
 export const unreadLabel = (count: number): string =>
   count > 99 ? '99+' : String(count);
+
+/** The chat whose call rings for the viewer: the one most recently active, if several do. */
+export const ringingIn = (chats: readonly ChatRow[]): ChatRow | null =>
+  chats.find(({ call }) => call?.ringing) ?? null;

@@ -12,6 +12,7 @@ import {
   ProfileDialog,
   SignInLinkDialog,
 } from './dialogs';
+import { CallStatus } from './CallStatus';
 import { Menu, MenuBar } from './MenuBar';
 import { ThemeMenu } from './ThemeMenu';
 import { PixelText } from './PixelText';
@@ -21,6 +22,8 @@ interface AppNavigationProps {
   /** Present while a channel is open. */
   onAddPeople?: () => void;
   /** Present while a chat is open. */
+  onCall?: () => void;
+  /** Present while a chat is open. */
   onCloseChat?: () => void;
   /** Present while a channel is open. */
   onLeaveChannel?: () => void;
@@ -29,6 +32,7 @@ interface AppNavigationProps {
 /** The signed-in menu bar, for every view under `SignedIn`. */
 export function AppNavigation({
   onAddPeople,
+  onCall,
   onCloseChat,
   onLeaveChannel,
 }: AppNavigationProps) {
@@ -65,6 +69,7 @@ export function AppNavigation({
                 label: 'Invite a Friend…',
                 onClick: () => open(InviteDialog, {}),
               },
+              ...(onCall ? [{ label: 'Call…', onClick: onCall }] : []),
               ...(onAddPeople
                 ? [{ label: 'Add People to Channel…', onClick: onAddPeople }]
                 : []),
@@ -111,6 +116,7 @@ export function AppNavigation({
           />
         </>
       }
+      call={<CallStatus />}
       status={<PixelText text={viewer.name} />}
     />
   );

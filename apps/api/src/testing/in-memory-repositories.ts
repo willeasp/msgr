@@ -18,6 +18,9 @@ import {
 import { letsIn, type Invite, type InviteCode } from '../domain/invite.js';
 import {
   bodyOf,
+  callBody,
+  isNewsTo,
+  isWrittenBy,
   MessageId,
   type Message,
   type NewMessage,
@@ -82,12 +85,12 @@ export function createInMemoryRepositories(): {
   const places = new Map<string, Message>();
   const placeKey = (readerId: UserId, chatId: ChatId) =>
     `${readerId} ${chatId}`;
-  /** What others sent in a chat after the last message `readerId` read or sent there. */
+  /** What's news to `readerId` in a chat after the last message they read or sent there. */
   const unreadIn = (chatId: ChatId, readerId: UserId) => {
     const inChat = messages.filter((message) => message.chatId === chatId);
     const seen = [
       places.get(placeKey(readerId, chatId)),
-      ...inChat.filter((message) => message.senderId === readerId),
+      ...inChat.filter((message) => isWrittenBy(message, readerId)),
     ].reduce<Message | undefined>(
       (latest, message) =>
         !latest || (message && isBefore(latest, message)) ? message : latest,
@@ -97,7 +100,7 @@ export function createInMemoryRepositories(): {
       UNREAD_LIMIT,
       inChat.filter(
         (message) =>
-          message.senderId !== readerId && (!seen || isBefore(seen, message))
+          isNewsTo(message, readerId) && (!seen || isBefore(seen, message))
       ).length
     );
   };
@@ -486,9 +489,11 @@ export function createInMemoryRepositories(): {
 /** A message as kept: its media's size, without its bytes. */
 function keep(id: MessageId, sent: NewMessage): Message {
   const { chatId, senderId, createdAt } = sent;
+  const kept = { id, chatId, senderId, createdAt };
+  if (sent.call) return { ...kept, ...callBody(sent.call) };
   const body = bodyOf(sent.content, sent.media && sent.media.size);
   if (!body) throw new Error('A message is never of nothing');
-  return { id, chatId, senderId, createdAt, ...body };
+  return { ...kept, ...body, call: null };
 }
 
 /** Earlier in its chat's history: by time, then by id, as pages are ordered. */

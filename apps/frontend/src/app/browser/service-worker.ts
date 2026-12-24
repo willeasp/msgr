@@ -66,6 +66,20 @@ export function onServiceWorkerMessage(
     navigator.serviceWorker.removeEventListener('message', onMessage);
 }
 
+/**
+ * Takes away the notification that a chat's call rings, now that it doesn't:
+ * answered, turned down or given up on, here or on another device. A later
+ * one of the same chat, a message or a missed call, stays.
+ */
+export async function stopNotifyingOfCall(chatId: string): Promise<void> {
+  if (!('serviceWorker' in navigator)) return;
+  const registration = await navigator.serviceWorker.getRegistration();
+  const shown = (await registration?.getNotifications({ tag: chatId })) ?? [];
+  for (const notification of shown) {
+    if (notification.data?.ringsUntil) notification.close();
+  }
+}
+
 /** Whether the shell answers this page: every part of Msgr is on the device. */
 export const keptOnDevice = (): boolean =>
   'serviceWorker' in navigator && navigator.serviceWorker.controller !== null;

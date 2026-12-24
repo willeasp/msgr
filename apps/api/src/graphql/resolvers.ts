@@ -1,7 +1,7 @@
 import { loadExisting } from '../application/loaders.js';
-import { counterpart } from '../domain/chat.js';
+import { noteWords } from '../domain/call.js';
+import { counterpart, type Chat, type ChatAdded } from '../domain/chat.js';
 import type { Message } from '../domain/message.js';
-import type { ChatAdded } from '../domain/chat.js';
 import type { Typing } from '../domain/typing.js';
 import type { User } from '../domain/user.js';
 import type {
@@ -123,6 +123,10 @@ export const resolvers: Resolvers = {
           avatar: input.avatar ?? null,
         })
       ),
+    startCall: async (_, { chatId }, ctx) =>
+      unwrap(await ctx.services.calls.start(requireViewer(ctx), chatId)),
+    declineCall: (_, { callId }, ctx) =>
+      ctx.services.calls.decline(requireViewer(ctx), callId),
     joinChannel: async (_, { name }, ctx) =>
       unwrap(await ctx.services.chats.joinChannel(requireViewer(ctx), name)),
     leaveChannel: async (_, { chatId }, ctx) =>
@@ -160,6 +164,10 @@ export const resolvers: Resolvers = {
       subscribe: (_, __, ctx) =>
         ctx.services.users.profileChanges(requireViewer(ctx)),
       resolve: (user: User) => user,
+    },
+    callChanged: {
+      subscribe: (_, __, ctx) => ctx.services.calls.changes(requireViewer(ctx)),
+      resolve: (chat: Chat) => chat,
     },
     watching: {
       subscribe: (_, { chatId }, ctx) =>
@@ -222,8 +230,21 @@ export const resolvers: Resolvers = {
       Promise.all(
         chat.participantIds.map((id) => loadExisting(loaders.user, id))
       ),
+    call: (chat, _, ctx) => ctx.services.calls.on(chat),
     messages: async (chat, page, ctx) =>
       unwrap(await ctx.services.messages.history(chat, page)),
+  },
+
+  Call: {
+    startedBy: (call, _, { loaders }) =>
+      loadExisting(loaders.user, call.startedBy),
+    people: (call, _, { loaders }) =>
+      Promise.all(call.people.map((id) => loadExisting(loaders.user, id))),
+    ringing: (call, _, ctx) => call.ringing.includes(requireViewer(ctx).id),
+  },
+
+  CallNote: {
+    missed: (note, _, ctx) => note.missedBy.includes(requireViewer(ctx).id),
   },
 
   ChannelListing: {
@@ -261,6 +282,7 @@ export const resolvers: Resolvers = {
   },
 
   Message: {
+    content: ({ call, content }) => (call ? noteWords(call) : content),
     // Each part's size, and where its bytes are: never the bytes themselves.
     picture: (message) => servedPart(message, 'picture'),
     movie: (message) => servedPart(message, 'movie'),

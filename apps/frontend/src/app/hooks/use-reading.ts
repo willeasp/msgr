@@ -1,7 +1,7 @@
 import { useEffect, useRef } from 'react';
 import { useApolloClient } from '@apollo/client/react';
 import { gql } from '../../lib/__generated__';
-import { GET_CHATS, recordRead } from '../data/chats';
+import { recordRead, watchChats } from '../data/chats';
 import { useOnline } from './use-online';
 import { usePageVisible } from './use-page-visible';
 
@@ -18,8 +18,7 @@ const MARK_READ = gql(`
  * newest they saw before scrolling up; and once the network is back after a
  * try that failed. Get Info shows the senders. At its newest, the chat list
  * counts none of it unread: cleared at once, and again whenever a list the
- * server counted before this read lands after it (a watch on the cache, not
- * a query, so it fetches nothing).
+ * server counted before this read lands after it.
  */
 export function useReading(
   chatId: string,
@@ -33,18 +32,12 @@ export function useReading(
 
   useEffect(() => {
     if (!visible || !atNewest) return;
-    return client.cache.watch({
-      query: GET_CHATS,
-      optimistic: true,
-      immediate: true,
-      callback: ({ result, complete }) => {
-        if (!complete) return;
-        const counted = result.chats.some(
-          (chat) => chat.id === chatId && chat.unreadCount > 0
-        );
-        // After this broadcast, not in it.
-        if (counted) queueMicrotask(() => recordRead(client.cache, chatId));
-      },
+    return watchChats(client.cache, (chats) => {
+      const counted = chats.some(
+        (chat) => chat.id === chatId && chat.unreadCount > 0
+      );
+      // After this broadcast, not in it.
+      if (counted) queueMicrotask(() => recordRead(client.cache, chatId));
     });
   }, [visible, atNewest, chatId, client]);
 

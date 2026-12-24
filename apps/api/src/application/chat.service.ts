@@ -22,7 +22,7 @@ import type { Dependencies } from './ports.js';
 export type ChatService = ReturnType<typeof createChatService>;
 
 export function createChatService(deps: Dependencies, loaders: Loaders) {
-  const { repositories, chatEvents } = deps;
+  const { repositories, chatEvents, switchboard } = deps;
   const notifier = createNotifier(deps);
   return {
     listFor(viewer: User): Promise<Chat[]> {
@@ -70,6 +70,7 @@ export function createChatService(deps: Dependencies, loaders: Loaders) {
         viewer.id
       );
       await repositories.reads.startReading(channel.id, [viewer.id]);
+      switchboard.follow(channel);
       return ok(channel);
     },
 
@@ -111,6 +112,7 @@ export function createChatService(deps: Dependencies, loaders: Loaders) {
         channel.id,
         newcomers.map(({ id }) => id)
       );
+      switchboard.follow(channel);
       const event: ChatAdded = {
         chat: channel,
         by: viewer.id,
@@ -145,6 +147,12 @@ export function createChatService(deps: Dependencies, loaders: Loaders) {
         return err(invalidInput('chatId', 'Only channels can be left'));
       }
       await repositories.chats.leaveChannel(chat.value.id, viewer.id);
+      switchboard.follow({
+        ...chat.value,
+        participantIds: chat.value.participantIds.filter(
+          (id) => id !== viewer.id
+        ),
+      });
       return ok(true);
     },
   };

@@ -303,7 +303,14 @@ test('away from the newest, what grows above the line being read moves nothing; 
 
   // Reading line 10, the link's card arrives far above it.
   await expect.poll(() => held.length).toBe(1);
-  await line(10).evaluate((node) => node.scrollIntoView({ block: 'start' }));
+  // Two frames on, the page has heard of the scroll, as it has by the time
+  // anyone reads: a card in the very same frame would come before that.
+  await line(10).evaluate(async (node) => {
+    node.scrollIntoView({ block: 'start' });
+    const frame = () => new Promise(requestAnimationFrame);
+    await frame();
+    await frame();
+  });
   const reading = await top(line(10));
   await previewComes();
   await expect(log.getByText('An example page')).toBeAttached();

@@ -152,13 +152,17 @@ export function fillPixels(
   ink: number,
   paper: number
 ): void {
-  const row = (width + 7) >> 3;
+  const differs = ink ^ paper;
+  let from = 0;
   let at = 0;
   for (let y = 0; y < height; y++) {
-    const start = y * row;
+    let byte = 0;
     for (let x = 0; x < width; x++) {
-      pixels[at++] =
-        (bytes[start + (x >> 3)] ?? 0) & (0x80 >> (x & 7)) ? ink : paper;
+      if ((x & 7) === 0) byte = (bytes[from++] ?? 0) << 24;
+      // Its next bit fills a whole number with itself, so which of the two a
+      // pixel gets takes no branch: in a dithered picture, none is likely.
+      pixels[at++] = paper ^ (differs & (byte >> 31));
+      byte <<= 1;
     }
   }
 }

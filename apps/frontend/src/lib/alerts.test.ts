@@ -5,7 +5,7 @@ import {
   shouldAlert,
 } from './alerts';
 
-const message = { senderId: 'bob', chatId: 'general' };
+const message = { sender: { id: 'bob' }, chat: { id: 'general' } };
 
 describe('shouldAlert', () => {
   it('stays quiet about your own messages', () => {
@@ -16,6 +16,17 @@ describe('shouldAlert', () => {
         pageVisible: false,
       })
     ).toBe(false);
+  });
+
+  it('stays quiet about a call you were in or turned down, being over', () => {
+    const viewer = {
+      viewerId: 'ada',
+      openChatId: undefined,
+      pageVisible: false,
+    };
+    const note = (missed: boolean) => ({ ...message, call: { missed } });
+    expect(shouldAlert(note(false), viewer)).toBe(false);
+    expect(shouldAlert(note(true), viewer)).toBe(true);
   });
 
   it("stays quiet when you're looking at that chat", () => {
@@ -32,7 +43,7 @@ describe('shouldAlert', () => {
     const viewer = { viewerId: 'ada', openChatId: 'general' };
     expect(
       shouldAlert(
-        { ...message, chatId: 'books' },
+        { ...message, chat: { id: 'books' } },
         { ...viewer, pageVisible: true }
       )
     ).toBe(true);

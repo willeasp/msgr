@@ -1,4 +1,4 @@
-import { randomBytes } from 'node:crypto';
+import { randomBytes, randomUUID } from 'node:crypto';
 import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -31,12 +31,12 @@ import {
   createTestApp,
   fakeGiphy,
   fakeHash,
-  TEST_JWT_SECRET,
+  APP_ORIGIN,
+  testConfig,
 } from '../testing/harness.js';
 import { MAX_SUBSCRIPTIONS, startServer, type Server } from './server.js';
 
 const LOGIN = `mutation { login(email: "ada@example.com", password: "secret") { token } }`;
-const APP_ORIGIN = 'http://localhost:4200';
 
 /** A WebSocket that sends headers the way a browser would. */
 const socketWith = (headers: Record<string, string>) =>
@@ -81,21 +81,6 @@ function builtApp() {
   writeFileSync(`${asset}.gz`, gzipSync(SCRIPT));
   return dir;
 }
-
-/** What `startServer` needs to know, for a server of a test's own. */
-const testConfig = {
-  port: 0,
-  corsOrigin: 'http://localhost:4200',
-  jwtSecret: TEST_JWT_SECRET,
-  sessionTtlSeconds: 60,
-  secureCookies: false,
-  staticDir: null,
-  push: null,
-  admins: [],
-  storageLimit: null,
-  giphyKey: null,
-  mail: null,
-};
 
 describe('server', () => {
   const events = createPubSubMessageEvents();
@@ -597,6 +582,21 @@ describe('server', () => {
     expect(await closed).toBe(1009);
   });
 
+  it('answers a ping of the protocol’s own, as it owes one', async () => {
+    const socket = new WebSocket(
+      server.url.replace(/^http/, 'ws'),
+      'graphql-transport-ws',
+      { headers: { origin: APP_ORIGIN } }
+    );
+    await new Promise((resolve) => socket.once('open', resolve));
+    const pong = new Promise<Buffer>((resolve) => socket.once('pong', resolve));
+
+    socket.ping('there?');
+
+    expect(String(await pong)).toBe('there?');
+    socket.close();
+  });
+
   it("serves a message's media at its own address, to whoever may see it", async () => {
     const grace = await app.fixtures.user({ name: 'Grace' });
     const notes = await app.fixtures.groupChat('Pictures', [ada]);
@@ -790,7 +790,7 @@ describe('a server that is starting', () => {
     }
   });
 
-  it('holds a socket until the database is ready', async () => {
+  it('holds every socket until the database is ready', async () => {
     const { ready, open } = gate();
     const starting = await startServer(createTestApp().deps, testConfig, ready);
     let acknowledged = false;
@@ -801,12 +801,19 @@ describe('a server that is starting', () => {
       retryAttempts: 0,
       on: { connected: () => (acknowledged = true) },
     });
+    // Nobody's session, so a line to a call is refused, but not before.
+    let refused = false;
+    const line = new WebSocket(
+      starting.url.replace(/^http(.*)graphql$/, `ws$1calls/${randomUUID()}`),
+      { origin: APP_ORIGIN }
+    );
+    line.on('error', () => (refused = true));
     try {
       await new Promise((wait) => setTimeout(wait, 100));
-      expect(acknowledged).toBe(false);
+      expect([acknowledged, refused]).toEqual([false, false]);
       open();
       await new Promise((wait) => setTimeout(wait, 100));
-      expect(acknowledged).toBe(true);
+      expect([acknowledged, refused]).toEqual([true, true]);
     } finally {
       await client.dispose();
       await starting.stop();
@@ -904,10 +911,7 @@ describe("a defect's own words", () => {
     const logged = vi
       .spyOn(console, 'error')
       .mockImplementation(() => undefined);
-    const server = await startServer(app.deps, {
-      ...testConfig,
-      corsOrigin: APP_ORIGIN,
-    });
+    const server = await startServer(app.deps, testConfig);
     try {
       const token = await app.tokenFor(ada);
       const ask = (query: string) =>
@@ -962,10 +966,7 @@ describe("a defect's own words", () => {
     const logged = vi
       .spyOn(console, 'error')
       .mockImplementation(() => undefined);
-    const server = await startServer(app.deps, {
-      ...testConfig,
-      corsOrigin: APP_ORIGIN,
-    });
+    const server = await startServer(app.deps, testConfig);
     try {
       const response = await fetch(
         server.url.replace(/\/graphql$/, `/media/${sent.id}/picture`),

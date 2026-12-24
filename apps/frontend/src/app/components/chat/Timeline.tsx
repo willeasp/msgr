@@ -1,5 +1,6 @@
 import { useRef, type RefObject } from 'react';
 import type { Bits } from '@msgr/media';
+import { clock } from '../../../lib/time';
 import { moveTo, setEnd, setStart, type Part } from '../../../lib/trim';
 import { useBitmapCanvas } from '../../hooks/use-bitmap-canvas';
 import styles from './Timeline.module.css';
@@ -22,8 +23,6 @@ interface TimelineProps {
   disabled: boolean;
 }
 
-const clock = (s: number) =>
-  `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
 const seconds = (s: number) => `${Math.round(s * 10) / 10} s`;
 
 /**

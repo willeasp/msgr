@@ -125,3 +125,23 @@ export function recordChat(cache: ApolloCache, chat: ChatRow) {
     existing ? { chats: [...withChat(existing.chats, chat)] } : existing
   );
 }
+
+/**
+ * Calls `look` with the viewer's chats as the cache has them, now and each
+ * time they change, until it's stopped by what this returns. A watch, not a
+ * query: it asks the server for nothing, renders nothing, and leaves the
+ * list to whoever shows it, so catching up still fetches it when nothing
+ * does (`catchUp`).
+ */
+export const watchChats = (
+  cache: ApolloCache,
+  look: (chats: readonly ChatRow[]) => void
+): (() => void) =>
+  cache.watch({
+    query: GET_CHATS,
+    optimistic: true,
+    immediate: true,
+    callback: ({ result, complete }) => {
+      if (complete && result) look(result.chats);
+    },
+  });

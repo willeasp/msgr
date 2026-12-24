@@ -1,4 +1,4 @@
-# 20. People sign in with a code by email
+# 21. People sign in with a code by email
 
 Date: 2026-12-23 · Status: accepted · Amends 3 and 19
 

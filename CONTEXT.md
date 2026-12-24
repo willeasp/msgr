@@ -70,7 +70,7 @@ _Avoid_: Member
 The other participant of a direct chat, as seen by the viewer.
 
 **Message**:
-Text, a picture, a movie or a sound, or text with one of them, posted by a participant to a chat at a point in time; never neither, and never two of a picture, a movie and a sound. Text is trimmed and non-blank.
+Text, a picture, a movie or a sound, or text with one of them, posted by a participant to a chat at a point in time; never neither, and never two of a picture, a movie and a sound. Text is trimmed and non-blank. Or a call's note, which nobody writes.
 
 **Picture**:
 A black-and-white image in a message, 1 to 320 pixels a side, drawn in the paint window or dithered from a photo on the sender's device. It is never blank.
@@ -92,6 +92,26 @@ _Avoid_: Sticker, clip
 Up to a minute of sound in a message, squashed on purpose on the sender's device: 8,000 samples a second in frames of 20 ms, each frame keeping its bands' loudness and each frequency only as a step up, down or nothing, with what's lost played as noise. Recorded, or cut from a sound file of up to 15 minutes. It is never silent. It plays when pressed, one sound on the page at a time.
 _Avoid_: Audio, voice message, voice note, clip
 
+**Call**:
+People in a chat seeing and hearing each other, live, started by one of them: at most one a chat, for its participants alone, up to eight of them. In a direct or a group chat it rings for everyone else, for 45 seconds; in a channel it rings for nobody, and shows that it's on for anyone there to join. Between two it's over as soon as either hangs up, any other once everyone has.
+_Avoid_: Video chat, meeting, room, conference
+
+**Ringing**:
+What a call does for someone who hasn't answered, declined or missed it: on every device of theirs at once, until they do so on one.
+_Avoid_: Inviting, dialling
+
+**Note**:
+What a call leaves in its chat's history once it's over, as a message from whoever started it: how long it was, or that it was missed. It's news, unread and notified of, only to whoever missed the call: it rang for them, and they neither joined it nor declined it.
+_Avoid_: Call log, record
+
+**Light**:
+A call's picture as it travels: 128×128 in greys, coarse on purpose, which each screen makes ink for itself.
+_Avoid_: Frame, video
+
+**Way**:
+What carries two people's packets straight from one's page to the other's. Until there is one, and whenever it's gone, they go through the server, up one's **line** to the call and down the other's.
+_Avoid_: Peer connection, tunnel
+
 **Upload**:
 A message's picture, movie or sound as its sender's device puts it on the server just before sending the message, under the id the message will have. It's its sender's alone: only their message can take it, which it does as it's stored, and nobody can see it before. One whose message never comes is forgotten within an hour.
 _Avoid_: Attachment, draft, blob
@@ -104,7 +124,7 @@ That a participant other than its sender has read a message, and when they first
 _Avoid_: Seen, read receipt (in code)
 
 **Unread**:
-How many messages others sent to a chat after the last one the viewer read or sent there: sending a message reads everything before it, and joining a chat starts you just before its newest. Counted up to 100. The chat list shows each chat's, and the app's badge shows them all together.
+How many messages in a chat are news to the viewer after the last one they read or sent there: what others wrote, and the note of a call they missed. Sending a message reads everything before it, having called reads nothing, and joining a chat starts you just before its newest. Counted up to 100. The chat list shows each chat's, and the app's badge shows them all together.
 _Avoid_: New (that's the history's button, New messages), badge count (in code)
 
 **Get Info**:

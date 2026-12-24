@@ -1,10 +1,6 @@
+import { expect, type Locator, type Page } from '@playwright/test';
 import {
-  expect,
-  test as base,
-  type Locator,
-  type Page,
-} from '@playwright/test';
-import {
+  box,
   anotherPerson,
   chatsWindow,
   chatWindow,
@@ -18,32 +14,15 @@ import {
   newcomer,
   sendMedia,
   signIn,
-  sessionCookies,
 } from '../tests/support';
+import { me, test, them } from './session';
 import { finger, hold, keyboard, pretendKeyboard } from './touch';
 
 /*
  * On a phone (ADR 0013), on a Pixel's screen and an iPhone's: a chat's title
  * bar has Back and Info, the Chats window's has New…, the composer sits on
- * the keyboard, and a finger held on a message opens Get Info. Each phone is
- * someone of its own, the other's someone else.
+ * the keyboard, and a finger held on a message opens Get Info.
  */
-
-const PEOPLE = {
-  iphone: { email: 'frank@example.com', name: 'Frank Moss' },
-  pixel: { email: 'grace@example.com', name: 'Grace Hall' },
-};
-type Phone = keyof typeof PEOPLE;
-const me = () => PEOPLE[test.info().project.name as Phone];
-const them = () =>
-  PEOPLE[test.info().project.name === 'iphone' ? 'pixel' : 'iphone'];
-
-const test = base.extend({
-  context: async ({ context }, use) => {
-    await context.addCookies(await sessionCookies(me().email));
-    await use(context);
-  },
-});
 
 /** Opens a channel of its own, with `lines` messages in it. */
 async function openChannel(page: Page, lines: string[] = []) {
@@ -82,12 +61,6 @@ async function noPreviews(page: Page) {
     await route.fulfill({ json: { data: { linkPreview: null } } });
   });
 }
-
-const box = async (locator: Locator) => {
-  const found = await locator.boundingBox();
-  if (!found) throw new Error(`${locator} has no box`);
-  return found;
-};
 
 const middle = async (locator: Locator) => {
   const at = await box(locator);

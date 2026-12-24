@@ -15,6 +15,8 @@ const KEYS = {
   notificationsDismissed: 'notifications-dismissed',
   /** The code asked for by email and not typed yet (`lib/code-request.ts`). */
   codeRequest: 'code-request',
+  /** Whether they last called or answered with their camera on: 'on' or 'off'. */
+  callCamera: 'call-camera',
 } as const;
 
 export type Kept = keyof typeof KEYS;

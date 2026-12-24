@@ -12,7 +12,7 @@ model User {
   id                String             @id @default(cuid())
   email             String             @unique
   name              String
-  /// Only what the deprecated `login` checks (ADR 0020); null for whoever
+  /// Only what the deprecated `login` checks (ADR 0021); null for whoever
   /// joined with a code, or came back by a sign-in link.
   password          String?
   /// The number a session must carry to be good. Using a sign-in link raises
@@ -71,6 +71,10 @@ model Message {
   /// A squashed sound, its codes from `encodeSound`; see domain/sound.ts.
   sound         Bytes?
   soundFrames   Int?        @db.SmallInt
+  /// Set for the note a call leaves, alone: its seconds, 0 when nobody answered; see domain/call.ts.
+  callSeconds   Int?
+  /// Whom that call rang for in vain; null, which reads as nobody, on every other message.
+  callMissedBy  String[]
   senderId      String
   sender        User        @relation(fields: [senderId], references: [id], onDelete: Cascade)
   chatId        String
@@ -80,9 +84,11 @@ model Message {
   createdAt     DateTime    @default(now())
   updatedAt     DateTime    @updatedAt
 
-  @@index([chatId, createdAt, id])
+  /// A chat's history, in order. With whether each is a call's note, which
+  /// unread is counted by, so counting it reads nothing else (ADR 0014).
+  @@index([chatId, createdAt, id, callSeconds])
   /// Someone's newest message in a chat, which reads all before it, at once.
-  @@index([senderId, chatId, createdAt, id])
+  @@index([senderId, chatId, createdAt, id, callSeconds])
 }
 
 /// A message's picture, movie or sound, put by its sender ahead of the
@@ -158,7 +164,7 @@ model Invite {
   createdAt   DateTime  @default(now())
 }
 
-/// A code emailed to prove an address (ADR 0020), until it's used or expires.
+/// A code emailed to prove an address (ADR 0021), until it's used or expires.
 /// Stores hashes, never the code nor the id its request goes by.
 model EmailCode {
   /// SHA-256 of the request's id, hex.

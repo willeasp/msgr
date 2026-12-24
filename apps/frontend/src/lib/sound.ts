@@ -10,13 +10,6 @@ import {
 } from '@msgr/media';
 import type { Part } from './trim';
 
-/** "0:42", or "12:05". */
-export const clock = (seconds: number) =>
-  `${Math.floor(seconds / 60)}:${String(Math.floor(seconds % 60)).padStart(
-    2,
-    '0'
-  )}`;
-
 /** How long a sound of `frames` frames plays, in seconds. */
 export const secondsOf = (frames: number) => soundLength(frames) / SOUND_RATE;
 

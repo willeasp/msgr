@@ -1,8 +1,11 @@
 import { existsSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
+import type { Ports } from './application/ports.js';
+import { createSwitchboard } from './application/switchboard.js';
 import { parseConfig } from './config.js';
 import { startServer } from './graphql/server.js';
 import { createPubSubMessageEvents } from './infrastructure/message-events.js';
+import { createPubSubCallEvents } from './infrastructure/call-events.js';
 import { createPubSubChatEvents } from './infrastructure/chat-events.js';
 import { createPubSubProfileEvents } from './infrastructure/profile-events.js';
 import { createPubSubTypingEvents } from './infrastructure/typing-events.js';
@@ -84,55 +87,58 @@ ready.then(
 );
 
 const clock = () => new Date();
-const server = await startServer(
-  {
-    repositories: prismaRepositories(db),
-    passwords: createBcryptPasswordHasher(),
-    tokens: createJwtTokenService({
-      secret: config.value.jwtSecret,
-      ttlSeconds: config.value.sessionTtlSeconds,
-    }),
-    events: createPubSubMessageEvents(),
-    chatEvents: createPubSubChatEvents(),
-    profileEvents: createPubSubProfileEvents(),
-    typingEvents: createPubSubTypingEvents(),
+const ports: Ports = {
+  repositories: prismaRepositories(db),
+  passwords: createBcryptPasswordHasher(),
+  tokens: createJwtTokenService({
+    secret: config.value.jwtSecret,
+    ttlSeconds: config.value.sessionTtlSeconds,
+  }),
+  events: createPubSubMessageEvents(),
+  chatEvents: createPubSubChatEvents(),
+  profileEvents: createPubSubProfileEvents(),
+  typingEvents: createPubSubTypingEvents(),
+  callEvents: createPubSubCallEvents(),
+  clock,
+  inviteCodes: randomInviteCodes,
+  signInLinkCodes: randomSignInLinkCodes,
+  emailCodes: randomEmailCodes,
+  mailer: mail ? createResendMailer(mail) : consoleMailer,
+  // Ten tries per email every fifteen minutes is plenty for a person and
+  // hopeless for someone guessing passwords.
+  throttle: createMemoryThrottle({
+    limit: 10,
+    windowMs: 15 * 60 * 1000,
     clock,
-    inviteCodes: randomInviteCodes,
-    signInLinkCodes: randomSignInLinkCodes,
-    emailCodes: randomEmailCodes,
-    mailer: mail ? createResendMailer(mail) : consoleMailer,
-    // Ten tries per email every fifteen minutes is plenty for a person and
-    // hopeless for someone guessing passwords.
-    throttle: createMemoryThrottle({
-      limit: 10,
-      windowMs: 15 * 60 * 1000,
-      clock,
-    }),
-    site: config.value.corsOrigin,
-    // Six codes per email every four hours: enough for someone whose mail is
-    // slow, too few to fill an inbox or the mail service's daily allowance.
-    mailThrottle: createMemoryThrottle({
-      limit: 6,
-      windowMs: 4 * 60 * 60 * 1000,
-      clock,
-    }),
-    // Out of the 100 mails a day Resend sends for nothing.
-    inviteMailThrottle: createMemoryThrottle({
-      limit: 40,
-      windowMs: 24 * 60 * 60 * 1000,
-      clock,
-    }),
-    linkPreviewer: cachedLinkPreviewer(createLinkPreviewer(), clock),
-    giphy: giphyKey ? createGiphy({ apiKey: giphyKey }) : null,
-    pictures: zlibPictureCodec,
-    pushSender: push ? createWebPushSender(push) : noPushSender,
-    pushKey: push?.publicKey ?? null,
-    watching: createMemoryWatching(),
-    liveSessions: createMemoryLiveSessions(),
-    admins: config.value.admins,
-    storageGauge: prismaStorageGauge(db),
-    storageLimit: config.value.storageLimit,
-  },
+  }),
+  site: config.value.corsOrigin,
+  // Six codes per email every four hours: enough for someone whose mail is
+  // slow, too few to fill an inbox or the mail service's daily allowance.
+  mailThrottle: createMemoryThrottle({
+    limit: 6,
+    windowMs: 4 * 60 * 60 * 1000,
+    clock,
+  }),
+  // Out of the 100 mails a day Resend sends for nothing.
+  inviteMailThrottle: createMemoryThrottle({
+    limit: 40,
+    windowMs: 24 * 60 * 60 * 1000,
+    clock,
+  }),
+  linkPreviewer: cachedLinkPreviewer(createLinkPreviewer(), clock),
+  giphy: giphyKey ? createGiphy({ apiKey: giphyKey }) : null,
+  pictures: zlibPictureCodec,
+  pushSender: push ? createWebPushSender(push) : noPushSender,
+  pushKey: push?.publicKey ?? null,
+  watching: createMemoryWatching(),
+  liveSessions: createMemoryLiveSessions(),
+  stunUrl: config.value.stunUrl,
+  admins: config.value.admins,
+  storageGauge: prismaStorageGauge(db),
+  storageLimit: config.value.storageLimit,
+};
+const server = await startServer(
+  { ...ports, switchboard: createSwitchboard(ports) },
   config.value,
   ready
 );

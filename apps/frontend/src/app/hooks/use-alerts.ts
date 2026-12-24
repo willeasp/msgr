@@ -9,11 +9,6 @@ import { keep, kept } from '../browser/storage';
 
 const TITLE = document.title;
 
-export interface ArrivedMessage {
-  sender: { id: string };
-  chat: { id: string };
-}
-
 /**
  * Gets the viewer's attention while Msgr is open, for messages they aren't
  * looking at: a beep, and, while the tab is hidden, a count in its title of
@@ -46,16 +41,9 @@ export function useAlerts(viewerId: string | undefined, openChatId?: string) {
   }, [prefs]);
 
   const alert = useCallback(
-    ({ sender, chat }: ArrivedMessage) => {
+    (message: Parameters<typeof shouldAlert>[0]) => {
       const pageVisible = document.visibilityState === 'visible';
-      if (
-        shouldAlert(
-          { senderId: sender.id, chatId: chat.id },
-          { viewerId, openChatId, pageVisible }
-        )
-      ) {
-        ring();
-      }
+      if (shouldAlert(message, { viewerId, openChatId, pageVisible })) ring();
     },
     [ring, viewerId, openChatId]
   );

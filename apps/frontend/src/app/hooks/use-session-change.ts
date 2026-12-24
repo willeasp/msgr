@@ -6,6 +6,7 @@ import { forget } from '../browser/storage';
 import { liveConnection } from '../data/client';
 import { forgetMedia } from '../data/media';
 import { forgetOutbox } from '../data/outbox';
+import { leaveCall } from './use-call';
 import { useForgetBrowser } from './use-notifications';
 
 /**
@@ -20,11 +21,14 @@ export function useSessionChange() {
   const navigate = useNavigate();
 
   return async (ask: () => Promise<string>) => {
-    // Nothing the last person sent may go once the cookie is someone else's.
+    // Nothing the last person says or sent may go once the cookie is someone
+    // else's: not their call, nor what waited to be sent.
+    leaveCall();
     forgetOutbox();
     const to = await ask();
     forgetMedia();
-    // What they sent meanwhile went as them, or is let go with the rest.
+    // A call or a message begun meanwhile was theirs, and is let go too.
+    leaveCall();
     forgetOutbox();
     // Nor does a code asked for before wait for anyone now.
     forget('codeRequest');

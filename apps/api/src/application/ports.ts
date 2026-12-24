@@ -48,6 +48,8 @@ import type {
   UserId,
 } from '../domain/user.js';
 
+import type { Switchboard } from './switchboard.js';
+
 /*
  * The seams between the application and the outside world. Production wires
  * the adapters in `infrastructure/`; tests wire the in-memory ones in
@@ -156,9 +158,9 @@ export interface ReadRepository {
    */
   startReading(chatId: ChatId, readerIds: readonly UserId[]): Promise<void>;
   /**
-   * For each chat, how many messages others sent there after the last one
-   * `readerId` read or sent, up to `UNREAD_LIMIT`. Chats with none, and
-   * unknown chats, are left out.
+   * For each chat, how many messages there are news to `readerId`
+   * (`isNewsTo`) after the last one they read or sent, up to `UNREAD_LIMIT`.
+   * Chats with none, and unknown chats, are left out.
    */
   countUnread(readerId: UserId, chatIds: readonly ChatId[]): Promise<Unread[]>;
   /**
@@ -285,6 +287,13 @@ export interface ChatEvents {
   subscribe(recipient: UserId): AsyncIterableIterator<ChatAdded>;
 }
 
+/** Tells everyone in a chat that its call began, changed or ended, live. */
+export interface CallEvents {
+  publish(chat: Chat): Promise<void>;
+  /** Each chat of `recipient`'s whose call isn't as it was. */
+  subscribe(recipient: UserId): AsyncIterableIterator<Chat>;
+}
+
 /** Tells a chat's other participants that someone is writing to it, live. */
 export interface TypingEvents {
   publish(event: Typing, recipients: readonly UserId[]): Promise<void>;
@@ -365,7 +374,7 @@ export interface StorageGauge {
 }
 
 /** Everything the application needs from the outside world. */
-export interface Dependencies {
+export interface Ports {
   readonly repositories: Repositories;
   readonly passwords: PasswordHasher;
   readonly tokens: TokenService;
@@ -373,6 +382,7 @@ export interface Dependencies {
   readonly chatEvents: ChatEvents;
   readonly profileEvents: ProfileEvents;
   readonly typingEvents: TypingEvents;
+  readonly callEvents: CallEvents;
   readonly clock: Clock;
   readonly inviteCodes: InviteCodes;
   readonly signInLinkCodes: SignInLinkCodes;
@@ -394,9 +404,16 @@ export interface Dependencies {
   readonly pushKey: string | null;
   readonly watching: Watching;
   readonly liveSessions: LiveSessions;
+  /** The STUN server callers ask for their own addresses, to reach each other directly; null for none. */
+  readonly stunUrl: string | null;
   /** Whoever may see the admin page and make sign-in links. */
   readonly admins: readonly Email[];
   readonly storageGauge: StorageGauge;
   /** The database plan's allowance, in bytes; null when none is set. */
   readonly storageLimit: number | null;
+}
+
+/** All it runs on: the world through its ports, and every call that's on, which outlasts any one request (ADR 0020). */
+export interface Dependencies extends Ports {
+  readonly switchboard: Switchboard;
 }

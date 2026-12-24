@@ -3,7 +3,9 @@ import { ChatId, type ChannelName, type Chat, type ChatAdded } from './chat.js';
 import { keptMessage } from '../testing/messages.js';
 import { invalidInput } from './errors.js';
 import type { MediaSize } from './media.js';
+import { callBody, type Message } from './message.js';
 import {
+  callNotification,
   chatAddedNotification,
   messageNotification,
   PushSubscription,
@@ -121,6 +123,14 @@ describe('messageNotification', () => {
     }
   });
 
+  it('says a call was missed', () => {
+    const missed: Message = {
+      ...text('x'),
+      ...callBody({ seconds: null, missedBy: [] }),
+    };
+    expect(messageNotification(missed, bob, direct).body).toBe('Missed call.');
+  });
+
   it('cuts long text to 200 characters without splitting an emoji', () => {
     expect(messageNotification(text('a'.repeat(200)), bob, direct).body).toBe(
       'a'.repeat(200)
@@ -154,5 +164,17 @@ describe('chatAddedNotification', () => {
       body: 'It’s in your Chats now.',
       chatId: general.id,
     });
+  });
+});
+
+describe('callNotification', () => {
+  it('says who is calling, and where unless it is only them, while it rings', () => {
+    expect(callNotification(direct, bob)).toEqual({
+      title: 'Bob is calling',
+      body: 'Open Msgr to answer.',
+      chatId: direct.id,
+      ringsFor: 45,
+    });
+    expect(callNotification(team, bob).title).toBe('Bob is calling Team');
   });
 });

@@ -111,11 +111,12 @@ const position = (messageId: Prisma.Sql) => Prisma.sql`
   (SELECT ROW(m."createdAt", m."id") FROM "Message" m WHERE m."id" = ${messageId})`;
 
 /**
- * Joins `unread.count`: how many messages others sent in `chat` after the
- * later of the last one `reader` read (their ReadPoint) and the last they
- * sent (the end of their run in the sender index), up to UNREAD_LIMIT. The
- * count walks the chat's (chatId, createdAt, id) index from there, so it
- * costs no more than what it counts.
+ * Joins `unread.count`: how many messages in `chat` are news to `reader`
+ * (domain/message.ts's `isNewsTo`) after the later of the last one they read
+ * (their ReadPoint) and the last they sent (the end of their run in the
+ * sender index, of what `isWrittenBy` them), up to UNREAD_LIMIT. The
+ * count walks the chat's own index from there, which says what's a note, so
+ * it costs no more than what it counts, and a look at each note it passes.
  */
 const unreadOf = (chat: Prisma.Sql, reader: Prisma.Sql) => Prisma.sql`
   LEFT JOIN "ReadPoint" AS point
@@ -124,6 +125,7 @@ const unreadOf = (chat: Prisma.Sql, reader: Prisma.Sql) => Prisma.sql`
   LEFT JOIN LATERAL (
     SELECT own."createdAt", own."id" FROM "Message" own
     WHERE own."senderId" = ${reader} AND own."chatId" = ${chat}
+      AND own."callSeconds" IS NULL
     ORDER BY own."createdAt" DESC, own."id" DESC
     LIMIT 1
   ) AS sent ON true
@@ -135,12 +137,16 @@ const unreadOf = (chat: Prisma.Sql, reader: Prisma.Sql) => Prisma.sql`
     LIMIT 1
   ) AS seen
   CROSS JOIN LATERAL (
-    -- All of it is someone else's: their own last is at or before seen.
+    -- What's written is all someone else's: their own last is at or before seen.
     SELECT COUNT(*)::int AS count FROM (
       SELECT 1 FROM "Message" m
       WHERE m."chatId" = ${chat}
         AND (m."createdAt", m."id")
           > (COALESCE(seen."createdAt", '-infinity'), COALESCE(seen."id", ''))
+        AND (m."callSeconds" IS NULL OR (
+          SELECT ${reader} = ANY(note."callMissedBy")
+          FROM "Message" note WHERE note."id" = m."id"
+        ))
       LIMIT ${UNREAD_LIMIT}
     ) AS counted
   ) AS unread`;

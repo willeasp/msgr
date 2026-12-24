@@ -165,6 +165,25 @@ to start answering and may then go quiet for at most 10; a slow reader is no
 reason to stop. The browser makes the movie from it, as
 from a video file; the server never decodes it. Without a key, GIFs are off.
 
+**Video calls.** A call is its chat's participants' alone: to anyone else it
+answers exactly like a missing one, and its id is random. A page's line to it
+(`/calls/:id`) takes the session cookie and refuses another site's page, as
+the live feed does, and closes when its user's sessions end. Two people's
+packets go straight between their browsers, encrypted (DTLS) for those two;
+where no way across is found they go through our server, which could then see
+and hear them, though it keeps nothing and never decodes them. What a page
+sends up its line is checked before anything is done with it (`CallSaid.parse`),
+and at most 16 KB a message, 1.2 KB a packet and 48 KB a second, so nobody can
+make the server carry much. Nor, on any socket, can they make it keep much: one
+that asks and doesn't read gets no more answers, and is let go (`mind`). How
+two pages may reach each other is text the server passes on without opening it,
+and only the browser's WebRTC reads it; whatever still goes wrong with what a
+page sent closes that page's line and nothing else. A packet's decoders are whole
+numbers with a bounded amount of work whatever the bytes, and one that makes
+no sense is dropped. The browser asks for the microphone and the camera when
+someone calls or answers, never when it rings, and both are let go as they
+hang up, and the camera whenever they turn it off.
+
 **Privacy between users.** Only a chat's participants can read it; to anyone
 else it answers exactly as if it didn't exist. The channel directory shows
 names and participant counts, never messages or members. Who has read a
@@ -201,6 +220,10 @@ time: logging out removes it, and signing in moves it to whoever signed in.
 - **Not end-to-end encrypted.** Messages are encrypted in transit (HTTPS) but
   stored readable in the database. Whoever runs the server, or holds its
   database, can read them.
+- **People in a call can see each other's network addresses** (IP), which tell
+  roughly where someone is, as in any call that goes straight across. To learn
+  its own address a page asks a public STUN server (`STUN_URL`, Cloudflare's
+  unless it's set), which sees that address and nothing of the call.
 - **Push services see metadata.** They can't read a notification, but they see
   when Msgr sends one, and to which browser. A browser whose session simply
   expires, without logging out, keeps getting its user's notifications until

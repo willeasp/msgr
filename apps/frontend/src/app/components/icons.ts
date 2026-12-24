@@ -109,6 +109,22 @@ export const STOP: Bitmap = [
   '#######',
 ];
 
+/** A telephone's receiver: a call, in a title bar, a list or a history. */
+export const PHONE: Bitmap = [
+  '.##.........',
+  '####........',
+  '#####.......',
+  '#####.......',
+  '.###........',
+  '.###........',
+  '..###.......',
+  '...###..##..',
+  '....#######.',
+  '.....#######',
+  '......######',
+  '.......###..',
+];
+
 /** The wristwatch, without its hands. */
 const WATCH_CASE: Bitmap = [
   '....#######.....',

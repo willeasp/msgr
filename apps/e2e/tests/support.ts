@@ -8,6 +8,7 @@ import {
   test,
   type APIRequestContext,
   type Browser,
+  type BrowserContextOptions,
   type Locator,
   type Page,
   type PlaywrightWorkerArgs,
@@ -103,8 +104,11 @@ export async function attach(chat: Locator, item: string) {
 }
 
 /** Someone else, in a browser of their own: no shared cookies. */
-export async function anotherPerson(browser: Browser): Promise<Page> {
-  const context = await browser.newContext();
+export async function anotherPerson(
+  browser: Browser,
+  options?: BrowserContextOptions
+): Promise<Page> {
+  const context = await browser.newContext(options);
   return context.newPage();
 }
 
@@ -178,6 +182,29 @@ export async function newcomer(
     { input: { ...joining, requestId, code } }
   );
   return request;
+}
+
+/** Someone new whom `inviter` knows, signed in, in a browser of their own. */
+export async function someoneNew(
+  {
+    browser,
+    playwright,
+  }: { browser: Browser; playwright: PlaywrightWorkerArgs['playwright'] },
+  inviter: Page,
+  name: string,
+  options?: BrowserContextOptions
+): Promise<Page> {
+  const request = await newcomer(playwright, inviter.request, name);
+  const page = await anotherPerson(browser, options);
+  await page.context().addCookies((await request.storageState()).cookies);
+  return page;
+}
+
+/** Where something is on the page, and how large. */
+export async function box(locator: Locator) {
+  const found = await locator.boundingBox();
+  if (!found) throw new Error(`${locator} has no box`);
+  return found;
 }
 
 /** Resolves once the page's feed has asked for messages, so none sent after are missed. */

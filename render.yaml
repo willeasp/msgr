@@ -35,3 +35,5 @@ services:
       # GIPHY's API key, for Attach → GIF…; without it GIFs are off.
       - key: GIPHY_API_KEY
         sync: false
+      # Video calls ask Cloudflare's public STUN server for the callers' own
+      # addresses; add STUN_URL to name another, or empty to ask nobody.

@@ -1,5 +1,6 @@
 import { createAdminService, type AdminService } from './admin.service.js';
 import { createAuthService, type AuthService } from './auth.service.js';
+import { createCallService, type CallService } from './call.service.js';
 import { createChatService, type ChatService } from './chat.service.js';
 import { createGifService, type GifService } from './gif.service.js';
 import { createInviteService, type InviteService } from './invite.service.js';
@@ -24,6 +25,7 @@ export interface Services {
   readonly auth: AuthService;
   readonly users: UserService;
   readonly chats: ChatService;
+  readonly calls: CallService;
   readonly messages: MessageService;
   readonly invites: InviteService;
   readonly signInLinks: SignInLinkService;
@@ -47,6 +49,7 @@ export function createScope(deps: Dependencies, options: LoaderOptions): Scope {
       auth: createAuthService(deps, loaders),
       users: createUserService(deps),
       chats: createChatService(deps, loaders),
+      calls: createCallService(deps, loaders),
       messages: createMessageService(deps, loaders),
       invites: createInviteService(deps),
       signInLinks: createSignInLinkService(deps, loaders),

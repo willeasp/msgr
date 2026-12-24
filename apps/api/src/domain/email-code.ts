@@ -19,7 +19,7 @@ export const CodeRequestId = {
 /**
  * Eight digits, emailed to an address: whoever types them reads its mail.
  * Eight rather than six, so the few tries each gets are hopeless guesses
- * however long someone keeps at it (ADR 0020).
+ * however long someone keeps at it (ADR 0021).
  */
 export type EmailCode = Brand<string, 'EmailCode'>;
 export const EmailCode = {

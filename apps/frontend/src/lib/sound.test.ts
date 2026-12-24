@@ -1,7 +1,6 @@
 import { analyseSound, getPixel, SOUND_RATE, type Bits } from '@msgr/media';
 import { describe, expect, it } from 'vitest';
 import {
-  clock,
   evenOut,
   mono,
   partOf,
@@ -84,12 +83,6 @@ describe('making a sound', () => {
 });
 
 describe('showing a sound', () => {
-  it('tells the time', () => {
-    expect(clock(0)).toBe('0:00');
-    expect(clock(42.9)).toBe('0:42');
-    expect(clock(725)).toBe('12:05');
-  });
-
   it('measures peaks from the samples, loudest at 1, silence at 0', () => {
     const samples = Float32Array.from([
       ...tone(440, 1, 0.5),

@@ -1,6 +1,8 @@
+import type { Call } from '../domain/call.js';
 import type { Chat, ChatAdded } from '../domain/chat.js';
-import type { Message } from '../domain/message.js';
+import { isNewsTo, type Message } from '../domain/message.js';
 import {
+  callNotification,
   chatAddedNotification,
   messageNotification,
   type Notification,
@@ -18,7 +20,7 @@ export function createNotifier({
   repositories,
   pushSender,
   watching,
-}: Dependencies) {
+}: Pick<Dependencies, 'repositories' | 'pushSender' | 'watching'>) {
   async function push(userIds: readonly UserId[], notification: Notification) {
     const recipients = userIds.filter(
       (id) => !watching.isWatching(id, notification.chatId)
@@ -69,14 +71,20 @@ export function createNotifier({
     work.catch((error) => console.error('Pushing failed', error));
 
   return {
-    /** A new message, for its chat's participants except the sender. Never rejects. */
+    /**
+     * A new message, for whoever in its chat it's news to. Never rejects.
+     */
     message: (message: Message, chat: Chat, sender: User) =>
       quietly(
         push(
-          chat.participantIds.filter((id) => id !== sender.id),
+          chat.participantIds.filter((id) => isNewsTo(message, id)),
           messageNotification(message, sender, chat)
         )
       ),
+
+    /** A call that `by` started, for everyone it rings for. Never rejects. */
+    calling: (call: Call, chat: Chat, by: User) =>
+      quietly(push(call.ringing, callNotification(chat, by))),
 
     /** A chat now includes `recipient`, because of `by`. Never rejects. */
     chatAdded: (event: ChatAdded, by: User, recipient: UserId) =>

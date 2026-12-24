@@ -63,3 +63,19 @@ export function formatStamp(
 ): string {
   return `${formatDay(date, now, locale)}, ${formatClock(date, locale)}`;
 }
+
+/** Minutes and seconds: "0:42", or "12:05". */
+export const clock = (seconds: number) =>
+  `${Math.floor(seconds / 60)}:${String(Math.floor(seconds % 60)).padStart(
+    2,
+    '0'
+  )}`;
+
+/** How long it has been, "4:07", or "1:02:09" after an hour. */
+export function lasted(ms: number): string {
+  const seconds = Math.max(0, ms / 1000);
+  const hours = Math.floor(seconds / 3600);
+  return hours > 0
+    ? `${hours}:${clock(seconds % 3600).padStart(5, '0')}`
+    : clock(seconds);
+}

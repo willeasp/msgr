@@ -1,4 +1,4 @@
--- Codes emailed to prove an address, for signing in and joining (ADR 0020).
+-- Codes emailed to prove an address, for signing in and joining (ADR 0021).
 -- Holds hashes, of the request's id and of the code with it, never either.
 CREATE TABLE "EmailCode" (
     "idHash" TEXT NOT NULL,
