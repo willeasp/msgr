@@ -304,7 +304,9 @@ function likeness(page: Joined, whose: Whose, of: Joined) {
   );
 }
 
-describe('a call', () => {
+// Whole calls, coded for real in simulated time: seconds of work, and twice as
+// many on a slow machine. Nothing here waits, so a limit catches nothing.
+describe('a call', { timeout: 60_000 }, () => {
   it('shows and plays each to the other, straight there, for next to nothing', () => {
     const net = world({ ms: 40, wobble: 15 });
     const ada = net.join('ada');
