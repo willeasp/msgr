@@ -16,7 +16,6 @@ import {
 
 const MINUTE = '1m'; // How often Msgr sends its metrics.
 const CPU_LIMIT = 0.1; // Of one CPU: what Render's free instance has.
-const MAILS_A_DAY = 100; // What Resend sends for nothing.
 
 const BLUE = '#338ced';
 const ORANGE = '#e76624';
@@ -40,9 +39,6 @@ const undelivered = (port) =>
 const total = (series, by) => counted(series, { window: '$__range', by });
 /** None at all has no series to count. */
 const totalOrNone = (series) => `${total(series)} or vector(0)`;
-const mailsToday = `(${counted(delivered('mail'), {
-  window: '24h',
-})} or vector(0)) / ${MAILS_A_DAY}`;
 
 /** Long enough that a minute's sample is always in it. */
 const eachMoment = { window: '$__rate_interval' };
@@ -261,28 +257,14 @@ export function dashboard({ prometheus, loki, tempo }) {
       12,
       numbers(
         'Mail and notifications',
-        `Codes and invites; when the day’s ${MAILS_A_DAY} mails are used up, nobody new can sign in until the next. A notification mostly goes undelivered because its browser is gone, which is then forgotten.`,
+        'Resend sends 100 mails a day for nothing; past that, nobody new can sign in until the next. A notification mostly goes undelivered because its browser is gone, which is then forgotten.',
         [
           now(totalOrNone(delivered('mail')), 'Mails'),
           now(totalOrNone(undelivered('mail')), 'Not sent'),
-          now(mailsToday, 'Of a day’s mail'),
           now(totalOrNone(delivered('push')), 'Notifications'),
           now(totalOrNone(undelivered('push')), 'Not delivered'),
         ],
-        [
-          ['Not sent', { thresholds: steps([null, 'text'], [1, CRITICAL]) }],
-          [
-            'Of a day’s mail',
-            {
-              unit: 'percentunit',
-              thresholds: steps(
-                [null, 'text'],
-                [0.75, WARNING],
-                [0.95, CRITICAL]
-              ),
-            },
-          ],
-        ]
+        [['Not sent', { thresholds: steps([null, 'text'], [1, CRITICAL]) }]]
       ),
     ],
     [
@@ -326,11 +308,12 @@ export function dashboard({ prometheus, loki, tempo }) {
         datasource: metrics,
         targets: [
           now(`(${total(operations(''), ['operation'])}) > 0`, ''),
+          // Less those nobody did, whose slowest is no number.
           now(
-            quickest(0.95, OPERATION, {
+            `${quickest(0.95, OPERATION, {
               window: '$__range',
               by: ['operation'],
-            }),
+            })} >= 0`,
             ''
           ),
         ].map((target) => ({ ...target, format: 'table' })),

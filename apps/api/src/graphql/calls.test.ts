@@ -259,14 +259,18 @@ describe('a line that falls behind', () => {
       send: vi.fn(),
       close: vi.fn(),
     };
-    const line = lineOver(socket);
+    const passed = vi.fn();
+    const line = lineOver(socket, passed);
     line.pass(1 as Seat, Uint8Array.of(2, 3));
     line.say({ type: 'beat' });
-    return socket.send.mock.calls.flat();
+    return { sent: socket.send.mock.calls.flat(), passed: passed.mock.calls };
   };
 
   it('misses packets, but nothing said: no page piles up what it won’t read', () => {
-    expect(behind(0)).toEqual([Uint8Array.of(1, 2, 3), '{"type":"beat"}']);
-    expect(behind(20_000)).toEqual(['{"type":"beat"}']);
+    expect(behind(0)).toEqual({
+      sent: [Uint8Array.of(1, 2, 3), '{"type":"beat"}'],
+      passed: [[2]],
+    });
+    expect(behind(20_000)).toEqual({ sent: ['{"type":"beat"}'], passed: [] });
   });
 });

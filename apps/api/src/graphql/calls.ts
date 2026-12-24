@@ -56,17 +56,13 @@ export function serveCalls(
 
   /** A line over the socket, measured, and counted once it closes: by what we said, or else as its page did. */
   function measuredLine(socket: WebSocket): Line {
-    const line = lineOver(socket);
+    const line = lineOver(socket, measured.passed);
     let said: CallEnd | null = null;
     socket.once('close', (code) =>
       measured.closed(said ?? (hungUp(code) ? 'left' : 'lost'))
     );
     return {
       ...line,
-      pass(seat, packet) {
-        measured.passed(packet.length);
-        line.pass(seat, packet);
-      },
       close(why) {
         said ??= why;
         line.close(why);
@@ -182,14 +178,18 @@ export function serveCalls(
   };
 }
 
+/** A line over the socket; `passed` hears the size of each packet that isn't dropped. */
 export const lineOver = (
-  socket: Pick<WebSocket, 'bufferedAmount' | 'send' | 'close'>
+  socket: Pick<WebSocket, 'bufferedAmount' | 'send' | 'close'>,
+  passed: (bytes: number) => void
 ): Line => ({
   say(signal: CallSignal) {
     socket.send(JSON.stringify(signal));
   },
   pass(seat, packet) {
-    if (socket.bufferedAmount < BEHIND) socket.send(addressed(seat, packet));
+    if (socket.bufferedAmount >= BEHIND) return;
+    socket.send(addressed(seat, packet));
+    passed(packet.length);
   },
   close(why) {
     if (why) socket.close(LINE_CLOSED.over, why);
