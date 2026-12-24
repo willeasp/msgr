@@ -46,37 +46,6 @@ describe('traced', () => {
     expect(sent).not.toContain('a-secret');
   });
 
-  it('says which of its own words meant it failed, and no other', async () => {
-    const mail = traced(
-      'mail',
-      {
-        send: async (to: string) => (to === 'ada@example' ? 'refused' : to),
-        push: async (to: string) => ok(to),
-      },
-      ['refused', 'gone']
-    );
-    expect(await mail.send('ada@example')).toBe('refused');
-    await mail.send('ada@example.com');
-    expect(await mail.push('gone')).toEqual(ok('gone'));
-    await mail.push('ada-phone');
-
-    const sent = (await telemetry.metric('msgr.port.duration')).filter(
-      ({ attributes }) => attributes['port'] === 'mail'
-    );
-    expect(
-      sent.map(({ attributes }) => [
-        attributes['operation'],
-        attributes['error.type'],
-      ])
-    ).toEqual([
-      ['send', 'refused'],
-      ['send', undefined],
-      ['push', 'gone'],
-      ['push', undefined],
-    ]);
-    expect(await telemetry.everything()).not.toContain('ada');
-  });
-
   it("is a span of the request it's part of, and none outside one or once it's answered", async () => {
     expect(await telemetry.spans()).toEqual([]);
 

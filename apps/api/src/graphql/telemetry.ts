@@ -28,31 +28,39 @@ const TRACED_ROUTES = new Map([
   ['giphy', '/giphy/media'],
 ]);
 const METHODS = new Set(['GET', 'HEAD', 'POST', 'PUT', 'OPTIONS']);
-/** When the request being answered came, as `performance.now()` had it. */
-const ASKED_AT = createContextKey('msgr.asked_at');
 
-/** What people do, by how it went. */
-const countOperations = () =>
-  metrics.getMeter('msgr').createCounter('msgr.operations', {
-    description: 'Queries, mutations and other requests, by how they went',
-  });
+/** The request being answered. */
+interface Asked {
+  /** When it came, as `performance.now()` had it. */
+  readonly at: number;
+  /** What for: its route, until GraphQL knows better. */
+  operation: string;
+  /** How it went, in GraphQL's words; null leaves it to the status. */
+  outcome: string | null;
+}
+const ASKED = createContextKey('msgr.asked');
 
 /**
  * Follows each request from when it came to when its answer had gone, and
- * counts those that aren't GraphQL's, which `measureOperations` does. They
- * aren't timed: how long a movie takes is up to the phone it goes to.
+ * counts it, by how it went.
  */
 export function traceRequests(): RequestHandler {
   const tracer = trace.getTracer('msgr');
-  const count = countOperations();
+  const count = metrics.getMeter('msgr').createCounter('msgr.operations', {
+    description: 'Queries, mutations and other requests, by how they went',
+  });
   return (req, res, next) => {
     const route = TRACED_ROUTES.get(
       req.path.split('/')[1]?.toLowerCase() ?? ''
     );
     if (!route) return next();
     const method = METHODS.has(req.method) ? req.method : '_OTHER';
-    const operation = `${method} ${route}`;
-    const span = tracer.startSpan(operation, {
+    const asked: Asked = {
+      at: performance.now(),
+      operation: `${method} ${route}`,
+      outcome: null,
+    };
+    const span = tracer.startSpan(asked.operation, {
       kind: SpanKind.SERVER,
       attributes: { 'http.request.method': method, 'http.route': route },
       // Never part of a trace the client says it's in.
@@ -65,45 +73,41 @@ export function traceRequests(): RequestHandler {
       span.setAttribute('http.response.status_code', status);
       if (failed) span.setStatus({ code: SpanStatusCode.ERROR });
       span.end();
-      if (route !== '/graphql') {
-        const outcome = failed
-          ? DEFECT_CODE
-          : status < 400
-          ? 'ok'
-          : String(status);
-        count.add(1, { operation, outcome });
-      }
+      asked.outcome ??= failed
+        ? DEFECT_CODE
+        : status < 400
+        ? 'ok'
+        : String(status);
+      count.add(1, { operation: asked.operation, outcome: asked.outcome });
     });
     context.with(
-      trace
-        .setSpan(context.active(), span)
-        .setValue(ASKED_AT, performance.now()),
+      trace.setSpan(context.active(), span).setValue(ASKED, asked),
       () => next()
     );
   };
 }
 
 /**
- * Counts and times every query and mutation by its first root field, and names
- * its request's trace after it: "mutation sendMessage" says more than
- * "POST /graphql". It's timed from when the request came, so what it waited
+ * Names a query's or a mutation's request after its first root field, wherever
+ * it's counted or traced: "mutation sendMessage" says more than
+ * "POST /graphql". And times it, from when the request came, so what it waited
  * for before it ran counts too: a sleeping database wakes as the session is
- * looked up.
+ * looked up. No other request is timed: how long a movie takes is up to the
+ * phone it goes to.
  */
 export function measureOperations(): ApolloServerPlugin {
-  const meter = metrics.getMeter('msgr');
-  const count = countOperations();
-  const duration = meter.createHistogram('msgr.operation.duration', {
-    description: 'Queries and mutations, from request to answer',
-    unit: 's',
-  });
+  const duration = metrics
+    .getMeter('msgr')
+    .createHistogram('msgr.operation.duration', {
+      description: 'Queries and mutations, from request to answer',
+      unit: 's',
+    });
 
   const answered = (operation: string, outcome: string) => {
-    count.add(1, { operation, outcome });
-    const askedAt = context.active().getValue(ASKED_AT);
-    if (typeof askedAt === 'number') {
-      duration.record((performance.now() - askedAt) / 1000, { operation });
-    }
+    const asked = context.active().getValue(ASKED) as Asked | undefined;
+    if (!asked) return;
+    Object.assign(asked, { operation, outcome });
+    duration.record((performance.now() - asked.at) / 1000, { operation });
     const span = trace.getActiveSpan();
     span?.updateName(operation);
     span?.setAttribute('outcome', outcome);

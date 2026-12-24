@@ -105,6 +105,10 @@ export const pushFailed = (why: string): PushFailed => ({
   why,
 });
 
+/** A push with nobody to reach: the browser has unsubscribed, or never could be. */
+export type PushGone = { readonly type: 'PushGone' };
+export const pushGone = (): PushGone => ({ type: 'PushGone' });
+
 // Push payloads stop at about 4 KB, and a notification shows a few lines anyway.
 const BODY_LENGTH = 200;
 

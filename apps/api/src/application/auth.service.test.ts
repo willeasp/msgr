@@ -5,6 +5,8 @@ import { UserId, type Email } from '../domain/user.js';
 import { createMemoryThrottle } from '../infrastructure/throttle.js';
 import { createJwtTokenService } from '../infrastructure/token-service.js';
 import { newInvite, type InviteCode } from '../domain/invite.js';
+import { mailRefused } from '../domain/mail.js';
+import { err } from '../domain/result.js';
 import {
   createTestApp,
   expectOk,
@@ -126,7 +128,7 @@ describe('signing in with a code', () => {
     const error = vi.spyOn(console, 'error').mockReturnValue(undefined);
     const warn = vi.spyOn(console, 'warn').mockReturnValue(undefined);
     const { fixtures, auth } = mailedApp({
-      mailer: { send: async () => 'refused' },
+      mailer: { send: async () => err(mailRefused()) },
     });
     await fixtures.user({ name: 'Ada' });
 

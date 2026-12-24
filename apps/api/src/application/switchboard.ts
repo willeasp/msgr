@@ -138,19 +138,23 @@ export function createSwitchboard(ports: Ports) {
     live.ringing = null;
   }
 
-  /** Lets go of everything the call holds, closing every line. */
-  function close(live: LiveCall, why: CallEnd | null) {
+  /**
+   * Lets go of everything the call holds, closing every line, and counts it;
+   * null when it's cut short. Answers with the note it leaves, if any.
+   */
+  function close(live: LiveCall, why: CallEnd | null): CallNote | null {
     calls.delete(live.chat.id);
     quiet(live);
     clearInterval(live.beating);
     for (const person of live.people.values()) letGo(person, why);
+    const note = callNote(live.call, clock());
+    countCall(why ? outcomeOf(note) : 'interrupted', note?.seconds ?? 0);
+    return note;
   }
 
   function end(live: LiveCall, why: CallEnd) {
-    close(live, why);
+    const note = close(live, why);
     announce(live);
-    const note = callNote(live.call, clock());
-    countCall(outcomeOf(note), note?.seconds ?? 0);
     if (!note) return;
     void leaveNote(live, note).catch((error) =>
       console.error('A call left no note', error)
@@ -360,11 +364,7 @@ export function createSwitchboard(ports: Ports) {
 
     /** The server is stopping: every line closes, and no call outlasts it. */
     stop(): void {
-      for (const live of calls.values()) {
-        close(live, null);
-        const note = callNote(live.call, clock());
-        countCall('interrupted', note?.seconds ?? 0);
-      }
+      for (const live of calls.values()) close(live, null);
     },
   };
 }

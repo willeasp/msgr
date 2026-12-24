@@ -1,5 +1,7 @@
 import { inspect } from 'node:util';
 import { describe, expect, it, vi } from 'vitest';
+import { mailRefused } from '../domain/mail.js';
+import { err } from '../domain/result.js';
 import type { Email } from '../domain/user.js';
 import { consoleMailer, createResendMailer } from './mailer.js';
 
@@ -67,7 +69,7 @@ describe('createResendMailer', () => {
       )
     );
 
-    expect(await mailer.send(ADA, MAIL)).toBe('refused');
+    expect(await mailer.send(ADA, MAIL)).toEqual(err(mailRefused()));
   });
 
   it('fails when Resend cannot be reached', async () => {

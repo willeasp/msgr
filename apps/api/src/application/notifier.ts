@@ -52,15 +52,16 @@ export function createNotifier({
           notification,
           unread: unread(userId),
         });
-        if (!outcome.ok) {
-          // Not an error: whoever registers a browser that can't work would
-          // set off an alert.
-          console.warn(`A push failed: ${outcome.error.why}`);
-        } else if (outcome.value === 'gone') {
+        if (outcome.ok) return;
+        if (outcome.error.type === 'PushGone') {
           await repositories.pushSubscriptions.remove(
             subscription.endpoint,
             userId
           );
+        } else {
+          // Not an error: whoever registers a browser that can't work would
+          // set off an alert.
+          console.warn(`A push failed: ${outcome.error.why}`);
         }
       })
     );

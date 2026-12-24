@@ -128,9 +128,7 @@ const ports: Ports = {
   inviteCodes: randomInviteCodes,
   signInLinkCodes: randomSignInLinkCodes,
   emailCodes: randomEmailCodes,
-  mailer: mail
-    ? traced('mail', createResendMailer(mail), ['refused'])
-    : consoleMailer,
+  mailer: mail ? traced('mail', createResendMailer(mail)) : consoleMailer,
   // Ten tries per email every fifteen minutes is plenty for a person and
   // hopeless for someone guessing passwords.
   throttle: createMemoryThrottle({
@@ -158,9 +156,7 @@ const ports: Ports = {
   ),
   giphy: giphyKey ? traced('giphy', createGiphy({ apiKey: giphyKey })) : null,
   pictures: zlibPictureCodec,
-  pushSender: push
-    ? traced('push', createWebPushSender(push), ['gone'])
-    : noPushSender,
+  pushSender: push ? traced('push', createWebPushSender(push)) : noPushSender,
   pushKey: push?.publicKey ?? null,
   watching: createMemoryWatching(),
   liveSessions: createMemoryLiveSessions(),

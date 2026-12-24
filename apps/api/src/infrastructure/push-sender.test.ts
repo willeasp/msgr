@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import webpush from 'web-push';
 import { ChatId } from '../domain/chat.js';
-import { pushFailed, type PushSubscription } from '../domain/push.js';
+import { pushFailed, pushGone, type PushSubscription } from '../domain/push.js';
 import { err, ok } from '../domain/result.js';
 import { fakeBrowser } from '../testing/harness.js';
 import { createWebPushSender } from './push-sender.js';
@@ -52,10 +52,10 @@ describe('createWebPushSender', () => {
 
   it('says which browsers are gone, or never were', async () => {
     for (const status of [404, 410]) {
-      expect((await send(answering(status))).outcome).toEqual(ok('gone'));
+      expect((await send(answering(status))).outcome).toEqual(err(pushGone()));
     }
     const { outcome, asked } = await send(answering(201), fakeBrowser('none'));
-    expect(outcome).toEqual(ok('gone'));
+    expect(outcome).toEqual(err(pushGone()));
     expect(asked).toEqual([]);
   });
 

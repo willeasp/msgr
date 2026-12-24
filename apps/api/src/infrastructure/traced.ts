@@ -9,17 +9,12 @@ type AsyncPort<T> = {
 /**
  * `port`, with every call to it timed: how long it took and how it went, as a
  * metric, and as a span of the request it was made for. Never what it was
- * given or gave, which is people's (ADR 0022), but for `failures`: answers in
- * words of its own that mean it didn't do what was asked. It costs next to
- * nothing while telemetry is off.
+ * given or gave, which is people's (ADR 0022). It costs next to nothing while
+ * telemetry is off.
  *
  * Wrap it once telemetry has started: what measures before then never does.
  */
-export function traced<T extends AsyncPort<T>>(
-  name: string,
-  port: T,
-  failures: readonly string[] = []
-): T {
+export function traced<T extends AsyncPort<T>>(name: string, port: T): T {
   const tracer = trace.getTracer('msgr');
   const duration = metrics
     .getMeter('msgr')
@@ -44,7 +39,7 @@ export function traced<T extends AsyncPort<T>>(
       let error: string | null = null;
       try {
         const result = await context.with(within, () => call(...args));
-        error = errorIn(result, failures);
+        error = errorIn(result);
         return result;
       } catch (thrown) {
         error = thrown instanceof Error ? thrown.name : 'unknown';
@@ -69,18 +64,11 @@ export function traced<T extends AsyncPort<T>>(
   ) as unknown as T;
 }
 
-/**
- * The `DomainError`'s type, for a `Result` that isn't ok; whichever of
- * `failures` was answered, in a `Result` or bare; null for anything else.
- */
-function errorIn(answer: unknown, failures: readonly string[]): string | null {
-  const { ok, error, value } = (answer ?? {}) as {
-    ok?: unknown;
-    error?: { type?: unknown };
-    value?: unknown;
-  };
-  if (ok === false && typeof error?.type === 'string') return error.type;
-  return failures.find((word) => word === answer || word === value) ?? null;
+/** The `DomainError`'s type, for a `Result` that isn't ok; null for anything else. */
+function errorIn(value: unknown): string | null {
+  if (typeof value !== 'object' || value === null) return null;
+  const { ok, error } = value as { ok?: unknown; error?: { type?: unknown } };
+  return ok === false && typeof error?.type === 'string' ? error.type : null;
 }
 
 /** Every repository, traced: `db.messages`, `db.chats`, … */

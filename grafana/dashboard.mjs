@@ -30,15 +30,14 @@ const CRITICAL = '#dc3c3d';
 const PORT_CALLS = 'msgr_port_duration_seconds';
 const operations = (labels) => ours('msgr_operations_total', labels);
 const calls = (outcome) => ours('msgr_calls_total', `,outcome="${outcome}"`);
-/** What was handed to a port and got where it should, or didn't. */
-const delivered = (port) =>
-  ours(`${PORT_CALLS}_count`, `,port="${port}",error_type=""`);
-const undelivered = (port) =>
-  ours(`${PORT_CALLS}_count`, `,port="${port}",error_type!=""`);
+/** What a port was given that got where it should, or didn't. */
+const delivered = (port, there = true) =>
+  ours(
+    `${PORT_CALLS}_count`,
+    `,port="${port}",error_type${there ? '=' : '!='}""`
+  );
 /** Over the whole time shown. */
 const total = (series, by) => counted(series, { window: '$__range', by });
-/** None at all has no series to count. */
-const totalOrNone = (series) => `${total(series)} or vector(0)`;
 
 /** Long enough that a minute's sample is always in it. */
 const eachMoment = { window: '$__rate_interval' };
@@ -73,6 +72,8 @@ export function dashboard({ prometheus, loki, tempo }) {
     instant: true,
     range: false,
   });
+  /** How much over the time shown; none at all has no series to count. */
+  const tally = (series, name) => now(`${total(series)} or vector(0)`, name);
 
   /** Big numbers side by side, each with its own unit and colours. */
   const numbers = (title, description, targets, overrides) => ({
@@ -198,17 +199,12 @@ export function dashboard({ prometheus, loki, tempo }) {
         'In the time shown',
         '“Went wrong” is our fault, not a wrong password or a page that isn’t there. The slowest twentieth took at least “Slow”.',
         [
-          now(
-            totalOrNone(
-              operations(',operation="mutation sendMessage",outcome="ok"')
-            ),
+          tally(
+            operations(',operation="mutation sendMessage",outcome="ok"'),
             'Messages'
           ),
-          now(totalOrNone(operations('')), 'Requests'),
-          now(
-            totalOrNone(operations(',outcome="INTERNAL_SERVER_ERROR"')),
-            'Went wrong'
-          ),
+          tally(operations(''), 'Requests'),
+          tally(operations(',outcome="INTERNAL_SERVER_ERROR"'), 'Went wrong'),
           now(quickest(0.95, OPERATION, { window: '$__range' }), 'Slow'),
         ],
         [
@@ -233,17 +229,14 @@ export function dashboard({ prometheus, loki, tempo }) {
       12,
       numbers(
         'Calls',
-        'Counted once they’re over. “Interrupted” ones ended because the server stopped, as it does for a deploy. A line is lost when a phone changes network or falls asleep, and is usually back in seconds. “Carried” is what the server passed on for pages that couldn’t reach each other directly, or hadn’t yet.',
+        'Counted once they’re over. “Interrupted” ones ended because the server stopped, as it does for a deploy. A line is lost when a phone changes network or falls asleep, and is usually back in seconds, or when the server stops. “Carried” is what the server passed on for pages that couldn’t reach each other directly, or hadn’t yet.',
         [
-          now(totalOrNone(calls('answered')), 'Answered'),
-          now(totalOrNone(calls('missed')), 'Missed'),
-          now(totalOrNone(ours('msgr_call_time_seconds_total')), 'Talked'),
-          now(totalOrNone(calls('interrupted')), 'Interrupted'),
-          now(
-            totalOrNone(ours('msgr_call_lines_total', ',outcome="lost"')),
-            'Lines lost'
-          ),
-          now(totalOrNone(ours('msgr_call_relayed_bytes_total')), 'Carried'),
+          tally(calls('answered'), 'Answered'),
+          tally(calls('missed'), 'Missed'),
+          tally(ours('msgr_call_time_seconds_total'), 'Talked'),
+          tally(calls('interrupted'), 'Interrupted'),
+          tally(ours('msgr_call_lines_total', ',outcome="lost"'), 'Lines lost'),
+          tally(ours('msgr_call_relayed_bytes_total'), 'Carried'),
         ],
         [
           ['Talked', { unit: 's' }],
@@ -257,14 +250,14 @@ export function dashboard({ prometheus, loki, tempo }) {
       12,
       numbers(
         'Mail and notifications',
-        'Resend sends 100 mails a day for nothing; past that, nobody new can sign in until the next. A notification mostly goes undelivered because its browser is gone, which is then forgotten.',
+        'Resend sends 100 mails a day for nothing; past that, nobody new can sign in until the next. A mail isn’t sent if its address can’t be one, or if Resend fails, which is an error below. A notification mostly goes undelivered because its browser is gone, which is then forgotten.',
         [
-          now(totalOrNone(delivered('mail')), 'Mails'),
-          now(totalOrNone(undelivered('mail')), 'Not sent'),
-          now(totalOrNone(delivered('push')), 'Notifications'),
-          now(totalOrNone(undelivered('push')), 'Not delivered'),
+          tally(delivered('mail'), 'Mails'),
+          tally(delivered('mail', false), 'Not sent'),
+          tally(delivered('push'), 'Notifications'),
+          tally(delivered('push', false), 'Not delivered'),
         ],
-        [['Not sent', { thresholds: steps([null, 'text'], [1, CRITICAL]) }]]
+        [['Not sent', { thresholds: steps([null, 'text'], [1, WARNING]) }]]
       ),
     ],
     [

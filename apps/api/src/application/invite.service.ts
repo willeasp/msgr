@@ -69,7 +69,7 @@ export function createInviteService({
           email.value,
           inviteMail(viewer.name, link)
         );
-        return outcome === 'sent'
+        return outcome.ok
           ? email
           : err(invalidInput('email', 'No mail can go to this address'));
       } catch (error) {

@@ -169,7 +169,7 @@ export function createAuthService(deps: Dependencies, loaders: Loaders) {
           mailer.send(request.email, codeMail(request.code)).then(
             // Their mistake rather than ours, but no page can tell them.
             (outcome) => {
-              if (outcome === 'refused') {
+              if (!outcome.ok) {
                 console.warn('No mail can go to an address');
               }
             },

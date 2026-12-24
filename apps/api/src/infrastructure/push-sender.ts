@@ -1,6 +1,6 @@
 import webpush from 'web-push';
 import type { PushSender } from '../application/ports.js';
-import { pushFailed } from '../domain/push.js';
+import { pushFailed, pushGone } from '../domain/push.js';
 import { err, ok } from '../domain/result.js';
 
 const TIMEOUT_MS = 10_000;
@@ -33,7 +33,7 @@ export function createWebPushSender(
       } catch (error) {
         // Its key is no key, so there's no browser to reach.
         if (codeOf(error) === 'ERR_CRYPTO_ECDH_INVALID_PUBLIC_KEY') {
-          return ok('gone');
+          return err(pushGone());
         }
         throw error;
       }
@@ -54,7 +54,8 @@ export function createWebPushSender(
       }
       await response.body?.cancel();
       // The browser unsubscribed, or its subscription expired.
-      if (response.status === 404 || response.status === 410) return ok('gone');
+      if (response.status === 404 || response.status === 410)
+        return err(pushGone());
       return response.ok
         ? ok('sent')
         : err(pushFailed(`its service answered ${response.status}`));

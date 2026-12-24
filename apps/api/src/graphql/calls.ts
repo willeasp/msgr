@@ -54,22 +54,6 @@ export function serveCalls(
   const sockets = socketServer('call', MAX_SAID);
   const measured = measureLines();
 
-  /** A line over the socket, measured, and counted once it closes: by what we said, or else as its page did. */
-  function measuredLine(socket: WebSocket): Line {
-    const line = lineOver(socket, measured.passed);
-    let said: CallEnd | null = null;
-    socket.once('close', (code) =>
-      measured.closed(said ?? (hungUp(code) ? 'left' : 'lost'))
-    );
-    return {
-      ...line,
-      close(why) {
-        said ??= why;
-        line.close(why);
-      },
-    };
-  }
-
   async function admit(
     request: IncomingMessage,
     stream: Duplex,
@@ -91,7 +75,7 @@ export function serveCalls(
       // listens for, such as a frame too long, ends the whole process.
       socket.on('error', () => socket.terminate());
       sockets.emit('connection', socket, request);
-      const line = measuredLine(socket);
+      const line = lineOver(socket, measured);
       if (url.searchParams.get('version') !== String(CALL_VERSION)) {
         return line.close('outdated');
       }
@@ -178,25 +162,35 @@ export function serveCalls(
   };
 }
 
-/** A line over the socket; `passed` hears the size of each packet that isn't dropped. */
-export const lineOver = (
-  socket: Pick<WebSocket, 'bufferedAmount' | 'send' | 'close'>,
-  passed: (bytes: number) => void
-): Line => ({
-  say(signal: CallSignal) {
-    socket.send(JSON.stringify(signal));
-  },
-  pass(seat, packet) {
-    if (socket.bufferedAmount >= BEHIND) return;
-    socket.send(addressed(seat, packet));
-    passed(packet.length);
-  },
-  close(why) {
-    if (why) socket.close(LINE_CLOSED.over, why);
-    // Whoever lost it may not hear a goodbye; whoever can comes back.
-    else socket.close(1012);
-  },
-});
+/**
+ * A line over the socket. It's counted once it closes, by what we said or else
+ * as its page did, and so is each packet that isn't dropped.
+ */
+export function lineOver(
+  socket: Pick<WebSocket, 'bufferedAmount' | 'send' | 'close' | 'once'>,
+  measured: ReturnType<typeof measureLines>
+): Line {
+  let said: CallEnd | null = null;
+  socket.once('close', (code: number) =>
+    measured.closed(said ?? (hungUp(code) ? 'left' : 'lost'))
+  );
+  return {
+    say(signal: CallSignal) {
+      socket.send(JSON.stringify(signal));
+    },
+    pass(seat, packet) {
+      if (socket.bufferedAmount >= BEHIND) return;
+      socket.send(addressed(seat, packet));
+      measured.passed(packet.length);
+    },
+    close(why) {
+      said ??= why;
+      if (why) socket.close(LINE_CLOSED.over, why);
+      // Whoever lost it may not hear a goodbye; whoever can comes back.
+      else socket.close(1012);
+    },
+  };
+}
 
 /** Whether a page closed its line with this because its person has gone. */
 const hungUp = (code: number) =>

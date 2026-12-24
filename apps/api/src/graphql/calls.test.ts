@@ -1,6 +1,5 @@
-import { CALL_VERSION, MAX_PACKET, type CallSignal } from '@msgr/media';
+import { CALL_VERSION, MAX_PACKET } from '@msgr/media';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
-import { WebSocket } from 'ws';
 import type { Call, Seat } from '../domain/call.js';
 import type { Chat } from '../domain/chat.js';
 import type { User } from '../domain/user.js';
@@ -10,50 +9,9 @@ import {
   APP_ORIGIN,
   testConfig,
 } from '../testing/harness.js';
+import { Page } from '../testing/lines.js';
 import { ALLOWANCE, lineOver } from './calls.js';
 import { startServer, type Server } from './server.js';
-
-/** Someone's end of a line: what came down it, in order, as it comes. */
-class Page {
-  readonly socket: WebSocket;
-  readonly closed: Promise<{ code: number; reason: string }>;
-  #came: (CallSignal | Buffer)[] = [];
-  #waiting: (() => void) | null = null;
-
-  constructor(url: string, headers: Record<string, string>) {
-    this.socket = new WebSocket(url, { headers });
-    this.closed = new Promise((resolve) =>
-      this.socket.once('close', (code, reason) =>
-        resolve({ code, reason: reason.toString() })
-      )
-    );
-    this.socket.on('error', () => undefined);
-    this.socket.on('message', (data: Buffer, isBinary) => {
-      this.#came.push(isBinary ? data : JSON.parse(data.toString()));
-      this.#waiting?.();
-    });
-  }
-
-  /** The next thing to come that `is` what's waited for; what came before it is gone. */
-  async next<T extends CallSignal | Buffer>(
-    is: (it: CallSignal | Buffer) => it is T
-  ): Promise<T> {
-    for (;;) {
-      for (let it = this.#came.shift(); it; it = this.#came.shift()) {
-        if (is(it)) return it;
-      }
-      await new Promise<void>((resolve) => (this.#waiting = resolve));
-    }
-  }
-
-  signal = <T extends CallSignal['type']>(type: T) =>
-    this.next(
-      (it): it is Extract<CallSignal, { type: T }> =>
-        !Buffer.isBuffer(it) && it.type === type
-    );
-  packet = async () => [...(await this.next((it) => Buffer.isBuffer(it)))];
-  say = (said: unknown) => this.socket.send(JSON.stringify(said));
-}
 
 describe('a line to a call', () => {
   const app = createTestApp();
@@ -66,18 +24,14 @@ describe('a line to a call', () => {
     user: User | null,
     {
       id = call.id as string,
-      query = `version=${CALL_VERSION}`,
+      query = undefined as string | undefined,
       headers = { origin: APP_ORIGIN } as Record<string, string>,
     } = {}
   ) => {
     const cookie: Record<string, string> = user
       ? { cookie: `token=${await app.tokenFor(user)}` }
       : {};
-    const address = server.url.replace(/^http/, 'ws').replace(/graphql$/, '');
-    return new Page(`${address}calls/${id}?${query}`, {
-      ...headers,
-      ...cookie,
-    });
+    return new Page(server.url, id, { ...headers, ...cookie }, query);
   };
   /** Both of the chat, in a new call. */
   const both = async () => {
@@ -258,9 +212,10 @@ describe('a line that falls behind', () => {
       bufferedAmount,
       send: vi.fn(),
       close: vi.fn(),
+      once: vi.fn(),
     };
     const passed = vi.fn();
-    const line = lineOver(socket, passed);
+    const line = lineOver(socket, { passed, closed: vi.fn() });
     line.pass(1 as Seat, Uint8Array.of(2, 3));
     line.say({ type: 'beat' });
     return { sent: socket.send.mock.calls.flat(), passed: passed.mock.calls };

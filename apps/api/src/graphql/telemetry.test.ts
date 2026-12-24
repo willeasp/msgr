@@ -1,5 +1,4 @@
 import { SpanStatusCode } from '@opentelemetry/api';
-import { CALL_VERSION } from '@msgr/media';
 import { once } from 'node:events';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { WebSocket } from 'ws';
@@ -13,6 +12,7 @@ import {
   createTestApp,
   testConfig,
 } from '../testing/harness.js';
+import { Page } from '../testing/lines.js';
 import { recordTelemetry } from '../testing/telemetry.js';
 import { startServer, type Server } from './server.js';
 
@@ -35,15 +35,12 @@ describe('what the server measures', () => {
   const dataOf = async (response: Response) =>
     ((await response.json()) as { data: Record<string, unknown> }).data;
   const operations = () => telemetry.metric('msgr.operations');
-  /** Where the server is, for its other addresses. */
-  const site = (protocol = 'http') =>
-    server.url.replace(/^http/, protocol).replace(/\/graphql$/, '');
-  /** The last span to end that isn't part of another: a request's. */
-  const lastRequest = () =>
+  /** The last request to end, once it's the one named: that's a moment after its answer. */
+  const lastRequest = (name: string) =>
     vi.waitFor(async () => {
       const spans = await telemetry.spans();
       const request = spans.filter((span) => !span.parentSpanContext).at(-1);
-      expect(request).toBeDefined();
+      expect(request?.name).toBe(name);
       return { request, spans };
     });
 
@@ -93,8 +90,7 @@ describe('what the server measures', () => {
       data: { aliased: { id: string } };
     };
 
-    const { request, spans } = await lastRequest();
-    expect(request?.name).toBe('mutation sendMessage');
+    const { request, spans } = await lastRequest('mutation sendMessage');
     expect(request?.attributes).toEqual({
       'http.request.method': 'POST',
       'http.route': '/graphql',
@@ -156,6 +152,7 @@ describe('what the server measures', () => {
     expect(logged).toHaveBeenCalledOnce();
     logged.mockRestore();
 
+    const { spans } = await lastRequest('query channels');
     const failed = (await operations())
       .map(({ attributes }) => attributes)
       .filter(({ outcome }) => outcome !== 'ok');
@@ -164,11 +161,10 @@ describe('what the server measures', () => {
         { operation: 'mutation signIn', outcome: 'BAD_USER_INPUT' },
         { operation: 'mutation join', outcome: 'BAD_USER_INPUT' },
         { operation: 'invalid', outcome: 'GRAPHQL_VALIDATION_FAILED' },
+        { operation: 'POST /graphql', outcome: '400' },
         { operation: 'query channels', outcome: 'INTERNAL_SERVER_ERROR' },
       ])
     );
-    const { request, spans } = await lastRequest();
-    expect(request?.name).toBe('query channels');
     // Red where it went wrong, and all the way up.
     const red = spans.filter(
       ({ status }) => status.code === SpanStatusCode.ERROR
@@ -233,10 +229,12 @@ describe('what the server measures', () => {
     expect(logged).toHaveBeenCalledOnce();
     logged.mockRestore();
 
-    expect(await operations()).toContainEqual({
-      attributes: { operation: 'unknown', outcome: 'INTERNAL_SERVER_ERROR' },
-      value: 1,
-    });
+    await vi.waitFor(async () =>
+      expect(await operations()).toContainEqual({
+        attributes: { operation: 'unknown', outcome: 'INTERNAL_SERVER_ERROR' },
+        value: 1,
+      })
+    );
   });
 
   it('counts calls, how their lines closed and what it carried for them, never whose', async () => {
@@ -244,32 +242,26 @@ describe('what the server measures', () => {
     const chat = await app.fixtures.groupChat('Surprise party', [ada, bob]);
     await app.services().calls.start(ada, chat.id);
     const { id } = app.services().calls.on(chat) as Call;
-    const open = async (user: User, version = CALL_VERSION) => {
-      const socket = new WebSocket(
-        `${site('ws')}/calls/${id}?version=${version}`,
+    const open = async (user: User, query?: string) =>
+      new Page(
+        server.url,
+        id,
         {
-          headers: {
-            cookie: `token=${await app.tokenFor(user)}`,
-            origin: APP_ORIGIN,
-          },
-        }
+          cookie: `token=${await app.tokenFor(user)}`,
+          origin: APP_ORIGIN,
+        },
+        query
       );
-      const heard = once(socket, 'message');
-      return { socket, heard, closed: once(socket, 'close') };
-    };
-    const outdated = await open(bob, CALL_VERSION - 1);
+    const outdated = await open(bob, 'version=0');
     await outdated.closed;
     const hers = await open(ada);
-    await hers.heard;
+    await hers.signal('welcome');
     const his = await open(bob);
-    await his.heard;
-    const packet = new Promise((heard) =>
-      his.socket.on('message', (_, isBinary) => isBinary && heard(true))
-    );
-    // To him, in the second seat; to a seat nobody has, nothing's carried.
-    hers.socket.send(Uint8Array.of(1, 7, 7, 7));
+    const { seat } = await his.signal('welcome');
+    hers.socket.send(Uint8Array.of(seat, 7, 7, 7));
+    // Nobody has this seat, so it's carried nowhere.
     hers.socket.send(Uint8Array.of(9, 7, 7, 7));
-    await packet;
+    await his.packet();
     his.socket.terminate();
     await his.closed;
     hers.socket.close(1000);
@@ -304,12 +296,10 @@ describe('what the server measures', () => {
     const { id } = app.services().calls.on(chat) as Call;
     const headers = { cookie, origin: APP_ORIGIN };
     const sockets = [
-      new WebSocket(`${site('ws')}/graphql`, 'graphql-transport-ws', {
+      new WebSocket(server.url.replace(/^http/, 'ws'), 'graphql-transport-ws', {
         headers,
       }),
-      new WebSocket(`${site('ws')}/calls/${id}?version=${CALL_VERSION}`, {
-        headers,
-      }),
+      new Page(server.url, id, headers).socket,
     ];
     await Promise.all(sockets.map((socket) => once(socket, 'open')));
 
@@ -322,14 +312,14 @@ describe('what the server measures', () => {
   });
 
   it("names an address by its route, never by what's in it", async () => {
-    await fetch(`${site()}/media/3f0e1c2a/movie`, { headers: { cookie } });
-    await fetch(`${site()}/reset/a-secret-code`);
-    await fetch(`${site()}/healthz`);
+    const site = server.url.replace(/\/graphql$/, '');
+    await fetch(`${site}/media/3f0e1c2a/movie`, { headers: { cookie } });
+    await fetch(`${site}/reset/a-secret-code`);
+    await fetch(`${site}/healthz`);
     // Not a route, whatever JavaScript finds by that name.
-    await fetch(`${site()}/constructor`);
+    await fetch(`${site}/constructor`);
 
-    const { request } = await lastRequest();
-    expect(request?.name).toBe('GET /media/:messageId/:part');
+    const { request } = await lastRequest('GET /media/:messageId/:part');
     expect(request?.attributes['http.response.status_code']).toBe(404);
     expect(await operations()).toContainEqual({
       attributes: { operation: 'GET /media/:messageId/:part', outcome: '404' },

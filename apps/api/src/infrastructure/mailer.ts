@@ -1,4 +1,6 @@
 import type { Mailer } from '../application/ports.js';
+import { mailRefused } from '../domain/mail.js';
+import { err, ok } from '../domain/result.js';
 
 export interface ResendOptions {
   /** RESEND_API_KEY. Never logged. */
@@ -38,7 +40,7 @@ export function createResendMailer({
         const reason = (await response.text()).slice(0, 500);
         // Its rules for an address are stricter than `Email`'s: `ada@example`.
         if (response.status === 422 && reason.includes('`to`')) {
-          return 'refused';
+          return err(mailRefused());
         }
         // Its words stay in the host's log: they might quote the mail.
         throw Object.assign(new Error(`Resend answered ${response.status}`), {
@@ -46,7 +48,7 @@ export function createResendMailer({
         });
       }
       await response.body?.cancel();
-      return 'sent';
+      return ok('sent');
     },
   };
 }
@@ -60,6 +62,6 @@ export const consoleMailer: Mailer = {
     process.stdout.write(
       `✉️  To ${to}: ${subject}\n\n${text.replace(/^/gm, '   ')}\n`
     );
-    return 'sent';
+    return ok('sent');
   },
 };
