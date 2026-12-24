@@ -69,6 +69,10 @@ model Message {
   /// A squashed sound, its codes from `encodeSound`; see domain/sound.ts.
   sound         Bytes?
   soundFrames   Int?        @db.SmallInt
+  /// Set for the note a call leaves, alone: its seconds, 0 when nobody answered; see domain/call.ts.
+  callSeconds   Int?
+  /// Whom that call rang for in vain; null, which reads as nobody, on every other message.
+  callMissedBy  String[]
   senderId      String
   sender        User        @relation(fields: [senderId], references: [id], onDelete: Cascade)
   chatId        String
@@ -78,9 +82,11 @@ model Message {
   createdAt     DateTime    @default(now())
   updatedAt     DateTime    @updatedAt
 
-  @@index([chatId, createdAt, id])
+  /// A chat's history, in order. With whether each is a call's note, which
+  /// unread is counted by, so counting it reads nothing else (ADR 0014).
+  @@index([chatId, createdAt, id, callSeconds])
   /// Someone's newest message in a chat, which reads all before it, at once.
-  @@index([senderId, chatId, createdAt, id])
+  @@index([senderId, chatId, createdAt, id, callSeconds])
 }
 
 /// A message's picture, movie or sound, put by its sender ahead of the

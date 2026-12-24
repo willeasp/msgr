@@ -14,8 +14,13 @@ export function createWebPushSender(vapid: {
           { endpoint, keys: { p256dh, auth } },
           // What public/sw.js shows, and the number it puts on the app.
           JSON.stringify({ ...notification, unread }),
-          // Held a day for a phone that's off; delivered at once when it's on.
-          { vapidDetails: vapid, TTL: 24 * 60 * 60, urgency: 'high' }
+          {
+            vapidDetails: vapid,
+            // Held a day for a phone that's off, but a call only while it
+            // rings; delivered at once when it's on.
+            TTL: notification.ringsFor ?? 24 * 60 * 60,
+            urgency: 'high',
+          }
         );
         return 'sent';
       } catch (error) {

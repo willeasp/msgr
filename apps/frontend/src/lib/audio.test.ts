@@ -2,8 +2,11 @@ import { analyseSound, SOUND_RATE, type SoundCodes } from '@msgr/media';
 import { describe, expect, it, vi } from 'vitest';
 import {
   createAudio,
+  InACall,
   sessionFor,
   type AudioDevices,
+  type CallEvents,
+  type OpenCall,
   type Input,
 } from './audio';
 
@@ -30,6 +33,7 @@ function fakeDevices() {
   };
   let breakOff: (error: unknown) => void = () => undefined;
   let refusePlaying = false;
+  let heard: CallEvents | null = null;
   const devices: AudioDevices = {
     session: (type) => log.push(`session ${type}`),
     play(_samples, rate, from, ended) {
@@ -42,7 +46,7 @@ function fakeDevices() {
         stop: () => log.push(`stop from ${from}`),
       };
     },
-    beep: () => log.push('beep'),
+    beep: (tone) => log.push(tone === 'alert' ? 'beep' : tone),
     release: () => log.push('release'),
     openMicrophone(failed) {
       log.push('open microphone');
@@ -51,6 +55,15 @@ function fakeDevices() {
         grant = { open, refuse };
       });
     },
+  };
+  const openCall: OpenCall = (events) => {
+    log.push('open call');
+    heard = events;
+    return {
+      play: (seat, number) => log.push(`play ${number} of ${seat}`),
+      waiting: () => log.push('waiting'),
+      close: () => log.push('close call'),
+    };
   };
   const microphone = () => {
     const input = {
@@ -64,12 +77,14 @@ function fakeDevices() {
   };
   return {
     devices,
+    openCall,
     log,
     playing,
     microphone,
     grant: (input: Input) => grant.open(input),
     refuse: (error: unknown) => grant.refuse(error),
     breakOff: (error: unknown) => breakOff(error),
+    heard: () => heard as CallEvents,
     refusePlaying: () => {
       refusePlaying = true;
     },
@@ -350,5 +365,103 @@ describe('going away', () => {
 
     audio.away();
     expect(audio.state()).toEqual({ kind: 'recording' });
+  });
+});
+
+describe('a call', () => {
+  const events = () => ({ moment: vi.fn(), unheard: vi.fn() });
+
+  it('has the sound to itself from its first moment to its last', () => {
+    const { devices, openCall, log } = fakeDevices();
+    const audio = createAudio(devices);
+    audio.play('message', sound(1));
+    log.length = 0;
+    const call = audio.call(openCall, events());
+    expect(log).toEqual([
+      'stop from 0',
+      'session play-and-record',
+      'open call',
+    ]);
+    expect(audio.state()).toEqual({ kind: 'calling' });
+
+    log.length = 0;
+    audio.play('message', sound(1));
+    audio.beep();
+    audio.beep('ring');
+    audio.away();
+    expect(log).toEqual([]);
+    expect(audio.call(openCall, events())).toBeNull();
+
+    log.length = 0;
+    call?.play(3, 7, new Float32Array(1));
+    call?.waiting();
+    call?.hangUp();
+    expect(log).toEqual([
+      'play 7 of 3',
+      'waiting',
+      'close call',
+      'session auto',
+    ]);
+    expect(audio.state()).toEqual({ kind: 'idle' });
+  });
+
+  it('does nothing once it has hung up, and hears nothing', () => {
+    const { devices, openCall, log, heard } = fakeDevices();
+    const audio = createAudio(devices);
+    const first = events();
+    const call = audio.call(openCall, first);
+    heard().moment(null);
+    expect(first.moment).toHaveBeenCalledOnce();
+    const late = heard();
+    call?.hangUp();
+    audio.call(openCall, events());
+    log.length = 0;
+
+    late.moment(null);
+    late.unheard(new Error());
+    call?.play(1, 1, new Float32Array(1));
+    call?.waiting();
+    call?.hangUp();
+    expect(log).toEqual([]);
+    expect(first.moment).toHaveBeenCalledOnce();
+    expect(first.unheard).not.toHaveBeenCalled();
+    expect(audio.state()).toEqual({ kind: 'calling' });
+  });
+
+  it('breaks a recording off, its microphone back before the call asks', async () => {
+    const { devices, openCall, log, microphone, grant } = fakeDevices();
+    const audio = createAudio(devices);
+    const failed = vi.fn();
+    const recording = audio.record(failed);
+    const input = microphone();
+    grant(input);
+    await recording.started;
+    log.length = 0;
+    audio.call(openCall, events());
+    expect(log).toEqual(['microphone discarded', 'open call']);
+    expect(failed).toHaveBeenCalledWith(expect.any(InACall));
+    expect(await recording.finish()).toBeNull();
+  });
+
+  it('takes over from a recording still asking, whose microphone goes straight back', async () => {
+    const { devices, openCall, microphone, grant } = fakeDevices();
+    const audio = createAudio(devices);
+    const failed = vi.fn();
+    const recording = audio.record(failed);
+    audio.call(openCall, events());
+    expect(failed).toHaveBeenCalledWith(expect.any(InACall));
+    const input = microphone();
+    grant(input);
+    expect(await recording.started).toBe(false);
+    expect(input.discard).toHaveBeenCalledOnce();
+    expect(audio.state()).toEqual({ kind: 'calling' });
+  });
+
+  it('lets nothing be recorded', async () => {
+    const { devices, openCall } = fakeDevices();
+    const audio = createAudio(devices);
+    audio.call(openCall, events());
+    const failed = vi.fn();
+    await expect(audio.record(failed).started).rejects.toBeInstanceOf(InACall);
   });
 });

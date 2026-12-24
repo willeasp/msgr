@@ -50,6 +50,8 @@ const BROWSER_ONLY = [
   'MediaRecorder',
   'createImageBitmap',
   'visualViewport',
+  'RTCPeerConnection',
+  'AudioWorkletNode',
 ].map((name) => ({
   name,
   message: `${name} is the browser's: use or add to app/browser/ (ADR 0010).`,
@@ -84,10 +86,10 @@ const browserOnly = {
       property: 'visualViewport',
       message: `visualViewport is the browser's: use app/browser/viewport.ts (ADR 0010).`,
     },
-    ...['mediaDevices', 'audioSession'].map((property) => ({
+    ...['mediaDevices', 'audioSession', 'wakeLock'].map((property) => ({
       object: 'navigator',
       property,
-      message: `navigator.${property} is the browser's: use app/browser/audio.ts (ADR 0010).`,
+      message: `navigator.${property} is the browser's: use or add to app/browser/ (ADR 0010).`,
     })),
   ],
   'no-restricted-syntax': [

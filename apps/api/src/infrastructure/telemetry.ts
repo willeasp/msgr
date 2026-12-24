@@ -35,7 +35,7 @@ import { monitorEventLoopDelay } from 'node:perf_hooks';
 import { setTimeout } from 'node:timers/promises';
 
 /*
- * Sends metrics, traces and logs to an OpenTelemetry endpoint (ADR 0020).
+ * Sends metrics, traces and logs to an OpenTelemetry endpoint (ADR 0021).
  * Everything that measures speaks to OpenTelemetry's API, which does nothing
  * until this file gives it somewhere to send: only main.ts loads it, and only
  * when there is one, since the SDK takes over a second to load on the free

@@ -1,3 +1,5 @@
+import { isNews, type Tidings } from './news';
+
 /*
  * A chat's history as its window holds it: pages fetched as the viewer
  * reaches the top, and what arrives below while they read further up.
@@ -34,11 +36,11 @@ export function hasEarlier(
 }
 
 /**
- * How many messages from others came after `seenId`, the newest when the
- * viewer left the end of the history: what's waiting below them.
+ * How much news came after `seenId`, the newest when the viewer left the end
+ * of the history: what's waiting below them.
  */
 export function arrivedSince(
-  messages: readonly (Identified & { readonly sender: Identified })[],
+  messages: readonly (Identified & Tidings)[],
   seenId: string,
   viewerId: string | undefined
 ): number {
@@ -46,5 +48,5 @@ export function arrivedSince(
   if (seenAt === -1) return 0;
   return messages
     .slice(seenAt + 1)
-    .filter(({ sender }) => sender.id !== viewerId).length;
+    .filter((message) => isNews(message, viewerId)).length;
 }

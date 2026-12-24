@@ -2,8 +2,9 @@
   "name": "@msgr/media",
   "version": "0.0.1",
   "private": true,
-  "description": "What the API and the app share about media: 1-bit pictures and movies (packing, Atkinson's dithering, the movie coder), squashed sounds (the sound coder), and strict base64.",
+  "description": "What the API and the app share about media: 1-bit pictures and movies (packing, Atkinson's dithering, the movie coder), squashed sounds (the sound coder), a call's packets (its light and voice coders, and what a page and the server say of it), and strict base64.",
   "type": "module",
+  "sideEffects": false,
   "main": "./dist/index.js",
   "types": "./dist/index.d.ts",
   "exports": {

@@ -1,6 +1,6 @@
 # Seeing how Msgr is doing
 
-The server can send its metrics, traces and logs to [Grafana Cloud](https://grafana.com/products/cloud/)'s free plan, where a dashboard made for a phone shows them and an email says when something's wrong. What's sent never says who did something or what they wrote; [ADR 20](adr/0020-telemetry-says-what-happened-never-to-whom.md) has the reasons. Without the settings below nothing is sent.
+The server can send its metrics, traces and logs to [Grafana Cloud](https://grafana.com/products/cloud/)'s free plan, where a dashboard made for a phone shows them and an email says when something's wrong. What's sent never says who did something or what they wrote; [ADR 21](adr/0021-telemetry-says-what-happened-never-to-whom.md) has the reasons. Without the settings below nothing is sent.
 
 ## Set it up
 

@@ -12,6 +12,8 @@ const config: CodegenConfig = {
         mappers: {
           Admin: '../../domain/admin.js#Admin',
           AuthPayload: '../../domain/user.js#Session',
+          Call: '../../domain/call.js#Call',
+          CallNote: '../../domain/call.js#CallNote',
           ChannelListing: '../../domain/chat.js#ChannelChat',
           Chat: '../../domain/chat.js#Chat',
           Gif: '../../domain/gif.js#Gif',

@@ -25,8 +25,10 @@ export interface Config {
   readonly storageLimit: number | null;
   /** GIPHY's API key, from `GIPHY_API_KEY`; null turns GIFs off. */
   readonly giphyKey: string | null;
+  /** Where callers learn their own addresses, from `STUN_URL`; null for nowhere: then only those on one network reach each other directly. */
+  readonly stunUrl: string | null;
   /**
-   * Where metrics, traces and logs go (ADR 0020), from OpenTelemetry's own
+   * Where metrics, traces and logs go (ADR 0021), from OpenTelemetry's own
    * `OTEL_EXPORTER_OTLP_ENDPOINT` and `OTEL_EXPORTER_OTLP_HEADERS`; null keeps
    * them to this process.
    */
@@ -49,6 +51,8 @@ const DEVELOPMENT_VAPID = {
     'BHdgRT9dGCZv-REtiHJtRv-vcQMexFE3rhRYq5_8EIqBR2zDLtUJ2SVOz2LBEq8Lone3iCmqO_W-uHT5C6eDLJ8',
   privateKey: 'Sy7TpkdTQnDIi_pqCnRTZegtIR265nJb2gFLqGF16kw',
 };
+// Cloudflare's, free and open to anyone. It hears an address and says it back.
+const PUBLIC_STUN = 'stun:stun.cloudflare.com:3478';
 const VAPID_PUBLIC = /^[A-Za-z0-9_-]{87}$/;
 const VAPID_PRIVATE = /^[A-Za-z0-9_-]{43}$/;
 
@@ -124,6 +128,13 @@ export function parseConfig(
     );
   }
 
+  // Set but empty is a choice: tell no one else that there's a call.
+  const stunUrl = (env['STUN_URL'] ?? PUBLIC_STUN).trim() || null;
+  if (stunUrl !== null && !/^stuns?:[A-Za-z0-9.-]+(:\d{1,5})?$/.test(stunUrl)) {
+    problems.push(
+      'STUN_URL must look like stun:stun.example.com:3478, or be empty for none'
+    );
+  }
   const telemetry = parseTelemetry(env, problems);
 
   if (problems.length > 0) return err(problems);
@@ -149,6 +160,7 @@ export function parseConfig(
     admins,
     storageLimit: limitMb === null ? null : Math.round(limitMb * 1024 * 1024),
     giphyKey,
+    stunUrl,
     telemetry,
   });
 }

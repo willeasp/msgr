@@ -52,3 +52,9 @@ of them; the badge totals of a push to three take 3.2 ms.
 - While a deploy migrates, the outgoing release still answers, and a read it
   takes then keeps its mark but not its point, until that chat is read again.
 - Anyone running Msgr's database under another role keeps JIT for that role.
+- Since calls came ([ADR 0020](0020-a-call-carries-its-own-codec.md)), a
+  message may be a call's note, which is news only to whoever missed the call.
+  Both indexes therefore end with `callSeconds`, which tells a note from the
+  rest, so the count still reads the index alone and looks up only the notes
+  it passes. Without it, every message counted was read from the table: 27 ms
+  for a list of 50 chats of 4,000 messages, 2,000 unread in each, against 2.3.

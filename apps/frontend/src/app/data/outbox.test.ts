@@ -138,6 +138,7 @@ const stored = (
   picture: null,
   movie: null,
   sound: null,
+  call: null,
   sender,
   createdAt,
 });

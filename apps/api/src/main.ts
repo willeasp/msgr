@@ -1,8 +1,11 @@
 import { existsSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
+import type { Ports } from './application/ports.js';
+import { createSwitchboard } from './application/switchboard.js';
 import { parseConfig } from './config.js';
 import { startServer } from './graphql/server.js';
 import { createPubSubMessageEvents } from './infrastructure/message-events.js';
+import { createPubSubCallEvents } from './infrastructure/call-events.js';
 import { createPubSubChatEvents } from './infrastructure/chat-events.js';
 import { createPubSubProfileEvents } from './infrastructure/profile-events.js';
 import { createPubSubTypingEvents } from './infrastructure/typing-events.js';
@@ -39,7 +42,7 @@ if (!config.ok) {
 }
 
 // Before anything that measures itself, and loaded only when there's somewhere
-// to send: loading it takes the free instance over a second (ADR 0020).
+// to send: loading it takes the free instance over a second (ADR 0021).
 const telemetry = config.value.telemetry
   ? (await import('./infrastructure/telemetry.js')).startTelemetry(
       config.value.telemetry
@@ -98,42 +101,45 @@ ready.then(
 );
 
 const clock = () => new Date();
-const server = await startServer(
-  {
-    repositories: tracedRepositories(prismaRepositories(db)),
-    passwords: traced('passwords', createBcryptPasswordHasher()),
-    tokens: createJwtTokenService({
-      secret: config.value.jwtSecret,
-      ttlSeconds: config.value.sessionTtlSeconds,
-    }),
-    events: createPubSubMessageEvents(),
-    chatEvents: createPubSubChatEvents(),
-    profileEvents: createPubSubProfileEvents(),
-    typingEvents: createPubSubTypingEvents(),
+const ports: Ports = {
+  repositories: tracedRepositories(prismaRepositories(db)),
+  passwords: traced('passwords', createBcryptPasswordHasher()),
+  tokens: createJwtTokenService({
+    secret: config.value.jwtSecret,
+    ttlSeconds: config.value.sessionTtlSeconds,
+  }),
+  events: createPubSubMessageEvents(),
+  chatEvents: createPubSubChatEvents(),
+  profileEvents: createPubSubProfileEvents(),
+  typingEvents: createPubSubTypingEvents(),
+  callEvents: createPubSubCallEvents(),
+  clock,
+  inviteCodes: randomInviteCodes,
+  resetCodes: randomResetCodes,
+  // Ten tries per email every fifteen minutes is plenty for a person and
+  // hopeless for someone guessing passwords.
+  throttle: createMemoryThrottle({
+    limit: 10,
+    windowMs: 15 * 60 * 1000,
     clock,
-    inviteCodes: randomInviteCodes,
-    resetCodes: randomResetCodes,
-    // Ten tries per email every fifteen minutes is plenty for a person and
-    // hopeless for someone guessing passwords.
-    throttle: createMemoryThrottle({
-      limit: 10,
-      windowMs: 15 * 60 * 1000,
-      clock,
-    }),
-    linkPreviewer: cachedLinkPreviewer(
-      traced('links', createLinkPreviewer()),
-      clock
-    ),
-    giphy: giphyKey ? traced('giphy', createGiphy({ apiKey: giphyKey })) : null,
-    pictures: zlibPictureCodec,
-    pushSender: push ? traced('push', createWebPushSender(push)) : noPushSender,
-    pushKey: push?.publicKey ?? null,
-    watching: createMemoryWatching(),
-    liveSessions: createMemoryLiveSessions(),
-    admins: config.value.admins,
-    storageGauge: traced('storage', prismaStorageGauge(db)),
-    storageLimit: config.value.storageLimit,
-  },
+  }),
+  linkPreviewer: cachedLinkPreviewer(
+    traced('links', createLinkPreviewer()),
+    clock
+  ),
+  giphy: giphyKey ? traced('giphy', createGiphy({ apiKey: giphyKey })) : null,
+  pictures: zlibPictureCodec,
+  pushSender: push ? traced('push', createWebPushSender(push)) : noPushSender,
+  pushKey: push?.publicKey ?? null,
+  watching: createMemoryWatching(),
+  liveSessions: createMemoryLiveSessions(),
+  stunUrl: config.value.stunUrl,
+  admins: config.value.admins,
+  storageGauge: traced('storage', prismaStorageGauge(db)),
+  storageLimit: config.value.storageLimit,
+};
+const server = await startServer(
+  { ...ports, switchboard: createSwitchboard(ports) },
   config.value,
   ready
 );

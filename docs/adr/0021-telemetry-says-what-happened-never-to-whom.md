@@ -1,4 +1,4 @@
-# 20. Telemetry says what happened, never to whom
+# 21. Telemetry says what happened, never to whom
 
 Date: 2026-12-23 · Status: accepted
 

@@ -2,6 +2,7 @@ import type { MessageRepository } from '../../application/ports.js';
 import { ChatId } from '../../domain/chat.js';
 import {
   bodyOf,
+  callBody,
   MessageId,
   type Message,
   type MessageContent,
@@ -24,6 +25,8 @@ const messageFields = {
   senderId: true,
   content: true,
   ...mediaSizeFields,
+  callSeconds: true,
+  callMissedBy: true,
   createdAt: true,
 } satisfies Prisma.MessageSelect;
 
@@ -59,7 +62,7 @@ export function prismaMessageRepository(db: PrismaClient): MessageRepository {
               SELECT "createdAt", "id" FROM "Message"
               WHERE "id" = ${page.cursor} AND "chatId" = chat.id
             )`;
-      // Each chat's newest first, straight down its (chatId, createdAt, id)
+      // Each chat's newest first, straight down its (chatId, createdAt, id, …)
       // index and no further than the page: a long history costs nothing.
       const rows = await db.$queryRaw<MessageRow[]>`
         SELECT page.* FROM (
@@ -87,8 +90,15 @@ export function prismaMessageRepository(db: PrismaClient): MessageRepository {
     },
 
     async append(message) {
-      const { id, chatId, senderId, createdAt, content, media } = message;
-      const body = { content, ...toMediaColumns(media) };
+      const { id, chatId, senderId, createdAt, content, media, call } = message;
+      const body = {
+        content,
+        ...toMediaColumns(media),
+        ...(call && {
+          callSeconds: call.seconds ?? 0,
+          callMissedBy: [...call.missedBy],
+        }),
+      };
       try {
         const [row] = await db.$transaction([
           db.message.create({
@@ -124,7 +134,17 @@ function toMessage(row: MessageRow): Message {
     senderId: UserId(row.senderId),
     createdAt: row.createdAt,
   };
+  // A call nobody answered lasted no time; one somebody did, a second at least.
+  if (row.callSeconds !== null) {
+    return {
+      ...sent,
+      ...callBody({
+        seconds: row.callSeconds || null,
+        missedBy: row.callMissedBy.map(UserId),
+      }),
+    };
+  }
   const body = bodyOf(row.content as MessageContent | null, toMediaSize(row));
   if (!body) throw new Error(`Message ${row.id} breaks its CHECK`);
-  return { ...sent, ...body };
+  return { ...sent, ...body, call: null };
 }

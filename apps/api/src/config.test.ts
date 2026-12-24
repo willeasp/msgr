@@ -167,6 +167,23 @@ describe('parseConfig', () => {
       ],
     });
   });
+  it('asks a public STUN server for addresses unless told another, or none', () => {
+    expect(parseConfig({})).toMatchObject({
+      value: { stunUrl: 'stun:stun.cloudflare.com:3478' },
+    });
+    expect(parseConfig({ STUN_URL: 'stun:stun.example.com' })).toMatchObject({
+      value: { stunUrl: 'stun:stun.example.com' },
+    });
+    expect(parseConfig({ STUN_URL: '' })).toMatchObject({
+      value: { stunUrl: null },
+    });
+    expect(parseConfig({ STUN_URL: 'https://stun.example.com' })).toEqual({
+      ok: false,
+      error: [
+        'STUN_URL must look like stun:stun.example.com:3478, or be empty for none',
+      ],
+    });
+  });
 
   describe('telemetry', () => {
     const endpoint = 'https://otlp-gateway-prod-eu-west-2.grafana.net/otlp';

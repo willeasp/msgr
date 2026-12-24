@@ -2,14 +2,16 @@ import { SOUND_RATE, synthesizeSound, type SoundCodes } from '@msgr/media';
 
 /*
  * The page's audio, all in one place: the speaker, the microphone, the
- * alert beep, and what an iPhone is told about them. It is always exactly one of four things,
- * and only play, stop, record and away change it:
+ * beeps, and what an iPhone is told about them. It is always exactly one of
+ * five things, and only play, stop, record, call and away change it:
  *
  *   idle ─play→ playing ─(it ends, stop, away)→ idle
  *   idle, playing ─record→ asking ─(granted)→ recording ─(finish, cancel, fails)→ idle
  *                            └─(refused, cancel)→ idle
+ *   any but calling ─call→ calling ─(hang up)→ idle
  *
- * So a sound never plays while the microphone is asked for or recording,
+ * So a sound never plays while the microphone is asked for, recording or in
+ * a call, a call has the sound to itself from its first moment to its last,
  * and what iOS is told follows from the state alone (`sessionFor`), never
  * from whoever touched it last. Whatever a state holds (the sound playing,
  * the open microphone) is let go by the transition out of it, on every
@@ -34,8 +36,8 @@ export interface AudioDevices {
     from: number,
     ended: () => void
   ): Output;
-  /** A short alert beep, over whatever is playing. */
-  beep(): void;
+  /** A short tone, over whatever is playing. */
+  beep(tone: Tone): void;
   /** Lets the speaker go: the next play starts afresh. */
   release(): void;
   /**
@@ -43,6 +45,40 @@ export interface AudioDevices {
    * `failed` once recording breaks off by itself.
    */
   openMicrophone(failed: (error: unknown) => void): Promise<Input>;
+}
+
+/** What the page says without words: a message came, someone's calling, a call is over. */
+export type Tone = 'alert' | 'ring' | 'over';
+
+/** What a call hears of its sound. */
+export interface CallEvents {
+  /**
+   * Eight times a second, for as long as it's open, whatever happens to the
+   * microphone: what was heard (`PACKET_MS` of it), or null for nothing.
+   */
+  moment(samples: Float32Array<ArrayBuffer> | null): void;
+  /** There's no microphone to be had, and why; once at most. */
+  unheard(error: unknown): void;
+}
+
+/** Opens a call's sound on the device, both ways. Never throws: a call goes on without. */
+export type OpenCall = (events: CallEvents) => CallOutput;
+
+/** A call's sound, to everyone's ears here. */
+export interface CallOutput {
+  /** Plays someone's moment once it's due (lib/call-playout.ts). */
+  play(seat: number, number: number, samples: Float32Array<ArrayBuffer>): void;
+  /** Rings softly at the other end, for whoever is waiting. */
+  waiting(): void;
+  /** Lets go of the speaker and the microphone. */
+  close(): void;
+}
+
+/** A call's sound while it has it: once over, nothing it's asked does anything. */
+export interface CallSound {
+  play: CallOutput['play'];
+  waiting: CallOutput['waiting'];
+  hangUp(): void;
 }
 
 /** A sound the device is playing. */
@@ -72,19 +108,26 @@ export type AudioState =
       readonly duration: number;
     }
   | { readonly kind: 'asking' }
-  | { readonly kind: 'recording' };
+  | { readonly kind: 'recording' }
+  | { readonly kind: 'calling' };
+
+/** What a recording that a call broke off fails with, and one asked for during a call. */
+export class InACall extends Error {
+  override name = 'InACall';
+}
 
 /**
  * What iOS must be told for each state: music while playing, so the silent
  * switch doesn't mute it; recording while asking for and using the
- * microphone, which iOS refuses to a page that says it only plays.
+ * microphone, a call included, which iOS refuses to a page that says it only
+ * plays.
  */
 export const sessionFor = (state: AudioState): Session =>
   state.kind === 'playing'
     ? 'playback'
-    : state.kind === 'asking' || state.kind === 'recording'
-    ? 'play-and-record'
-    : 'auto';
+    : state.kind === 'idle'
+    ? 'auto'
+    : 'play-and-record';
 
 /** A recording under way, from the moment it's asked for. */
 export interface Recording {
@@ -116,16 +159,27 @@ type Now =
       readonly token: object;
       readonly output: Output;
     }
-  | { readonly kind: 'asking'; readonly token: object }
+  | {
+      readonly kind: 'asking';
+      readonly token: object;
+      readonly failed: (error: unknown) => void;
+    }
   | {
       readonly kind: 'recording';
       readonly token: object;
       readonly input: Input;
+      readonly failed: (error: unknown) => void;
+    }
+  | {
+      readonly kind: 'calling';
+      readonly token: object;
+      readonly output: CallOutput;
     };
 
 const IDLE: AudioState = { kind: 'idle' };
 const ASKING: AudioState = { kind: 'asking' };
 const RECORDING: AudioState = { kind: 'recording' };
+const CALLING: AudioState = { kind: 'calling' };
 
 export function createAudio(
   devices: AudioDevices,
@@ -155,6 +209,8 @@ export function createAudio(
         ? ASKING
         : next.kind === 'recording'
         ? RECORDING
+        : next.kind === 'calling'
+        ? CALLING
         : IDLE;
     tell(shown);
     for (const listener of listeners) listener();
@@ -172,6 +228,9 @@ export function createAudio(
     silence();
     become({ kind: 'idle' });
   };
+
+  /** Whether a sound or a beep may be heard: not where it would be recorded, or cut across a call. */
+  const free = () => now.kind === 'idle' || now.kind === 'playing';
 
   const samplesOf = (codes: SoundCodes) => {
     let samples = made.get(codes);
@@ -201,11 +260,11 @@ export function createAudio(
 
     /**
      * Plays the sound for `owner` from `from` seconds, stopping any other.
-     * Nothing plays while the microphone is asked for or recording. Call it
+     * Nothing plays while the microphone is in use, or in a call. Call it
      * from a click: phones only start sound for one.
      */
     play(owner: string, codes: SoundCodes, from = 0) {
-      if (now.kind === 'asking' || now.kind === 'recording') return;
+      if (!free()) return;
       // Straight from one sound to the next, without idling between.
       silence();
       const samples = samplesOf(codes);
@@ -239,11 +298,16 @@ export function createAudio(
 
     /**
      * Asks for the microphone and records, stopping any sound playing; one
-     * recording at a time. `failed` if it breaks off by itself.
+     * recording at a time, and none in a call. `failed` if it breaks off, by
+     * itself or for a call.
      */
     record(failed: (error: unknown) => void): Recording {
-      if (now.kind === 'asking' || now.kind === 'recording') {
-        const busy = Promise.reject(new Error('Already recording'));
+      if (!free()) {
+        const busy = Promise.reject(
+          now.kind === 'calling'
+            ? new InACall('In a call')
+            : new Error('Already recording')
+        );
         return {
           started: busy,
           finish: () => Promise.resolve(null),
@@ -252,7 +316,7 @@ export function createAudio(
       }
       silence();
       const token = {};
-      become({ kind: 'asking', token });
+      become({ kind: 'asking', token, failed });
       const started = devices
         .openMicrophone((error) => {
           if (now.kind !== 'recording' || now.token !== token) return;
@@ -268,7 +332,7 @@ export function createAudio(
               input.discard();
               return false;
             }
-            become({ kind: 'recording', token, input });
+            become({ kind: 'recording', token, input, failed });
             return true;
           },
           (error: unknown) => {
@@ -301,23 +365,64 @@ export function createAudio(
     },
 
     /**
-     * The alert beep, over any sound playing; never while the microphone is
-     * asked for or recording, where it would be recorded. It changes
+     * Gives the sound to a call, from this moment until it hangs up: a sound
+     * playing stops, and a recording breaks off, keeping nothing. Null if a
+     * call has it already. Call it from a click, as `play`. `open` is the
+     * device's side (app/browser/call-sound.ts), which loads with the first
+     * call rather than with the app.
+     */
+    call(open: OpenCall, events: CallEvents): CallSound | null {
+      if (now.kind === 'calling') return null;
+      const was = now;
+      silence();
+      const token = {};
+      // The microphone goes back before the call asks for it.
+      if (was.kind === 'recording') was.input.discard();
+      tell(CALLING);
+      const output = open({
+        moment: (samples) => {
+          if (holds(token)) events.moment(samples);
+        },
+        unheard: (error) => {
+          if (holds(token)) events.unheard(error);
+        },
+      });
+      become({ kind: 'calling', token, output });
+      if (was.kind === 'asking' || was.kind === 'recording') {
+        was.failed(new InACall('A call began'));
+      }
+      return {
+        play(seat, number, samples) {
+          if (holds(token)) output.play(seat, number, samples);
+        },
+        waiting() {
+          if (holds(token)) output.waiting();
+        },
+        hangUp() {
+          if (!holds(token)) return;
+          output.close();
+          become({ kind: 'idle' });
+        },
+      };
+    },
+
+    /**
+     * A beep, over any sound playing; never while the microphone is asked
+     * for, recording or in a call, where others would hear it. It changes
      * nothing, so it keeps to the silent switch, as an alert should.
      */
-    beep() {
-      if (now.kind === 'asking' || now.kind === 'recording') return;
-      devices.beep();
+    beep(tone: Tone = 'alert') {
+      if (free()) devices.beep(tone);
     },
 
     /**
      * The page has gone out of sight: the sound stops and the speaker is let
      * go, since iOS leaves it stuck once the app has been away. A recording
-     * carries on.
+     * carries on, and so does a call.
      */
     away() {
       stopPlaying();
-      devices.release();
+      if (now.kind !== 'calling') devices.release();
     },
   };
 }

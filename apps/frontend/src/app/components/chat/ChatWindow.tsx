@@ -12,6 +12,7 @@ import { MessageInput } from './MessageInput';
 import { MessageList } from './MessageList';
 import type { Shown } from './PictureWindow';
 import {
+  CallStrip,
   ChatInfoDialog,
   GifDialog,
   PaintDialog,
@@ -26,7 +27,7 @@ import styles from './ChatWindow.module.css';
 import { PixelText } from '../PixelText';
 import { useChatOnScreen, useSignedIn } from '../../hooks/use-signed-in';
 import { usePhone } from '../../hooks/use-phone';
-import { INFO } from '../icons';
+import { INFO, PHONE } from '../icons';
 import { PixelIcon } from '../PixelIcon';
 
 /** The photo decoder, loaded the first time a photo comes, not with the app. */
@@ -36,6 +37,8 @@ interface ChatWindowProps {
   chatId: string;
   currentUserId: string | undefined;
   onClose: () => void;
+  /** Offers to call everyone in it. */
+  onCall?: () => void;
   /** Given for channels, which can take more people. */
   onAddPeople?: () => void;
   /** Who is writing where, for the title bar. */
@@ -49,6 +52,7 @@ export function ChatWindow({
   chatId,
   currentUserId,
   onClose,
+  onCall,
   onAddPeople,
   typists,
   onGetInfo,
@@ -187,6 +191,9 @@ export function ChatWindow({
                 text={chat.participants.map(({ name }) => name).join(', ')}
               />
             </span>
+            {onCall && !chat.call && (
+              <ActionButton onClick={onCall}>Call…</ActionButton>
+            )}
             {onAddPeople && (
               <ActionButton onClick={onAddPeople}>Add People…</ActionButton>
             )}
@@ -195,16 +202,24 @@ export function ChatWindow({
       }
       action={
         chat && (
-          <TitleBarButton
-            aria-label="Info"
-            onClick={() => open(ChatInfoDialog, { chatId, onAddPeople })}
-          >
-            <PixelIcon bitmap={INFO} scale={1} />
-          </TitleBarButton>
+          <>
+            {onCall && !chat.call && (
+              <TitleBarButton aria-label="Call…" onClick={onCall}>
+                <PixelIcon bitmap={PHONE} scale={1} />
+              </TitleBarButton>
+            )}
+            <TitleBarButton
+              aria-label="Info"
+              onClick={() => open(ChatInfoDialog, { chatId, onAddPeople })}
+            >
+              <PixelIcon bitmap={INFO} scale={1} />
+            </TitleBarButton>
+          </>
         )
       }
       fill
     >
+      {chat?.call && <CallStrip chatId={chatId} call={chat.call} />}
       {/* A picture, video or sound dropped anywhere on the chat is attached. */}
       <div
         className={styles.dropZone}

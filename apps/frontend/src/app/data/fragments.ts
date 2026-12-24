@@ -41,6 +41,9 @@ gql(`
       frames
       url
     }
+    call {
+      missed
+    }
     createdAt
     sender {
       ...Face
@@ -48,12 +51,34 @@ gql(`
   }
 `);
 
-/** What a chat is called, and who is in it. */
+/**
+ * What the app keeps of a chat's call. Every operation that brings a chat
+ * brings it: ringing and the badge read the cached list only while each chat
+ * in it is whole, so one that brought less would silence them.
+ */
+gql(`
+  fragment CallOn on Call {
+    id
+    ringing
+    startedBy {
+      id
+      name
+    }
+    people {
+      id
+    }
+  }
+`);
+
+/** What a chat is called, who is in it, and its call if one is on. */
 gql(`
   fragment ChatHeading on Chat {
     id
     kind
     title
+    call {
+      ...CallOn
+    }
     counterpart {
       ...Face
     }

@@ -1,13 +1,14 @@
 /*
- * A binary range coder (LZMA's), shared by movies and sounds. Each bit is
- * coded with the odds its context has learned: every context counts the
- * zeros and ones it has seen, halving both past a limit so its odds follow
- * what's being coded as it changes.
+ * A binary range coder (LZMA's), shared by everything here that's coded.
+ * Each bit is coded with the odds its context has learned. A movie or a
+ * sound learns from nothing as it goes (`adaptiveOdds`); a call's packets,
+ * too short for that, start from odds learned beforehand (packet-coder.ts).
  */
 
 const TOP = 1 << 24;
 const PROBABILITY_BITS = 12;
-const ONE = 1 << PROBABILITY_BITS;
+/** A certainty, as odds are given: never quite reached. */
+export const ONE = 1 << PROBABILITY_BITS;
 
 /** What each context has seen, and so the odds of its next bit. */
 export interface Odds {
@@ -16,7 +17,11 @@ export interface Odds {
   saw(context: number, bit: number): void;
 }
 
-/** Odds for `contexts` contexts, each halving its counts past `limit`. */
+/**
+ * Odds for `contexts` contexts, each counting the zeros and ones it has
+ * seen, and halving both past `limit` so its odds follow what's being coded
+ * as it changes.
+ */
 export function adaptiveOdds(contexts: number, limit: number): Odds {
   const zeros = new Uint16Array(contexts);
   const ones = new Uint16Array(contexts);
@@ -37,11 +42,19 @@ export function adaptiveOdds(contexts: number, limit: number): Odds {
   };
 }
 
+/** The odds of a sign, or of anything else as likely as not. */
+export const EVEN: Odds = { zero: () => ONE / 2, saw: () => undefined };
+
 export interface RangeEncoder {
   /** Codes `bit` in `context`, then teaches the context it. */
   code(odds: Odds, context: number, bit: number): void;
   /** Every byte coded, once the last bits are flushed. */
   finish(): Uint8Array<ArrayBuffer>;
+  /**
+   * The same in as few bytes as still decode, for `packetDecoder`: a call
+   * sends many short packets, where `finish`'s five spare bytes add up.
+   */
+  finishPacket(): Uint8Array<ArrayBuffer>;
 }
 
 export function rangeEncoder(): RangeEncoder {
@@ -83,6 +96,17 @@ export function rangeEncoder(): RangeEncoder {
       for (let i = 0; i < 5; i++) shiftLow();
       return Uint8Array.from(out);
     },
+    finishPacket() {
+      // Any number from `low` up to `low + range` decodes the same; the range
+      // is never under 2^24, so one of them ends in three zero bytes, and
+      // zeros at the end needn't be sent: past it, every byte reads as zero.
+      low = Math.floor((low + range - 1) / TOP) * TOP;
+      for (let i = 0; i < 5; i++) shiftLow();
+      let end = out.length;
+      while (end > 1 && out[end - 1] === 0) end--;
+      // The first byte only holds a carry that never comes: always zero.
+      return Uint8Array.from(out.slice(1, end));
+    },
   };
 }
 
@@ -91,13 +115,16 @@ export interface RangeDecoder {
   code(odds: Odds, context: number): number;
 }
 
-/** Reads `coded`; past its end, every byte reads as zero. */
-export function rangeDecoder(coded: Uint8Array): RangeDecoder {
+/**
+ * Reads `coded`, whose first `head` bytes set it going; past its end, every
+ * byte reads as zero.
+ */
+export function rangeDecoder(coded: Uint8Array, head = 5): RangeDecoder {
   let position = 0;
   const next = () => (position < coded.length ? coded[position++] : 0);
   let range = 0xffffffff;
   let code = 0;
-  for (let i = 0; i < 5; i++) code = (code * 256 + next()) >>> 0;
+  for (let i = 0; i < head; i++) code = (code * 256 + next()) >>> 0;
   return {
     code(odds, context) {
       const bound = (range >>> PROBABILITY_BITS) * odds.zero(context);

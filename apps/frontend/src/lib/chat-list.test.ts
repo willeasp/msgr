@@ -3,6 +3,7 @@ import {
   unreadLabel,
   withChat,
   withMessage,
+  ringingIn,
   withReceivedMessage,
   type ChatRow,
   type ReceivedMessage,
@@ -31,8 +32,60 @@ const received = (chatId: string, content: string): ReceivedMessage => ({
     id: chatId,
     kind: ChatKind.Direct,
     title: 'Bob',
+    call: null,
     participants: [{ id: 'bob', name: 'Bob' }],
   },
+});
+
+describe('a call ringing', () => {
+  const call = (id: string, ringing: boolean) => ({
+    id,
+    ringing,
+    startedBy: { id: 'bob', name: 'Bob' },
+    people: [{ id: 'bob' }],
+  });
+
+  it('is the most recently active chat’s whose call rings for the viewer', () => {
+    const chats = [
+      row('a', 'x'),
+      { ...row('b', 'y'), call: call('answered', false) },
+      { ...row('c', 'z'), call: call('ringing', true) },
+      { ...row('d', 'w'), call: call('too', true) },
+    ];
+    expect(ringingIn(chats)?.id).toBe('c');
+    expect(ringingIn(chats.slice(0, 2))).toBeNull();
+  });
+
+  it('goes on ringing when an answer from before it began arrives', () => {
+    const ringing = { ...row('a', 'x'), call: call('now', true) };
+    const [chat] = withReceivedMessage([ringing], received('a', 'hi'), away);
+    expect(chat?.call).toEqual(call('now', true));
+  });
+});
+
+describe('a call’s note', () => {
+  const note = (chatId: string, missed: boolean, by = 'bob') => ({
+    ...received(chatId, 'Call, 2 min'),
+    sender: { id: by, name: by },
+    call: { missed },
+  });
+
+  it('is unread to whoever missed the call, and reads nothing for anyone else', () => {
+    const chats = [row('a', 'x', 2)];
+    const after = (message: ReceivedMessage, receiver = away) =>
+      withReceivedMessage(chats, message, receiver)[0];
+
+    expect(after(note('a', true))?.unreadCount).toBe(3);
+    expect(after(note('a', false))).toMatchObject({
+      unreadCount: 2,
+      messages: [{ content: 'Call, 2 min' }],
+    });
+    // Their own call: nothing they wrote.
+    expect(after(note('a', false, 'me'))?.unreadCount).toBe(2);
+    expect(
+      after(note('a', true), { ...away, reading: true })?.unreadCount
+    ).toBe(0);
+  });
 });
 
 describe('withReceivedMessage', () => {
@@ -46,6 +99,7 @@ describe('withReceivedMessage', () => {
         id: 'new',
         kind: ChatKind.Direct,
         title: 'Bob',
+        call: null,
         participants: [{ id: 'bob', name: 'Bob' }],
         unreadCount: 1,
         messages: [
