@@ -12,11 +12,10 @@ import {
 } from '../domain/chat.js';
 import type { Invite, InviteCode } from '../domain/invite.js';
 import {
-  mediaPartOf,
+  bodyOf,
   callBody,
   isNewsTo,
   isWrittenBy,
-  MessageBody,
   MessageId,
   type Message,
   type NewMessage,
@@ -293,9 +292,7 @@ export function createInMemoryRepositories(): {
             .filter((message) => message.chatId === chatId)
             .sort((a, b) => (isBefore(a, b) ? 1 : -1));
           if (page.kind === 'newest') {
-            return history
-              .slice(page.offset, page.offset + page.limit)
-              .reverse();
+            return history.slice(0, page.limit).reverse();
           }
           const at = history.findIndex((message) => message.id === page.cursor);
           if (at === -1) return [];
@@ -317,12 +314,11 @@ export function createInMemoryRepositories(): {
         if (!record) throw new Error(`Unknown chat ${input.chatId}`);
         requireUser(input.senderId);
         if (input.id && messageById(input.id)) return null;
-        const message = keep(input.id ?? MessageId(nextId()), input);
-        const part = mediaPartOf(input);
-        const bytes =
-          input.picture?.deflated ?? input.movie?.coded ?? input.sound?.coded;
-        if (part && bytes) {
-          media.set(message.id, { messageId: message.id, part, bytes });
+        const id = input.id ?? MessageId(nextId());
+        const message = keep(id, input);
+        if (input.media) {
+          const { size, bytes } = input.media;
+          media.set(id, { messageId: id, part: size.part, bytes });
         }
         messages.push(message);
         record.activeAt = input.createdAt;
@@ -459,19 +455,14 @@ export function createInMemoryRepositories(): {
   return { repositories, fixtures };
 }
 
-/** A message as kept: its media's sizes, without their bytes. */
+/** A message as kept: its media's size, without its bytes. */
 function keep(id: MessageId, sent: NewMessage): Message {
-  const { picture, movie, sound, call, chatId, senderId, createdAt } = sent;
+  const { chatId, senderId, createdAt } = sent;
   const kept = { id, chatId, senderId, createdAt };
-  if (call) return { ...kept, ...callBody(call) };
-  const body = MessageBody.of(
-    sent.content,
-    picture && { width: picture.width, height: picture.height },
-    movie && { width: movie.width, height: movie.height, frames: movie.frames },
-    sound && { frames: sound.frames }
-  );
-  if (!body.ok) throw new Error(body.error.reason);
-  return { ...kept, ...body.value, call: null };
+  if (sent.call) return { ...kept, ...callBody(sent.call) };
+  const body = bodyOf(sent.content, sent.media && sent.media.size);
+  if (!body) throw new Error('A message is never of nothing');
+  return { ...kept, ...body, call: null };
 }
 
 /** Earlier in its chat's history: by time, then by id, as pages are ordered. */

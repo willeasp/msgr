@@ -1,13 +1,11 @@
 import type {
-  GetChatsQuery,
-  OnMessageReceivedForSidebarSubscription,
+  ChatRowFragment,
+  ReceivedMessageFragment,
 } from './__generated__/graphql';
 import { isNews, isWrittenBy } from './news';
 
-export type ChatRow = GetChatsQuery['chats'][number];
-/** A message the feed brought, or the answer to one sent, which selects as much. */
-export type ReceivedMessage =
-  OnMessageReceivedForSidebarSubscription['messageReceived'];
+export type ChatRow = ChatRowFragment;
+export type ReceivedMessage = ReceivedMessageFragment;
 
 /** Whoever the message reaches: the viewer, and whether they're reading its chat now. */
 export interface Receiver {
@@ -32,7 +30,7 @@ export function withReceivedMessage(
   message: ReceivedMessage,
   { viewerId, reading }: Receiver
 ): readonly ChatRow[] {
-  const { chat, id, content, movie, sound, createdAt } = message;
+  const { chat, id, content, picture, movie, sound, createdAt } = message;
   const known = chats.find((row) => row.id === chat.id);
   const preview = known?.messages[0];
   if (preview?.id === id) return chats;
@@ -58,6 +56,7 @@ export function withReceivedMessage(
         {
           id,
           content,
+          picture: picture && { width: picture.width },
           movie: movie && { frames: movie.frames },
           sound: sound && { frames: sound.frames },
           createdAt,

@@ -8,20 +8,14 @@ import {
   type GroupChat,
 } from '../domain/chat.js';
 import { newInvite, type InviteCode } from '../domain/invite.js';
-import {
-  callBody,
-  MessageId,
-  type Message,
-  type MessageContent,
-  type NewMessage,
-} from '../domain/message.js';
+import { MessageId, type Message } from '../domain/message.js';
 import { newPasswordReset, type ResetCode } from '../domain/password-reset.js';
 import type { PushSubscription } from '../domain/push.js';
 import type { Upload } from '../domain/upload.js';
 import { UNREAD_LIMIT, type Read, type UnreadTotal } from '../domain/read.js';
-import { exampleMovie } from './movies.js';
-import { exampleSound } from './sounds.js';
-import { exampleAvatar, examplePicture } from './pictures.js';
+import { newMessage, newNote } from './messages.js';
+import { exampleAvatar } from './pictures.js';
+import { mediaOf, movieUpload, pictureUpload, soundUpload } from './uploads.js';
 import {
   Email,
   SearchTerm,
@@ -57,9 +51,8 @@ export function repositoryContract(
     ({ repositories, fixtures } = await setup());
   });
 
-  /** The newest `limit` of a history, `offset` back. */
-  const newest = (limit: number, offset = 0) =>
-    ({ limit, kind: 'newest', offset } as const);
+  /** The newest `limit` of a history. */
+  const newest = (limit: number) => ({ limit, kind: 'newest' } as const);
 
   /** What `append` stored: a test that expects it stored fails here if it wasn't. */
   const stored = (message: Message | null): Message => {
@@ -68,21 +61,13 @@ export function repositoryContract(
   };
 
   /** Appends a message the test expects stored. */
-  const appended = (message: NewMessage) =>
-    repositories.messages.append(message).then(stored);
+  const appended = (said: Parameters<typeof newMessage>[0]) =>
+    repositories.messages.append(newMessage(said)).then(stored);
+  const noted = (said: Parameters<typeof newNote>[0]) =>
+    repositories.messages.append(newNote(said)).then(stored);
 
-  const send = (chat: Chat, sender: User, content: string, createdAt: string) =>
-    repositories.messages
-      .append({
-        chatId: chat.id,
-        senderId: sender.id,
-        content: content as MessageContent,
-        picture: null,
-        movie: null,
-        sound: null,
-        createdAt: new Date(createdAt),
-      })
-      .then(stored);
+  const send = (chat: Chat, sender: User, content: string, at: string) =>
+    appended({ chat, sender, content, at });
 
   const pairOf = (a: User, b: User) => {
     const pair = directPair(a.id, b.id);
@@ -580,13 +565,12 @@ export function repositoryContract(
           )
         );
       }
-      const page = (limit: number, offset: number) =>
-        repositories.messages.findPages([chat.id], newest(limit, offset));
+      const page = (limit: number) =>
+        repositories.messages.findPages([chat.id], newest(limit));
 
-      expect(await page(2, 0)).toEqual(sent.slice(3, 5));
-      expect(await page(2, 2)).toEqual(sent.slice(1, 3));
-      expect(await page(2, 4)).toEqual(sent.slice(0, 1));
-      expect(await page(2, 6)).toEqual([]);
+      expect(await page(2)).toEqual(sent.slice(3));
+      expect(await page(5)).toEqual(sent);
+      expect(await page(6)).toEqual(sent);
     });
 
     it('stores a message under the id its sender chose, or one of its own', async () => {
@@ -594,18 +578,7 @@ export function repositoryContract(
       const grace = await fixtures.user({ name: 'Grace' });
       const chat = await repositories.chats.saveDirect(pairOf(ada, grace));
       const chosen = MessageId('3f0e1c2a-9b4d-4c8e-a1f2-0123456789ab');
-      const message = stored(
-        await repositories.messages.append({
-          id: chosen,
-          chatId: chat.id,
-          senderId: ada.id,
-          content: 'mine' as MessageContent,
-          picture: null,
-          movie: null,
-          sound: null,
-          createdAt: new Date('2030-01-01T00:00:00Z'),
-        })
-      );
+      const message = await appended({ id: chosen, chat, sender: ada });
       const theirs = await send(chat, grace, 'theirs', '2030-01-01T00:01:00Z');
 
       expect(message.id).toBe(chosen);
@@ -621,16 +594,9 @@ export function repositoryContract(
       const chat = await repositories.chats.saveDirect(pairOf(ada, grace));
       const id = MessageId('3f0e1c2a-9b4d-4c8e-a1f2-0123456789ab');
       const append = (content: string) =>
-        repositories.messages.append({
-          id,
-          chatId: chat.id,
-          senderId: ada.id,
-          content: content as MessageContent,
-          picture: null,
-          movie: null,
-          sound: null,
-          createdAt: new Date('2030-01-01T00:00:00Z'),
-        });
+        repositories.messages.append(
+          newMessage({ id, chat, sender: ada, content })
+        );
 
       const first = stored(await append('first'));
 
@@ -640,163 +606,71 @@ export function repositoryContract(
       ).toEqual([first]);
     });
 
-    it('stores pictures, alone or with text, and reads them back unchanged', async () => {
-      const ada = await fixtures.user({ name: 'Ada' });
-      const grace = await fixtures.user({ name: 'Grace' });
-      const chat = await repositories.chats.saveDirect(pairOf(ada, grace));
-      const text = await send(chat, ada, 'look', '2030-01-01T00:00:00Z');
-      const alone = await appended({
-        chatId: chat.id,
-        senderId: grace.id,
-        content: null,
-        picture: examplePicture(256, 160),
-        movie: null,
-        sound: null,
-        createdAt: new Date('2030-01-01T00:01:00Z'),
-      });
-      const captioned = await appended({
-        chatId: chat.id,
-        senderId: ada.id,
-        content: 'a tall one' as MessageContent,
-        picture: examplePicture(9, 320, 319),
-        movie: null,
-        sound: null,
-        createdAt: new Date('2030-01-01T00:02:00Z'),
-      });
+    it.each([
+      [
+        'pictures',
+        () => pictureUpload(256, 160),
+        () => pictureUpload(9, 320, 319),
+      ],
+      ['movies', () => movieUpload(320, 180, 48), () => movieUpload(9, 320, 1)],
+      ['sounds', () => soundUpload(60), () => soundUpload(0.02, 220)],
+    ])(
+      'stores %s, alone or with text, and reads them back unchanged',
+      async (_, makeLarge, makeSmall) => {
+        const [large, small] = [makeLarge(), makeSmall()];
+        const ada = await fixtures.user({ name: 'Ada' });
+        const grace = await fixtures.user({ name: 'Grace' });
+        const chat = await repositories.chats.saveDirect(pairOf(ada, grace));
+        const text = await send(chat, ada, 'look', '2030-01-01T00:00:00Z');
+        const alone = await appended({
+          chat,
+          sender: grace,
+          media: mediaOf(large),
+          at: '2030-01-01T00:01:00Z',
+        });
+        const captioned = await appended({
+          chat,
+          sender: ada,
+          content: 'another',
+          media: mediaOf(small),
+          at: '2030-01-01T00:02:00Z',
+        });
 
-      // Kept with their sizes; their bytes come on their own.
-      expect(alone).toMatchObject({
-        content: null,
-        picture: { width: 256, height: 160 },
-      });
-      expect(captioned.picture).toEqual({ width: 9, height: 320 });
-      expect(
-        await repositories.messages.findPages([chat.id], newest(5))
-      ).toEqual([text, alone, captioned]);
-      expect(
-        await repositories.messages.findMedia([captioned.id, text.id])
-      ).toEqual([
-        {
-          messageId: captioned.id,
-          part: 'picture',
-          bytes: examplePicture(9, 320, 319).deflated,
-        },
-      ]);
-    });
-
-    it('stores movies, alone or with text, and reads them back unchanged', async () => {
-      const ada = await fixtures.user({ name: 'Ada' });
-      const grace = await fixtures.user({ name: 'Grace' });
-      const chat = await repositories.chats.saveDirect(pairOf(ada, grace));
-      const alone = await appended({
-        chatId: chat.id,
-        senderId: grace.id,
-        content: null,
-        picture: null,
-        movie: exampleMovie(320, 180, 48),
-        sound: null,
-        createdAt: new Date('2030-01-01T00:01:00Z'),
-      });
-      const captioned = await appended({
-        chatId: chat.id,
-        senderId: ada.id,
-        content: 'a short one' as MessageContent,
-        picture: null,
-        movie: exampleMovie(9, 320, 1),
-        sound: null,
-        createdAt: new Date('2030-01-01T00:02:00Z'),
-      });
-
-      expect(alone).toMatchObject({
-        content: null,
-        picture: null,
-        movie: { width: 320, height: 180, frames: 48 },
-      });
-      expect(captioned.movie).toEqual({ width: 9, height: 320, frames: 1 });
-      expect(
-        await repositories.messages.findPages([chat.id], newest(5))
-      ).toEqual([alone, captioned]);
-      expect(
-        sortByMessage(
-          await repositories.messages.findMedia([alone.id, captioned.id])
-        )
-      ).toEqual(
-        sortByMessage([
-          {
-            messageId: alone.id,
-            part: 'movie',
-            bytes: exampleMovie(320, 180, 48).coded,
-          },
-          {
-            messageId: captioned.id,
-            part: 'movie',
-            bytes: exampleMovie(9, 320, 1).coded,
-          },
-        ])
-      );
-    });
-
-    it('stores sounds, alone or with text, and reads them back unchanged', async () => {
-      const ada = await fixtures.user({ name: 'Ada' });
-      const grace = await fixtures.user({ name: 'Grace' });
-      const chat = await repositories.chats.saveDirect(pairOf(ada, grace));
-      const alone = await appended({
-        chatId: chat.id,
-        senderId: grace.id,
-        content: null,
-        picture: null,
-        movie: null,
-        sound: exampleSound(60),
-        createdAt: new Date('2030-01-01T00:01:00Z'),
-      });
-      const captioned = await appended({
-        chatId: chat.id,
-        senderId: ada.id,
-        content: 'a short one' as MessageContent,
-        picture: null,
-        movie: null,
-        sound: exampleSound(0.02, 220),
-        createdAt: new Date('2030-01-01T00:02:00Z'),
-      });
-
-      expect(alone).toMatchObject({
-        content: null,
-        picture: null,
-        movie: null,
-        sound: { frames: 3001 },
-      });
-      expect(captioned.sound).toEqual({
-        frames: exampleSound(0.02, 220).frames,
-      });
-      expect(
-        await repositories.messages.findPages([chat.id], newest(5))
-      ).toEqual([alone, captioned]);
-      expect(
-        sortByMessage(
-          await repositories.messages.findMedia([alone.id, captioned.id])
-        )
-      ).toEqual(
-        sortByMessage([
-          { messageId: alone.id, part: 'sound', bytes: exampleSound(60).coded },
-          {
-            messageId: captioned.id,
-            part: 'sound',
-            bytes: exampleSound(0.02, 220).coded,
-          },
-        ])
-      );
-    });
+        // Kept with their sizes; their bytes come on their own.
+        expect(alone.content).toBeNull();
+        expect(alone.media).toEqual(large.raw);
+        expect(captioned.content).toBe('another');
+        expect(captioned.media).toEqual(small.raw);
+        expect(
+          await repositories.messages.findPages([chat.id], newest(5))
+        ).toEqual([text, alone, captioned]);
+        const ids = [alone.id, captioned.id, text.id];
+        expect(sortById(await repositories.messages.findByIds(ids))).toEqual(
+          sortById([text, alone, captioned])
+        );
+        const { part } = large.raw;
+        expect(
+          sortByMessage(await repositories.messages.findMedia(ids))
+        ).toEqual(
+          sortByMessage([
+            { messageId: alone.id, part, bytes: mediaOf(large).bytes },
+            { messageId: captioned.id, part, bytes: mediaOf(small).bytes },
+          ])
+        );
+      }
+    );
 
     it('stores the note a call leaves, answered or not, and reads it back unchanged', async () => {
       const ada = await fixtures.user({ name: 'Ada' });
       const grace = await fixtures.user({ name: 'Grace' });
       const chat = await repositories.chats.saveDirect(pairOf(ada, grace));
       const note = (seconds: number | null, minute: number) =>
-        appended({
-          chatId: chat.id,
-          senderId: ada.id,
-          ...callBody({ seconds, missedBy: seconds ? [] : [grace.id] }),
-          createdAt: new Date(Date.UTC(2030, 0, 1, 0, minute)),
+        noted({
+          chat,
+          sender: ada,
+          seconds,
+          missedBy: seconds ? [] : [grace.id],
+          at: `2030-01-01T00:0${minute}:00Z`,
         });
       const missed = await note(null, 1);
       const answered = await note(725, 2);
@@ -815,48 +689,20 @@ export function repositoryContract(
       expect(await repositories.messages.findMedia([missed.id])).toEqual([]);
     });
 
-    it('finds messages by id, with and without pictures, movies and sounds, and skips unknown ids', async () => {
+    it('finds messages by id, and skips unknown ids', async () => {
       const ada = await fixtures.user({ name: 'Ada' });
-      const grace = await fixtures.user({ name: 'Grace' });
-      const chat = await repositories.chats.saveDirect(pairOf(ada, grace));
-      const text = await send(chat, ada, 'hi', '2030-01-01T00:00:00Z');
-      const picture = await appended({
-        chatId: chat.id,
-        senderId: grace.id,
-        content: null,
-        picture: examplePicture(),
-        movie: null,
-        sound: null,
-        createdAt: new Date('2030-01-01T00:01:00Z'),
-      });
-      const movie = await appended({
-        chatId: chat.id,
-        senderId: ada.id,
-        content: null,
-        picture: null,
-        movie: exampleMovie(),
-        sound: null,
-        createdAt: new Date('2030-01-01T00:02:00Z'),
-      });
-      const sound = await appended({
-        chatId: chat.id,
-        senderId: grace.id,
-        content: null,
-        picture: null,
-        movie: null,
-        sound: exampleSound(),
-        createdAt: new Date('2030-01-01T00:03:00Z'),
-      });
+      const chat = await fixtures.groupChat('Notes', [ada]);
+      const one = await send(chat, ada, 'one', '2030-01-01T00:00:00Z');
+      const two = await send(chat, ada, 'two', '2030-01-01T00:01:00Z');
+      await send(chat, ada, 'three', '2030-01-01T00:02:00Z');
 
       const found = await repositories.messages.findByIds([
-        picture.id,
-        movie.id,
-        sound.id,
-        text.id,
+        two.id,
         MessageId('missing'),
+        one.id,
       ]);
 
-      expect(sortById(found)).toEqual(sortById([text, picture, movie, sound]));
+      expect(sortById(found)).toEqual(sortById([one, two]));
       expect(await repositories.messages.findByIds([])).toEqual([]);
     });
 
@@ -958,7 +804,6 @@ export function repositoryContract(
 
   describe('uploads', () => {
     const id = MessageId('3f0e1c2a-9b4d-4c8e-a1f2-0123456789ab');
-    const none = { picture: null, movie: null, sound: null };
     const at = (time: string) => new Date(`2030-01-01T${time}Z`);
     /** Found in any order: in id order, to compare. */
     const byId = (uploads: readonly Upload[]) =>
@@ -971,22 +816,19 @@ export function repositoryContract(
           id,
           uploaderId: ada.id,
           createdAt: at('00:00:00'),
-          ...none,
-          picture: examplePicture(),
+          media: mediaOf(pictureUpload()),
         },
         {
           id: MessageId('3f0e1c2a-9b4d-4c8e-a1f2-000000000002'),
           uploaderId: ada.id,
           createdAt: at('00:00:01'),
-          ...none,
-          movie: exampleMovie(),
+          media: mediaOf(movieUpload()),
         },
         {
           id: MessageId('3f0e1c2a-9b4d-4c8e-a1f2-000000000003'),
           uploaderId: ada.id,
           createdAt: at('00:00:02'),
-          ...none,
-          sound: exampleSound(),
+          media: mediaOf(soundUpload()),
         },
       ];
       for (const upload of uploads) {
@@ -1010,15 +852,13 @@ export function repositoryContract(
         id,
         uploaderId: ada.id,
         createdAt: at('00:00:01'),
-        ...none,
-        sound: exampleSound(),
+        media: mediaOf(soundUpload()),
       };
       await repositories.uploads.put({
         id,
         uploaderId: ada.id,
         createdAt: at('00:00:00'),
-        ...none,
-        picture: examplePicture(),
+        media: mediaOf(pictureUpload()),
       });
 
       expect(await repositories.uploads.put(sound)).toBe(true);
@@ -1039,8 +879,7 @@ export function repositoryContract(
         id: MessageId(`3f0e1c2a-9b4d-4c8e-a1f2-${String(n).padStart(12, '0')}`),
         uploaderId: uploader.id,
         createdAt: at(time),
-        ...none,
-        picture: examplePicture(),
+        media: mediaOf(pictureUpload()),
       });
       const uploads = [
         upload(1, grace, '00:00:00'),
@@ -1068,20 +907,16 @@ export function repositoryContract(
       const upload = {
         uploaderId: ada.id,
         createdAt: at('00:00:00'),
-        ...none,
-        picture: examplePicture(),
+        media: mediaOf(pictureUpload()),
       };
       await repositories.uploads.put({ ...upload, id });
       await repositories.uploads.put({ ...upload, id: graces });
       const message = (messageId: MessageId, sender: User) =>
         appended({
           id: messageId,
-          chatId: chat.id,
-          senderId: sender.id,
-          content: null,
-          ...none,
-          picture: examplePicture(),
-          createdAt: at('00:01:00'),
+          chat,
+          sender,
+          media: mediaOf(pictureUpload()),
         });
 
       await message(id, ada);
@@ -1270,11 +1105,12 @@ export function repositoryContract(
       const linus = await fixtures.user({ name: 'Linus' });
       const team = await fixtures.groupChat('Team', [ada, grace, linus]);
       await send(team, ada, 'one', '2030-01-01T00:01:00Z');
-      await appended({
-        ...callBody({ seconds: 60, missedBy: [linus.id] }),
-        chatId: team.id,
-        senderId: grace.id,
-        createdAt: new Date('2030-01-01T00:02:00Z'),
+      await noted({
+        chat: team,
+        sender: grace,
+        seconds: 60,
+        missedBy: [linus.id],
+        at: '2030-01-01T00:02:00Z',
       });
       const unread = async (reader: User) =>
         (await repositories.reads.countUnread(reader.id, [team.id]))[0]?.count;

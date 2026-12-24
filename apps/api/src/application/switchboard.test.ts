@@ -76,7 +76,6 @@ async function exchange() {
       await repositories.messages.findPages([chat.id], {
         kind: 'newest',
         limit: 9,
-        offset: 0,
       })
     ).map(({ senderId, call }) => ({ by: senderId, call }));
   const pushed = () =>

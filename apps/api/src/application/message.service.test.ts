@@ -3,12 +3,11 @@ import type { Message } from '../domain/message.js';
 import type { User } from '../domain/user.js';
 import { Page } from '../domain/page.js';
 import { ok } from '../domain/result.js';
-import { exampleMovie, movieInput } from '../testing/movies.js';
-import { examplePicture, pictureInput } from '../testing/pictures.js';
-import { exampleSound, soundInput } from '../testing/sounds.js';
 import {
+  mediaOf,
   movieUpload,
   pictureUpload,
+  sendUploaded,
   soundUpload,
   type Put,
 } from '../testing/uploads.js';
@@ -63,9 +62,7 @@ describe('sending a message', () => {
       chatId: chat.id,
       senderId: ada.id,
       content: 'hi',
-      picture: null,
-      movie: null,
-      sound: null,
+      media: null,
       call: null,
       createdAt: sentAt,
     });
@@ -140,6 +137,19 @@ describe('sending a message', () => {
       ok: false,
       error: { type: 'InvalidInput', field: 'content' },
     });
+  });
+
+  it('rejects a message with nothing in it before looking at the chat', async () => {
+    const { services, ada } = await team();
+
+    for (const nothing of [{}, { content: null, uploaded: null }]) {
+      expect(
+        await services().messages.send(ada, { chatId: 'missing', ...nothing })
+      ).toMatchObject({
+        ok: false,
+        error: { type: 'InvalidInput', field: 'content' },
+      });
+    }
   });
 
   it("refuses to post into someone else's chat", async () => {
@@ -253,199 +263,6 @@ describe('sending under an id the sender chose', () => {
   });
 });
 
-describe('sending a picture', () => {
-  it('stores it alone or with text, stamped by the clock, and delivers it live', async () => {
-    const { services, ada, grace, linus, chat } = await team();
-    const toGrace = nextEvent(services().messages.feed(grace));
-    const toLinus = nextEvent(services().messages.feed(linus));
-
-    const alone = expectOk(
-      await services().messages.send(ada, {
-        chatId: chat.id,
-        picture: pictureInput(),
-      })
-    );
-    const captioned = expectOk(
-      await services().messages.send(ada, {
-        chatId: chat.id,
-        content: ' look ',
-        picture: pictureInput(),
-      })
-    );
-
-    expect(alone).toEqual({
-      id: alone.id,
-      chatId: chat.id,
-      senderId: ada.id,
-      content: null,
-      call: null,
-      picture: {
-        width: examplePicture().width,
-        height: examplePicture().height,
-      },
-      movie: null,
-      sound: null,
-      createdAt: expect.any(Date),
-    });
-    expect(captioned).toMatchObject({ content: 'look' });
-    // Its bytes, as the server compressed them, come on their own.
-    expect(
-      await services().messages.media(grace, captioned.id, 'picture')
-    ).toEqual(ok(examplePicture().deflated));
-    expect(await toGrace).toEqual(alone);
-    expect(await toLinus).toBe('nothing');
-  });
-
-  it('rejects a bad picture, or nothing at all, before looking at the chat', async () => {
-    const { services, ada, chat } = await team();
-    // Inked off its 8×1 canvas, so blank.
-    const blankPicture = pictureInput(8, 1, 5);
-
-    for (const [input, field] of [
-      [{ picture: blankPicture }, 'picture'],
-      [{ picture: { ...pictureInput(), width: 321 } }, 'picture'],
-      [{ content: 'hi', picture: blankPicture }, 'picture'],
-      [{}, 'content'],
-      [{ content: null, picture: null }, 'content'],
-    ] as const) {
-      expect(
-        await services().messages.send(ada, { chatId: 'missing', ...input })
-      ).toMatchObject({ ok: false, error: { type: 'InvalidInput', field } });
-    }
-    expect(
-      expectOk(await services().messages.list(ada, { chatId: chat.id }))
-    ).toEqual([]);
-  });
-
-  it("refuses to post into someone else's chat", async () => {
-    const { services, linus, chat } = await team();
-
-    expect(
-      await services().messages.send(linus, {
-        chatId: chat.id,
-        picture: pictureInput(),
-      })
-    ).toEqual({ ok: false, error: { type: 'NotFound', entity: 'Chat' } });
-  });
-});
-
-describe('sending a movie', () => {
-  it('stores it alone or with text, coded by the server, and delivers it live', async () => {
-    const { services, ada, grace, chat } = await team();
-    const toGrace = nextEvent(services().messages.feed(grace));
-
-    const alone = expectOk(
-      await services().messages.send(ada, {
-        chatId: chat.id,
-        movie: movieInput(),
-      })
-    );
-    const captioned = expectOk(
-      await services().messages.send(ada, {
-        chatId: chat.id,
-        content: 'look',
-        movie: movieInput(),
-      })
-    );
-
-    expect(alone).toEqual({
-      id: alone.id,
-      chatId: chat.id,
-      senderId: ada.id,
-      content: null,
-      call: null,
-      picture: null,
-      movie: {
-        width: exampleMovie().width,
-        height: exampleMovie().height,
-        frames: exampleMovie().frames,
-      },
-      sound: null,
-      createdAt: expect.any(Date),
-    });
-    expect(captioned).toMatchObject({ content: 'look' });
-    expect(await services().messages.media(ada, alone.id, 'movie')).toEqual(
-      ok(exampleMovie().coded)
-    );
-    expect(await toGrace).toEqual(alone);
-  });
-
-  it('rejects a bad movie, or a movie with a picture, before looking at the chat', async () => {
-    const { services, ada } = await team();
-    // Inked off its 8×1 canvas in every frame, so blank.
-    const blankMovie = movieInput(8, 1, 2, 8);
-
-    for (const input of [
-      { movie: blankMovie },
-      { movie: { ...movieInput(), frames: 49 } },
-      { content: 'hi', picture: pictureInput(), movie: movieInput() },
-    ]) {
-      expect(
-        await services().messages.send(ada, { chatId: 'missing', ...input })
-      ).toMatchObject({
-        ok: false,
-        error: { type: 'InvalidInput', field: 'movie' },
-      });
-    }
-  });
-});
-
-describe('sending a sound', () => {
-  it('stores it alone or with text, coded by the server, and delivers it live', async () => {
-    const { services, ada, grace, chat } = await team();
-    const toGrace = nextEvent(services().messages.feed(grace));
-
-    const alone = expectOk(
-      await services().messages.send(ada, {
-        chatId: chat.id,
-        sound: soundInput(),
-      })
-    );
-    const captioned = expectOk(
-      await services().messages.send(ada, {
-        chatId: chat.id,
-        content: 'listen',
-        sound: soundInput(),
-      })
-    );
-
-    expect(alone).toEqual({
-      id: alone.id,
-      chatId: chat.id,
-      senderId: ada.id,
-      content: null,
-      picture: null,
-      movie: null,
-      sound: { frames: exampleSound().frames },
-      call: null,
-      createdAt: expect.any(Date),
-    });
-    expect(captioned).toMatchObject({ content: 'listen' });
-    expect(await services().messages.media(ada, alone.id, 'sound')).toEqual(
-      ok(exampleSound().coded)
-    );
-    expect(await toGrace).toEqual(alone);
-  });
-
-  it('rejects a bad sound, or a sound with something else, before looking at the chat', async () => {
-    const { services, ada } = await team();
-
-    for (const input of [
-      { sound: soundInput(1, 0) },
-      { sound: { ...soundInput(), frames: 3002 } },
-      { content: 'hi', movie: movieInput(), sound: soundInput() },
-      { picture: pictureInput(), sound: soundInput() },
-    ]) {
-      expect(
-        await services().messages.send(ada, { chatId: 'missing', ...input })
-      ).toMatchObject({
-        ok: false,
-        error: { type: 'InvalidInput', field: 'sound' },
-      });
-    }
-  });
-});
-
 describe('sending what was put ahead of it', () => {
   const CHOSEN = '3f0e1c2a-9b4d-4c8e-a1f2-0123456789ab';
   const put = (
@@ -499,26 +316,21 @@ describe('sending what was put ahead of it', () => {
       chatId: chat.id,
       senderId: ada.id,
       content: null,
+      media: pictureUpload().raw,
       call: null,
-      picture: {
-        width: examplePicture().width,
-        height: examplePicture().height,
-      },
-      movie: null,
-      sound: null,
       createdAt: expect.any(Date),
     });
-    expect(movie).toMatchObject({ content: 'look', movie: { frames: 3 } });
-    expect(sound).toMatchObject({ content: null, sound: { frames: 26 } });
-    // The bytes the server keeps, as if they'd come inside the message.
+    expect(movie).toMatchObject({ content: 'look', media: movieUpload().raw });
+    expect(sound).toMatchObject({ content: null, media: soundUpload().raw });
+    // The bytes the server keeps, the picture's as it compressed them.
     expect(
       await services().messages.media(grace, pictureId, 'picture')
-    ).toEqual(ok(examplePicture().deflated));
+    ).toEqual(ok(mediaOf(pictureUpload()).bytes));
     expect(await services().messages.media(grace, movieId, 'movie')).toEqual(
-      ok(exampleMovie().coded)
+      ok(mediaOf(movieUpload()).bytes)
     );
     expect(await services().messages.media(grace, soundId, 'sound')).toEqual(
-      ok(exampleSound().coded)
+      ok(mediaOf(soundUpload()).bytes)
     );
     expect(await delivered).toEqual(picture);
   });
@@ -577,7 +389,7 @@ describe('sending what was put ahead of it', () => {
           uploaded: 'sound',
         })
       )
-    ).toMatchObject({ sound: { frames: 26 } });
+    ).toMatchObject({ media: soundUpload().raw });
   });
 
   it('answers a send again, its upload put again, with the message stored and delivered once', async () => {
@@ -659,7 +471,7 @@ describe('sending what was put ahead of it', () => {
     );
   });
 
-  it('refuses a send naming an upload without its id, beside another, or in someone else’s chat', async () => {
+  it('refuses a send naming an upload without its id, or in someone else’s chat', async () => {
     const { services, ada, linus, chat } = await team();
     expectOk(await put(services, ada, pictureUpload()));
     expectOk(
@@ -673,11 +485,6 @@ describe('sending what was put ahead of it', () => {
 
     for (const [sender, input, error] of [
       [ada, { uploaded: 'picture' }, { field: 'id' }],
-      [
-        ada,
-        { id: CHOSEN, uploaded: 'picture', picture: pictureInput() },
-        { field: 'uploaded' },
-      ],
       [
         linus,
         { id: '3f0e1c2a-9b4d-4c8e-a1f2-0000000000aa', uploaded: 'movie' },
@@ -773,18 +580,18 @@ describe('reading messages', () => {
         )
       );
     }
-    const read = async (limit?: number, offset?: number) =>
+    const read = async (limit?: number, before?: string) =>
       expectOk(
         await services().messages.list(grace, {
           chatId: chat.id,
           limit,
-          offset,
+          before,
         })
       );
 
     expect(await read()).toEqual(sent);
     expect(await read(2)).toEqual(sent.slice(1));
-    expect(await read(2, 2)).toEqual(sent.slice(0, 1));
+    expect(await read(2, sent[1]?.id)).toEqual(sent.slice(0, 1));
   });
 
   it("refuses to read someone else's chat", async () => {
@@ -849,11 +656,11 @@ describe('reading messages', () => {
 describe("a message's media", () => {
   it('is for whoever may see the message, and only the part it has', async () => {
     const { services, ada, grace, linus, chat } = await team();
-    const picture = expectOk(
-      await services().messages.send(ada, {
-        chatId: chat.id,
-        picture: pictureInput(),
-      })
+    const picture = await sendUploaded(
+      services().messages,
+      ada,
+      pictureUpload(),
+      { chatId: chat.id }
     );
     const text = expectOk(
       await services().messages.send(ada, { chatId: chat.id, content: 'hi' })
@@ -865,7 +672,7 @@ describe("a message's media", () => {
 
     expect(
       await services().messages.media(grace, picture.id, 'picture')
-    ).toEqual(ok(examplePicture().deflated));
+    ).toEqual(ok(mediaOf(pictureUpload()).bytes));
     // Not theirs, not that part, or no media at all: all the same as missing.
     expect(
       await services().messages.media(linus, picture.id, 'picture')

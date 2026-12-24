@@ -5,7 +5,7 @@ import {
   type Locator,
   type Page,
 } from '@playwright/test';
-import { byteLength, encodeMovie, toBase64 } from '@msgr/media';
+import { byteLength } from '@msgr/media';
 import {
   box,
   chatWindow,
@@ -13,7 +13,9 @@ import {
   graphql,
   halfInkPicture,
   joinChannel,
+  movieOf,
   newcomer,
+  sendMedia,
   signInAs,
 } from './support';
 
@@ -37,9 +39,6 @@ test.afterEach(async () => {
 });
 test.afterAll(() => inviter.dispose());
 
-const SEND =
-  'mutation ($input: SendMessageInput!) { sendMessage(input: $input) { id } }';
-
 /** 80×60, a square sliding across in 8 frames: every frame differs. */
 function movie() {
   const width = 80;
@@ -55,12 +54,7 @@ function movie() {
       }
     }
   }
-  return {
-    width,
-    height,
-    frames: count,
-    bits: toBase64(encodeMovie({ width, height, count, bytes })),
-  };
+  return movieOf({ width, height, count, bytes });
 }
 
 /** A channel of the page's own, open, with someone else's picture in it and the viewer's movie. */
@@ -78,10 +72,8 @@ async function chat(page: Page, playwright: Parameters<typeof newcomer>[0]) {
       name,
     }
   );
-  await graphql(ana, SEND, {
-    input: { chatId, picture: halfInkPicture(), content: 'The coast' },
-  });
-  await graphql(viewer, SEND, { input: { chatId, movie: movie() } });
+  await sendMedia(ana, halfInkPicture(), { chatId, content: 'The coast' });
+  await sendMedia(viewer, movie(), { chatId });
   const listening = feedListening(page);
   await page.goto(`/${chatId}`);
   const window = chatWindow(page, `#${name}`);

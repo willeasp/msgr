@@ -66,7 +66,8 @@ have been stored: trying again must not post it twice.
   gone (sending offline stays out of scope).
 - A message tried again after others were sent is stored after them, and
   shows after them as soon as it's tried (`sendingAgain` puts it last).
-- A kept shell one version behind sends no id and is served as before. The
+- A kept shell one version behind sent no id and was served as before, until
+  what else it sent was removed (ADR 11). An id is still optional. The
   other way round, a shell newer than its server (a rollback) sends an id the
   old schema refuses: every send says "Not Sent." until the shell updates,
   which it does on its next load.

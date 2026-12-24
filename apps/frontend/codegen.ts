@@ -13,7 +13,7 @@ const config: CodegenConfig = {
       preset: 'client',
       presetConfig: {
         gqlTagName: 'gql',
-        // A fragment only says once what several operations select.
+        // A fragment's fields are plain fields: the cache writes read them.
         fragmentMasking: false,
       },
     },

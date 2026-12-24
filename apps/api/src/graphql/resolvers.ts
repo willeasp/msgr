@@ -1,4 +1,3 @@
-import { toBase64 } from '@msgr/media';
 import { loadExisting } from '../application/loaders.js';
 import { noteWords } from '../domain/call.js';
 import { counterpart, type Chat, type ChatAdded } from '../domain/chat.js';
@@ -14,7 +13,7 @@ import type {
 import { requireViewer, startSession } from './context.js';
 import { unwrap } from './errors.js';
 import { giphyAddress } from './gifs.js';
-import { mediaBytes, mediaUrl, servedAvatar, servedParts } from './media.js';
+import { mediaUrl, servedAvatar, servedPart } from './media.js';
 import { DateTime } from './scalars.js';
 
 /*
@@ -250,28 +249,22 @@ export const resolvers: Resolvers = {
   MediaPart: { PICTURE: 'picture', MOVIE: 'movie', SOUND: 'sound' },
   Picture: {
     url: ({ source }) => mediaUrl(source),
-    bits: async ({ source }, _, { loaders }) =>
-      toBase64(await mediaBytes(source, loaders)),
   },
 
   Movie: {
     url: ({ source }) => mediaUrl(source),
-    bits: async ({ source }, _, { loaders }) =>
-      toBase64(await mediaBytes(source, loaders)),
   },
 
   Sound: {
     url: ({ source }) => mediaUrl(source),
-    bits: async ({ source }, _, { loaders }) =>
-      toBase64(await mediaBytes(source, loaders)),
   },
 
   Message: {
     content: ({ call, content }) => (call ? noteWords(call) : content),
     // Each part's size, and where its bytes are: never the bytes themselves.
-    picture: (message) => servedParts(message).picture,
-    movie: (message) => servedParts(message).movie,
-    sound: (message) => servedParts(message).sound,
+    picture: (message) => servedPart(message, 'picture'),
+    movie: (message) => servedPart(message, 'movie'),
+    sound: (message) => servedPart(message, 'sound'),
     sender: (message, _, { loaders }) =>
       loadExisting(loaders.user, message.senderId),
     chat: (message, _, { loaders }) =>

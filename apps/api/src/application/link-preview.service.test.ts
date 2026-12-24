@@ -3,7 +3,7 @@ import type { LinkPreviewer } from './ports.js';
 import type { LinkPreview, Thumbnail } from '../domain/link-preview.js';
 import type { Url } from '../domain/link.js';
 import { createTestApp, expectOk } from '../testing/harness.js';
-import { pictureInput } from '../testing/pictures.js';
+import { pictureUpload, sendUploaded } from '../testing/uploads.js';
 
 const preview: LinkPreview = {
   url: 'https://a.com/x' as Url,
@@ -40,12 +40,12 @@ describe('link previews', () => {
     const { services, linkPreviewer, ada, linus, chat, say } = await world();
     const withLink = await say('https://a.com/x');
     const plain = await say('no links here');
-    const picture = expectOk(
-      await services().messages.send(ada, {
-        chatId: chat.id,
-        picture: pictureInput(),
-      })
-    ).id;
+    const { id: picture } = await sendUploaded(
+      services().messages,
+      ada,
+      pictureUpload(),
+      { chatId: chat.id }
+    );
 
     for (const [viewer, id] of [
       [linus, withLink],

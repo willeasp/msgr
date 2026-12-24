@@ -11,17 +11,11 @@ import {
 export const MAX_DEPTH = 10;
 /** Fields one operation may select; the app's largest selects 47. */
 export const MAX_FIELDS = 200;
-/**
- * Selections of `bits` one operation may make: each is the whole of a
- * picture, movie or sound (deprecated). The app's most is 5.
- */
-export const MAX_BITS = 8;
 
 /** What a selection asks for, counting a fragment each time it's spread. */
 interface Shape {
   readonly depth: number;
   readonly fields: number;
-  readonly bits: number;
   /** Histories (`messages`) read. */
   readonly histories: number;
   /** Whether a history is read inside another. */
@@ -33,7 +27,6 @@ interface Shape {
 const NOTHING: Shape = {
   depth: 0,
   fields: 0,
-  bits: 0,
   histories: 0,
   nested: false,
   long: false,
@@ -42,7 +35,6 @@ const NOTHING: Shape = {
 const beside = (a: Shape, b: Shape): Shape => ({
   depth: Math.max(a.depth, b.depth),
   fields: a.fields + b.fields,
-  bits: a.bits + b.bits,
   histories: a.histories + b.histories,
   nested: a.nested || b.nested,
   long: a.long || b.long,
@@ -62,8 +54,7 @@ const newestOnly = (field: FieldNode) =>
  * serves everyone. Aliases let one request ask for the same thing many times,
  * and `Message.chat` leads back to `Chat.messages`, so an operation:
  *
- * - goes at most MAX_DEPTH fields deep, and selects at most MAX_FIELDS fields
- *   and MAX_BITS `bits`;
+ * - goes at most MAX_DEPTH fields deep, and selects at most MAX_FIELDS fields;
  * - reads one history (`messages`) at most, never one inside another;
  * - as a subscription, which runs again for every event and every subscriber,
  *   reads no more of a history than its newest message (`limit: 1`).
@@ -102,7 +93,6 @@ export function boundedQueries(context: ValidationContext): ASTVisitor {
       return beside(shape, {
         depth: inner.depth + 1,
         fields: inner.fields + 1,
-        bits: inner.bits + (name === 'bits' ? 1 : 0),
         histories: inner.histories + (isHistory ? 1 : 0),
         nested: inner.nested || (isHistory && inner.histories > 0),
         long: inner.long || (isHistory && !newestOnly(selection)),
@@ -120,9 +110,6 @@ export function boundedQueries(context: ValidationContext): ASTVisitor {
       }
       if (shape.fields > MAX_FIELDS) {
         refuse(`A query may select at most ${MAX_FIELDS} fields.`);
-      }
-      if (shape.bits > MAX_BITS) {
-        refuse(`A query may select bits at most ${MAX_BITS} times.`);
       }
       if (shape.nested) {
         refuse('A query may not read messages inside messages.');

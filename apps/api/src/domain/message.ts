@@ -2,10 +2,8 @@ import type { Brand } from './brand.js';
 import type { CallNote } from './call.js';
 import type { ChatId } from './chat.js';
 import { invalidInput, type InvalidInput } from './errors.js';
-import type { Movie, MovieSize } from './movie.js';
-import type { Picture, PictureSize } from './picture.js';
+import type { Media, MediaPart, MediaSize } from './media.js';
 import { err, ok, type Result } from './result.js';
-import type { Sound, SoundLength } from './sound.js';
 import type { UserId } from './user.js';
 
 export type MessageId = Brand<string, 'MessageId'>;
@@ -45,90 +43,49 @@ interface Sent {
   readonly createdAt: Date;
 }
 
-/** A picture, a movie or a sound, as P, M or S: one of them, never two. */
-export type Attached<P, M, S> =
-  | { readonly picture: P; readonly movie: null; readonly sound: null }
-  | { readonly picture: null; readonly movie: M; readonly sound: null }
-  | { readonly picture: null; readonly movie: null; readonly sound: S };
-type Unattached = {
-  readonly picture: null;
-  readonly movie: null;
-  readonly sound: null;
-};
-const unattached: Unattached = { picture: null, movie: null, sound: null };
-
 /**
  * Text, a picture, a movie or a sound, or text with one of them; never
  * neither. When there is no text, something is attached, and the type says
- * so. P, M and S are how much of the picture, movie or sound is held.
+ * so. `M` is how much of what's attached is held.
  */
-type Body<P, M, S> =
-  | ({ readonly content: MessageContent } & (Attached<P, M, S> | Unattached))
-  | ({ readonly content: null } & Attached<P, M, S>);
+type Body<M> =
+  | { readonly content: MessageContent; readonly media: M | null }
+  | { readonly content: null; readonly media: M };
+
+/** A body of these words and this media; null for neither, which no message is. */
+export const bodyOf = <M>(
+  content: MessageContent | null,
+  media: M | null
+): Body<M> | null => {
+  if (content !== null) return { content, media };
+  return media === null ? null : { content, media };
+};
 
 /**
  * A call's note (domain/call.ts), which the server posts when it's over, as
  * whoever started it: nothing anyone wrote or attached.
  */
-export type CallBody = Unattached & {
+export interface CallBody {
   readonly content: null;
+  readonly media: null;
   readonly call: CallNote;
-};
+}
 export const callBody = (call: CallNote): CallBody => ({
-  ...unattached,
   content: null,
+  media: null,
   call,
 });
 
-/** What a message says as it's sent: its picture, movie or sound whole. */
-export type MessageBody = Body<Picture, Movie, Sound>;
+/** What a message says as it's sent: its media whole. */
+export type MessageBody = Body<Media>;
 
 /**
- * What a kept message says: its picture's, movie's or sound's size, never
- * their bytes, which are fetched on their own (`MessageRepository.findMedia`)
- * and only by whoever shows them.
+ * Posted by a participant to a chat, as kept: its media's size, never its
+ * bytes, which are fetched on their own (`MessageRepository.findMedia`) and
+ * only by whoever shows them.
  */
-export type KeptBody =
-  | (Body<PictureSize, MovieSize, SoundLength> & { readonly call: null })
-  | CallBody;
-
-export const MessageBody = {
-  of<P, M, S>(
-    content: MessageContent | null,
-    picture: P | null,
-    movie: M | null,
-    sound: S | null
-  ): Result<Body<P, M, S>, InvalidInput> {
-    const count = [picture, movie, sound].filter((it) => it !== null).length;
-    if (count > 1) {
-      return err(
-        invalidInput(
-          sound ? 'sound' : 'movie',
-          'Attach one picture, movie or sound, not two'
-        )
-      );
-    }
-    const attached: Attached<P, M, S> | null =
-      picture !== null
-        ? { ...unattached, picture }
-        : movie !== null
-        ? { ...unattached, movie }
-        : sound !== null
-        ? { ...unattached, sound }
-        : null;
-    if (content !== null) return ok({ content, ...(attached ?? unattached) });
-    if (attached !== null) return ok({ content, ...attached });
-    return err(
-      invalidInput(
-        'content',
-        'Write something or attach a picture, a movie or a sound'
-      )
-    );
-  },
-};
-
-/** Posted by a participant to a chat, as kept: its media's bytes apart. */
-export type Message = Sent & KeptBody;
+export type Message = Sent &
+  ((Body<MediaSize> & { readonly call: null }) | CallBody);
 
 /**
  * Whether they wrote it, and so had read all before it. A call's note is
@@ -157,24 +114,6 @@ export type NewMessage = Omit<Sent, 'id'> & {
   readonly id?: MessageId;
 } & ((MessageBody & { readonly call?: null }) | CallBody);
 
-/** The part of a message that has bytes of its own. */
-export type MediaPart = 'picture' | 'movie' | 'sound';
-
-/** Which part of the message has bytes of its own; null for text alone. */
-export const mediaPartOf = (
-  message:
-    | Body<object, object, object>
-    | Attached<object, object, object>
-    | Unattached
-): MediaPart | null =>
-  message.picture
-    ? 'picture'
-    : message.movie
-    ? 'movie'
-    : message.sound
-    ? 'sound'
-    : null;
-
 /** Trimmed, non-blank, bounded message text. */
 export type MessageContent = Brand<string, 'MessageContent'>;
 export const MessageContent = {
@@ -193,5 +132,50 @@ export const MessageContent = {
       );
     }
     return ok(content as MessageContent);
+  },
+};
+
+/**
+ * A message as its sender asks for it: words alone, or what they put ahead
+ * of it, with words or without. An upload is put under its message's id, so
+ * a draft that names one always has it; and there's never one of nothing.
+ */
+export type MessageDraft =
+  | {
+      readonly uploaded: null;
+      /** Chosen by the sender, or left to the server. */
+      readonly id: MessageId | undefined;
+      readonly content: MessageContent;
+    }
+  | {
+      readonly uploaded: MediaPart;
+      readonly id: MessageId;
+      readonly content: MessageContent | null;
+    };
+
+export const MessageDraft = {
+  parse(raw: {
+    readonly id?: string | null;
+    readonly content?: string | null;
+    readonly uploaded?: MediaPart | null;
+  }): Result<MessageDraft, InvalidInput> {
+    const id = raw.id == null ? ok(undefined) : MessageId.parseChosen(raw.id);
+    if (!id.ok) return id;
+    const content =
+      raw.content == null ? ok(null) : MessageContent.parse(raw.content);
+    if (!content.ok) return content;
+    if (raw.uploaded) {
+      return id.value
+        ? ok({ uploaded: raw.uploaded, id: id.value, content: content.value })
+        : err(invalidInput('id', 'Send an upload under its message’s id'));
+    }
+    return content.value === null
+      ? err(
+          invalidInput(
+            'content',
+            'Write something or attach a picture, a movie or a sound'
+          )
+        )
+      : ok({ uploaded: null, id: id.value, content: content.value });
   },
 };

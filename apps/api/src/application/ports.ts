@@ -18,12 +18,8 @@ import type {
 import type { Invite, InviteCode } from '../domain/invite.js';
 import type { LinkPreview } from '../domain/link-preview.js';
 import type { Url } from '../domain/link.js';
-import type {
-  MediaPart,
-  Message,
-  MessageId,
-  NewMessage,
-} from '../domain/message.js';
+import type { MediaPart } from '../domain/media.js';
+import type { Message, MessageId, NewMessage } from '../domain/message.js';
 import type { Page } from '../domain/page.js';
 import type { PasswordReset, ResetCode } from '../domain/password-reset.js';
 import type { Push, PushSubscription } from '../domain/push.js';

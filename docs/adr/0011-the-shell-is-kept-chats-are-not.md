@@ -52,6 +52,15 @@ and phones' networks still leave requests unanswered.
 - **The API changes in two steps.** A shell can be one version behind the
   server it talks to, so a field or argument the app uses is deprecated in one
   release and removed in a later one, never in the same.
+- **A device not opened for longer is further behind, once.** Its first visit
+  is answered by the shell it kept, however old, while the newest installs;
+  the next visit, or Restart to Update, runs the newest. If what that old
+  shell asks for is gone, that one visit fails, and says so. Removing the
+  fields ADRs 12 and 18 deprecated (December 2026) did this to two:
+  a shell from before 24 October 2026, 03:09 (CEST), which read `bits`, says
+  "Msgr couldn't open"; one from then until 28 October reads everything, but
+  every send says Not Sent., words too, since its one `sendMessage` names
+  input types that are gone.
 - A deploy reaches an open app the next time it's opened from scratch, or by
   Restart to Update; until then it runs the version it loaded.
 - Testing the shell needs a production build: the development server's

@@ -1,19 +1,22 @@
 import type { MessageRepository } from '../../application/ports.js';
 import { ChatId } from '../../domain/chat.js';
 import {
+  bodyOf,
   callBody,
-  MessageBody,
   MessageId,
   type Message,
   type MessageContent,
 } from '../../domain/message.js';
-import type { MovieSize } from '../../domain/movie.js';
-import type { PictureSize } from '../../domain/picture.js';
-import type { SoundLength } from '../../domain/sound.js';
 import { UserId } from '../../domain/user.js';
 import { Prisma, type PrismaClient } from './client.js';
+import {
+  mediaBytesFields,
+  mediaSizeFields,
+  toMediaBytes,
+  toMediaColumns,
+  toMediaSize,
+} from './media-columns.js';
 import { isUniqueViolation } from './unique-violation.js';
-import { mediaColumns } from './upload.repository.js';
 
 /** A kept message: its media's sizes, never their bytes (`findMedia`). */
 const messageFields = {
@@ -21,12 +24,7 @@ const messageFields = {
   chatId: true,
   senderId: true,
   content: true,
-  pictureWidth: true,
-  pictureHeight: true,
-  movieWidth: true,
-  movieHeight: true,
-  movieFrames: true,
-  soundFrames: true,
+  ...mediaSizeFields,
   callSeconds: true,
   callMissedBy: true,
   createdAt: true,
@@ -64,7 +62,6 @@ export function prismaMessageRepository(db: PrismaClient): MessageRepository {
               SELECT "createdAt", "id" FROM "Message"
               WHERE "id" = ${page.cursor} AND "chatId" = chat.id
             )`;
-      const offset = page.kind === 'newest' ? page.offset : 0;
       // Each chat's newest first, straight down its (chatId, createdAt, id, …)
       // index and no further than the page: a long history costs nothing.
       const rows = await db.$queryRaw<MessageRow[]>`
@@ -75,7 +72,7 @@ export function prismaMessageRepository(db: PrismaClient): MessageRepository {
           SELECT ${COLUMNS} FROM "Message"
           WHERE "chatId" = chat.id ${window}
           ORDER BY "createdAt" DESC, "id" DESC
-          LIMIT ${page.limit} OFFSET ${offset}
+          LIMIT ${page.limit}
         ) AS page
         ORDER BY page."chatId", page."createdAt", page."id"`;
       return rows.map(toMessage);
@@ -84,28 +81,19 @@ export function prismaMessageRepository(db: PrismaClient): MessageRepository {
     async findMedia(ids) {
       const rows = await db.message.findMany({
         where: { id: { in: [...ids] } },
-        select: { id: true, picture: true, movie: true, sound: true },
+        select: { id: true, ...mediaBytesFields },
       });
-      return rows.flatMap(({ id, picture, movie, sound }) => {
-        const [part, bytes] = picture
-          ? (['picture', picture] as const)
-          : movie
-          ? (['movie', movie] as const)
-          : sound
-          ? (['sound', sound] as const)
-          : [null, null];
-        return part
-          ? [{ messageId: MessageId(id), part, bytes: new Uint8Array(bytes) }]
-          : [];
+      return rows.flatMap(({ id, ...row }) => {
+        const media = toMediaBytes(row);
+        return media ? [{ messageId: MessageId(id), ...media }] : [];
       });
     },
 
     async append(message) {
-      const { id, chatId, senderId, createdAt, content } = message;
-      const { call } = message;
+      const { id, chatId, senderId, createdAt, content, media, call } = message;
       const body = {
         content,
-        ...mediaColumns(message),
+        ...toMediaColumns(media),
         ...(call && {
           callSeconds: call.seconds ?? 0,
           callMissedBy: [...call.missedBy],
@@ -156,34 +144,7 @@ function toMessage(row: MessageRow): Message {
       }),
     };
   }
-  const body = MessageBody.of(
-    row.content as MessageContent | null,
-    pictureOf(row),
-    movieOf(row),
-    soundOf(row)
-  );
-  if (!body.ok) {
-    throw new Error(`Message ${row.id} breaks its CHECK: ${body.error.reason}`);
-  }
-  return { ...sent, ...body.value, call: null };
+  const body = bodyOf(row.content as MessageContent | null, toMediaSize(row));
+  if (!body) throw new Error(`Message ${row.id} breaks its CHECK`);
+  return { ...sent, ...body, call: null };
 }
-
-// The CHECK keeps each part's size set exactly when its bytes are.
-
-const pictureOf = ({
-  pictureWidth: width,
-  pictureHeight: height,
-}: MessageRow): PictureSize | null =>
-  width === null || height === null ? null : { width, height };
-
-const movieOf = ({
-  movieWidth: width,
-  movieHeight: height,
-  movieFrames: frames,
-}: MessageRow): MovieSize | null =>
-  width === null || height === null || frames === null
-    ? null
-    : { width, height, frames };
-
-const soundOf = ({ soundFrames: frames }: MessageRow): SoundLength | null =>
-  frames === null ? null : { frames };

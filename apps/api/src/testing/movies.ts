@@ -1,17 +1,16 @@
-import {
-  byteLength,
-  encodeMovie,
-  frameOf,
-  setPixel,
-  toBase64,
-} from '@msgr/media';
-import { Movie } from '../domain/movie.js';
+import { byteLength, encodeMovie, frameOf, setPixel } from '@msgr/media';
+import type { MovieBytes } from '../domain/movie.js';
 
 /**
- * A movie as a browser sends it: `width`×`height`, `frames` long, each frame
+ * A movie as a browser makes it: `width`×`height`, `frames` long, each frame
  * inked at (frame + `ink`, 0), a dot walking right.
  */
-export function movieInput(width = 13, height = 7, frames = 3, ink = 0) {
+export function movieBytes(
+  width = 13,
+  height = 7,
+  frames = 3,
+  ink = 0
+): MovieBytes {
   const movie = {
     width,
     height,
@@ -21,12 +20,5 @@ export function movieInput(width = 13, height = 7, frames = 3, ink = 0) {
   for (let f = 0; f < frames; f++) {
     setPixel(frameOf(movie, f), f + ink, 0, true);
   }
-  return { width, height, frames, bits: toBase64(encodeMovie(movie)) };
-}
-
-/** The same movie, parsed as the server keeps it. */
-export function exampleMovie(...args: Parameters<typeof movieInput>) {
-  const parsed = Movie.parse(movieInput(...args));
-  if (!parsed.ok) throw new Error(parsed.error.reason);
-  return parsed.value;
+  return { width, height, frames, coded: encodeMovie(movie) };
 }

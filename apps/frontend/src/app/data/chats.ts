@@ -8,7 +8,7 @@ import {
   type Receiver,
 } from '../../lib/chat-list';
 import { gql } from '../../lib/__generated__';
-import type { GetChatMessagesQuery } from '../../lib/__generated__/graphql';
+import type { HistoryMessageFragment } from '../../lib/__generated__/graphql';
 import { HISTORY_PAGE } from '../../lib/history';
 import { withStored } from '../../lib/outbox';
 
@@ -19,61 +19,11 @@ import { withStored } from '../../lib/outbox';
  * and `recordRead`, the only writes.
  */
 
-/**
- * What the app keeps of a chat's call. The one place it's written, for every
- * operation that brings a chat: ringing and the badge read the cached list
- * only while each chat in it is whole, so one that brought less would
- * silence them.
- */
-gql(`
-  fragment CallOn on Call {
-    id
-    ringing
-    startedBy {
-      id
-      name
-    }
-    people {
-      id
-    }
-  }
-`);
-
 /** The viewer's chats, most recently active first, each with its newest message. */
 export const GET_CHATS = gql(`
   query GetChats {
     chats {
-      id
-      kind
-      title
-      unreadCount
-      call {
-        ...CallOn
-      }
-      counterpart {
-        id
-        name
-        avatar {
-          width
-          height
-          url
-        }
-      }
-      participants {
-        id
-        name
-      }
-      messages(limit: 1) {
-        id
-        content
-        movie {
-          frames
-        }
-        sound {
-          frames
-        }
-        createdAt
-      }
+      ...ChatRow
     }
   }
 `);
@@ -82,30 +32,10 @@ export const GET_CHATS = gql(`
 export const GET_CHAT_DATA = gql(`
   query GetChatData($chatId: ID!) {
     chat(id: $chatId) {
-      id
-      kind
-      title
-      call {
-        ...CallOn
-      }
-      counterpart {
-        id
-        name
-        avatar {
-          width
-          height
-          url
-        }
-      }
+      ...ChatHeading
       participants {
-        id
-        name
+        ...Face
         email
-        avatar {
-          width
-          height
-          url
-        }
       }
     }
   }
@@ -119,36 +49,7 @@ export const GET_CHAT_DATA = gql(`
 export const GET_CHAT_MESSAGES = gql(`
   query GetChatMessages($chatId: ID!, $before: ID, $limit: Int!) {
     messages(chatId: $chatId, limit: $limit, before: $before) {
-      id
-      content
-      picture {
-        width
-        height
-        url
-      }
-      movie {
-        width
-        height
-        frames
-        url
-      }
-      sound {
-        frames
-        url
-      }
-      call {
-        missed
-      }
-      sender {
-        id
-        name
-        avatar {
-          width
-          height
-          url
-        }
-      }
-      createdAt
+      ...HistoryMessage
     }
   }
 `);
@@ -157,7 +58,7 @@ export const GET_CHAT_MESSAGES = gql(`
  * The one way a message gets into the cache, whether the feed brought it or
  * the viewer just sent it: onto the chat list, counted unread unless
  * `receiver` is reading it, and into the chat's history, together, so the
- * two can't disagree. Hence sending selects all the feed does.
+ * two can't disagree. Both select a `ReceivedMessage` (fragments.ts).
  */
 export function recordMessage(
   cache: ApolloCache,
@@ -170,8 +71,7 @@ export function recordMessage(
       : existing
   );
   // The chat's history too, open or not, so it is current when opened.
-  const { chat, id, content, picture, movie, sound, call, createdAt, sender } =
-    message;
+  const { chat, ...shown } = message;
   cache.updateQuery(
     {
       query: GET_CHAT_MESSAGES,
@@ -180,19 +80,7 @@ export function recordMessage(
     (existing) =>
       existing && {
         // Sent and delivered both arrive here; whichever is second changes nothing.
-        messages: [
-          ...withMessage(existing.messages, {
-            __typename: 'Message' as const,
-            id,
-            content,
-            picture,
-            movie,
-            sound,
-            call,
-            createdAt,
-            sender,
-          }),
-        ],
+        messages: [...withMessage(existing.messages, shown)],
       }
   );
 }
@@ -206,7 +94,7 @@ export function recordMessage(
 export function recordStored(
   cache: ApolloCache,
   chatId: string,
-  stored: readonly GetChatMessagesQuery['messages'][number][]
+  stored: readonly HistoryMessageFragment[]
 ) {
   cache.updateQuery(
     {

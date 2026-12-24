@@ -1,7 +1,8 @@
+import { randomUUID } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { deflateRawSync } from 'node:zlib';
-import { byteLength, toBase64 } from '@msgr/media';
+import { byteLength, encodeMovie, type Frames } from '@msgr/media';
 import {
   expect,
   test,
@@ -178,18 +179,52 @@ export async function liveConnection(page: Page) {
   };
 }
 
-/**
- * A picture as `SendMessageInput.picture` takes it: 160×100, ink on its
- * left half and paper on its right, its rows raw-DEFLATEd as a browser
- * sends them.
- */
-export function halfInkPicture() {
+/** A picture or movie as a browser puts it: its size, and its raw bytes. */
+interface Put {
+  readonly part: 'picture' | 'movie';
+  readonly size: Readonly<Record<string, number>>;
+  readonly bytes: Uint8Array;
+}
+
+/** 160×100, ink on its left half and paper on its right. */
+export function halfInkPicture(): Put {
   const width = 160;
   const height = 100;
   const row = byteLength(width, 1);
   const bytes = new Uint8Array(row * height);
   for (let y = 0; y < height; y++) bytes.fill(0xff, y * row, y * row + row / 2);
-  return { width, height, bits: toBase64(deflateRawSync(bytes)) };
+  return {
+    part: 'picture',
+    size: { width, height },
+    bytes: deflateRawSync(bytes),
+  };
+}
+
+/** A movie as a browser puts it. */
+export const movieOf = (frames: Frames): Put => ({
+  part: 'movie',
+  size: { width: frames.width, height: frames.height, frames: frames.count },
+  bytes: encodeMovie(frames),
+});
+
+/** Sends a picture or movie as the app does: its bytes put first, then the message naming them. */
+export async function sendMedia(
+  request: APIRequestContext,
+  { part, size, bytes }: Put,
+  message: { readonly chatId: string; readonly content?: string }
+) {
+  const id = randomUUID();
+  const put = await request.put(`/media/${id}/${part}`, {
+    params: size,
+    headers: { 'content-type': 'application/octet-stream' },
+    data: Buffer.from(bytes),
+  });
+  if (put.status() !== 204) throw new Error(await put.text());
+  await graphql(
+    request,
+    'mutation ($input: SendMessageInput!) { sendMessage(input: $input) { id } }',
+    { input: { id, ...message, uploaded: part.toUpperCase() } }
+  );
 }
 
 const fixture = (name: string) =>

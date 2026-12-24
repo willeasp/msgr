@@ -1,12 +1,13 @@
+import { randomUUID } from 'node:crypto';
 import { graphql, parse, subscribe, type ExecutionResult } from 'graphql';
 import { describe, expect, it, vi } from 'vitest';
 import type { Dependencies } from '../application/ports.js';
 import { GiphyMedia, type Gif } from '../domain/gif.js';
 import type { Url } from '../domain/link.js';
-import { callBody } from '../domain/message.js';
 import type { Email, User } from '../domain/user.js';
 import {
   createTestApp,
+  expectOk,
   fakeBrowser,
   fakeGiphy,
   fakeHash,
@@ -15,11 +16,15 @@ import {
   nextEvent,
   TEST_PUSH_KEY,
 } from '../testing/harness.js';
+import { newNote } from '../testing/messages.js';
 import { createContext } from './context.js';
-import { toBase64 } from '@msgr/media';
-import { exampleMovie, movieInput } from '../testing/movies.js';
-import { soundInput } from '../testing/sounds.js';
-import { examplePicture, pictureInput } from '../testing/pictures.js';
+import { pictureInput } from '../testing/pictures.js';
+import {
+  movieUpload,
+  pictureUpload,
+  soundUpload,
+  type Put,
+} from '../testing/uploads.js';
 import { schema } from './server.js';
 
 type TestApp = ReturnType<typeof createTestApp>;
@@ -369,7 +374,7 @@ describe('profiles', () => {
   const update = `mutation ($name: String!, $avatar: PictureInput) {
     updateProfile(input: { name: $name, avatar: $avatar }) {
       name
-      avatar { width height bits }
+      avatar { width height url }
     }
   }`;
 
@@ -385,7 +390,7 @@ describe('profiles', () => {
     expect(saved.data).toEqual({
       updateProfile: {
         name: 'Countess',
-        avatar: { width: 64, height: 64, bits: expect.any(String) },
+        avatar: { width: 64, height: 64, url: expect.any(String) },
       },
     });
     const removed = await execute(app, update, {
@@ -613,12 +618,31 @@ describe('messages', () => {
     sendMessage(input: { chatId: $chatId, content: $content }) { content }
   }`;
 
-  const sendPicture = `mutation ($chatId: ID!, $content: String, $picture: PictureInput) {
-    sendMessage(input: { chatId: $chatId, content: $content, picture: $picture }) {
-      content
-      picture { width height bits }
-    }
-  }`;
+  /** Puts a picture, movie or sound, then sends the message that names it. */
+  const sendPut = async (
+    app: TestApp,
+    sender: User,
+    { raw, bytes }: Put,
+    variables: { chatId: string; content?: string }
+  ) => {
+    const id = randomUUID();
+    expectOk(await app.services().messages.upload(sender, id, raw, bytes));
+    const result = await execute(
+      app,
+      `mutation ($input: SendMessageInput!) {
+        sendMessage(input: $input) { id content ${PARTS} }
+      }`,
+      {
+        as: sender,
+        variables: {
+          input: { id, ...variables, uploaded: raw.part.toUpperCase() },
+        },
+      }
+    );
+    return { id, result };
+  };
+  const PARTS =
+    'picture { width height url } movie { width height frames url } sound { frames url }';
 
   it('sends under an id the sender chose, and sending it again returns it, stored once', async () => {
     const { app, ada, team } = await world();
@@ -647,50 +671,48 @@ describe('messages', () => {
     expect(malformed.errors?.[0]?.extensions['field']).toBe('id');
   });
 
-  it('sends a picture, alone or with text, and reads it back', async () => {
+  it('sends a picture, a movie or a sound put ahead of it, alone or with text, and reads it back', async () => {
     const { app, ada, team } = await world();
-    const picture = pictureInput(13, 7);
-    const kept = {
-      width: 13,
-      height: 7,
-      bits: toBase64(examplePicture(13, 7).deflated),
-    };
+    const none = { picture: null, movie: null, sound: null };
+    const expected: object[] = [];
 
-    const alone = await execute(app, sendPicture, {
-      as: ada,
-      variables: { chatId: team.id, picture },
-    });
-    const captioned = await execute(app, sendPicture, {
-      as: ada,
-      variables: { chatId: team.id, content: 'look', picture },
-    });
+    for (const [put, size] of [
+      [pictureUpload(13, 7), { width: 13, height: 7 }],
+      [movieUpload(13, 7, 5), { width: 13, height: 7, frames: 5 }],
+      [soundUpload(0.5), { frames: 26 }],
+    ] as const) {
+      const { part } = put.raw;
+      for (const content of [undefined, 'look']) {
+        const { id, result } = await sendPut(app, ada, put, {
+          chatId: team.id,
+          content,
+        });
+        const message = {
+          id,
+          content: content ?? null,
+          ...none,
+          [part]: { ...size, url: `/media/${id}/${part}` },
+        };
+        expect(result.data).toEqual({ sendMessage: message });
+        expected.push(message);
+      }
+    }
+
     const read = await execute(
       app,
-      'query ($id: ID!) { messages(chatId: $id) { content picture { width height bits } } }',
+      `query ($id: ID!) { messages(chatId: $id) { id content ${PARTS} } }`,
       { as: ada, variables: { id: team.id } }
     );
-
-    expect(alone.data).toEqual({
-      sendMessage: { content: null, picture: kept },
-    });
-    expect(captioned.data).toEqual({
-      sendMessage: { content: 'look', picture: kept },
-    });
-    expect(read.data).toEqual({
-      messages: [
-        { content: null, picture: kept },
-        { content: 'look', picture: kept },
-      ],
-    });
+    expect(read.data).toEqual({ messages: expected });
   });
 
-  it('gives media an address of its own, and fetches bytes only when asked', async () => {
+  it('gives media an address of its own, and never fetches its bytes to say so', async () => {
     const { app, ada, team } = await world();
     const findMedia = vi.spyOn(app.deps.repositories.messages, 'findMedia');
     for (const content of ['one', 'two']) {
-      await execute(app, sendPicture, {
-        as: ada,
-        variables: { chatId: team.id, content, picture: pictureInput(13, 7) },
+      await sendPut(app, ada, pictureUpload(13, 7), {
+        chatId: team.id,
+        content,
       });
     }
     findMedia.mockClear();
@@ -708,14 +730,6 @@ describe('messages', () => {
       })),
     });
     expect(findMedia).not.toHaveBeenCalled();
-
-    // The deprecated bits still come, every message's in one batch.
-    await execute(
-      app,
-      'query ($id: ID!) { messages(chatId: $id) { picture { bits } } }',
-      { as: ada, variables: { id: team.id } }
-    );
-    expect(findMedia).toHaveBeenCalledTimes(1);
   });
 
   it('gives an avatar an address that changes with it', async () => {
@@ -796,141 +810,21 @@ describe('messages', () => {
     }
   });
 
-  it('rejects a bad picture, or a message with nothing in it, as bad input', async () => {
+  it('rejects a message with nothing in it, or naming what was never put, as bad input', async () => {
     const { app, ada, team } = await world();
 
-    for (const [variables, field] of [
-      [{ picture: { ...pictureInput(), width: 0 } }, 'picture'],
-      [{ picture: pictureInput(8, 1, 5) }, 'picture'],
+    for (const [input, field] of [
       [{}, 'content'],
+      [{ uploaded: 'PICTURE' }, 'id'],
+      [{ id: randomUUID(), uploaded: 'PICTURE' }, 'uploaded'],
     ] as const) {
-      const result = await execute(app, sendPicture, {
-        as: ada,
-        variables: { chatId: team.id, ...variables },
-      });
+      const result = await execute(
+        app,
+        'mutation ($input: SendMessageInput!) { sendMessage(input: $input) { id } }',
+        { as: ada, variables: { input: { chatId: team.id, ...input } } }
+      );
       expect(codeOf(result)).toBe('BAD_USER_INPUT');
       expect(result.errors?.[0]?.extensions['field']).toBe(field);
-    }
-  });
-
-  const sendMovie = `mutation ($chatId: ID!, $content: String, $picture: PictureInput, $movie: MovieInput) {
-    sendMessage(input: { chatId: $chatId, content: $content, picture: $picture, movie: $movie }) {
-      content
-      picture { width }
-      movie { width height frames bits }
-    }
-  }`;
-
-  it('sends a movie, alone or with text, and reads it back', async () => {
-    const { app, ada, team } = await world();
-    const movie = movieInput(13, 7, 5);
-    const kept = {
-      width: 13,
-      height: 7,
-      frames: 5,
-      bits: toBase64(exampleMovie(13, 7, 5).coded),
-    };
-
-    const alone = await execute(app, sendMovie, {
-      as: ada,
-      variables: { chatId: team.id, movie },
-    });
-    const captioned = await execute(app, sendMovie, {
-      as: ada,
-      variables: { chatId: team.id, content: 'look', movie },
-    });
-    const read = await execute(
-      app,
-      'query ($id: ID!) { messages(chatId: $id) { content picture { width } movie { width height frames bits } } }',
-      { as: ada, variables: { id: team.id } }
-    );
-
-    expect(alone.data).toEqual({
-      sendMessage: { content: null, picture: null, movie: kept },
-    });
-    expect(captioned.data).toEqual({
-      sendMessage: { content: 'look', picture: null, movie: kept },
-    });
-    expect(read.data).toEqual({
-      messages: [
-        { content: null, picture: null, movie: kept },
-        { content: 'look', picture: null, movie: kept },
-      ],
-    });
-  });
-
-  it('rejects a bad movie, or a movie with a picture, as bad input', async () => {
-    const { app, ada, team } = await world();
-
-    for (const variables of [
-      { movie: { ...movieInput(), frames: 0 } },
-      { movie: movieInput(8, 1, 2, 8) },
-      { picture: pictureInput(), movie: movieInput() },
-    ]) {
-      const result = await execute(app, sendMovie, {
-        as: ada,
-        variables: { chatId: team.id, ...variables },
-      });
-      expect(codeOf(result)).toBe('BAD_USER_INPUT');
-      expect(result.errors?.[0]?.extensions['field']).toBe('movie');
-    }
-  });
-
-  const sendSound = `mutation ($chatId: ID!, $content: String, $movie: MovieInput, $sound: SoundInput) {
-    sendMessage(input: { chatId: $chatId, content: $content, movie: $movie, sound: $sound }) {
-      content
-      movie { frames }
-      sound { frames bits }
-    }
-  }`;
-
-  it('sends a sound, alone or with text, and reads it back', async () => {
-    const { app, ada, team } = await world();
-    const sound = soundInput(2);
-    const kept = { frames: sound.frames, bits: sound.bits };
-
-    const alone = await execute(app, sendSound, {
-      as: ada,
-      variables: { chatId: team.id, sound },
-    });
-    const captioned = await execute(app, sendSound, {
-      as: ada,
-      variables: { chatId: team.id, content: 'listen', sound },
-    });
-    const read = await execute(
-      app,
-      'query ($id: ID!) { messages(chatId: $id) { content movie { frames } sound { frames bits } } }',
-      { as: ada, variables: { id: team.id } }
-    );
-
-    expect(alone.data).toEqual({
-      sendMessage: { content: null, movie: null, sound: kept },
-    });
-    expect(captioned.data).toEqual({
-      sendMessage: { content: 'listen', movie: null, sound: kept },
-    });
-    expect(read.data).toEqual({
-      messages: [
-        { content: null, movie: null, sound: kept },
-        { content: 'listen', movie: null, sound: kept },
-      ],
-    });
-  });
-
-  it('rejects a bad sound, or a sound with a movie, as bad input', async () => {
-    const { app, ada, team } = await world();
-
-    for (const variables of [
-      { sound: { ...soundInput(), frames: 1 } },
-      { sound: soundInput(1, 0) },
-      { movie: movieInput(), sound: soundInput() },
-    ]) {
-      const result = await execute(app, sendSound, {
-        as: ada,
-        variables: { chatId: team.id, ...variables },
-      });
-      expect(codeOf(result)).toBe('BAD_USER_INPUT');
-      expect(result.errors?.[0]?.extensions['field']).toBe('sound');
     }
   });
 
@@ -1302,12 +1196,15 @@ describe('calls', () => {
   it('leave a note in the history, in words for whoever knows nothing of calls', async () => {
     const { app, ada, grace, direct } = await world();
     for (const seconds of [null, 725]) {
-      await app.deps.repositories.messages.append({
-        ...callBody({ seconds, missedBy: seconds ? [] : [grace.id] }),
-        chatId: direct.id,
-        senderId: ada.id,
-        createdAt: app.deps.clock(),
-      });
+      await app.deps.repositories.messages.append(
+        newNote({
+          chat: direct,
+          sender: ada,
+          seconds,
+          missedBy: seconds ? [] : [grace.id],
+          at: app.deps.clock().toISOString(),
+        })
+      );
     }
     const { data } = await execute(
       app,
