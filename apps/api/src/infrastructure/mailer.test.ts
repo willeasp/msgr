@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import type { Email } from '../domain/user.js';
-import { createResendMailer } from './mailer.js';
+import { consoleMailer, createResendMailer } from './mailer.js';
 
 const ADA = 'ada@example.com' as Email;
 const MAIL = { subject: 'Hello', text: 'There' };
@@ -54,11 +54,40 @@ describe('createResendMailer', () => {
     expect(failure).not.toContain('re_secret');
   });
 
+  it('answers that an address was wrong, which is whoever typed it’s to put right', async () => {
+    const message =
+      'Invalid `to` field. The email address needs to follow the `email@example.com` or `Name <email@example.com>` format.';
+    const { mailer } = mailerAnswering(async () =>
+      Response.json(
+        { statusCode: 422, name: 'validation_error', message },
+        { status: 422 }
+      )
+    );
+
+    expect(await mailer.send(ADA, MAIL)).toMatchObject({
+      ok: false,
+      error: { type: 'InvalidInput', field: 'email' },
+    });
+  });
+
   it('fails when Resend cannot be reached', async () => {
     const { mailer } = mailerAnswering(async () => {
       throw new TypeError('fetch failed');
     });
 
     await expect(mailer.send(ADA, MAIL)).rejects.toThrow('fetch failed');
+  });
+});
+
+describe('consoleMailer', () => {
+  it('prints the mail past the console, whose words are sent to Grafana', async () => {
+    const print = vi.spyOn(process.stdout, 'write').mockReturnValue(true);
+    const log = vi.spyOn(console, 'log').mockReturnValue(undefined);
+
+    await consoleMailer.send(ADA, MAIL);
+
+    expect(print).toHaveBeenCalledWith(expect.stringContaining('There'));
+    expect(log).not.toHaveBeenCalled();
+    vi.restoreAllMocks();
   });
 });

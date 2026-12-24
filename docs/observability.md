@@ -5,7 +5,7 @@ The server can send its metrics, traces and logs to [Grafana Cloud](https://graf
 ## Set it up
 
 1. **Account.** Sign up at [grafana.com](https://grafana.com/auth/sign-up/create-user), without a card, and pick a region in the EU, near Render's Frankfurt.
-2. **Send to it.** In the Grafana Cloud portal, find your stack's **OpenTelemetry** card, choose **Configure** and generate a token. It shows some environment variables. Copy two of them to the service in Render, under Environment:
+2. **Send to it.** This is done in the Grafana Cloud portal, at grafana.com under **My Account**, not in your own Grafana at `<you>.grafana.net`. Open your stack there, find its **OpenTelemetry** card, choose **Configure** and generate a token. It then shows some environment variables. Copy two of them to the service in Render, under Environment:
 
    - `OTEL_EXPORTER_OTLP_ENDPOINT`, such as `https://otlp-gateway-prod-eu-west-2.grafana.net/otlp`
    - `OTEL_EXPORTER_OTLP_HEADERS`, such as `Authorization=Basic%20…`

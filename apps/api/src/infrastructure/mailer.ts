@@ -1,4 +1,6 @@
 import type { Mailer } from '../application/ports.js';
+import { invalidInput } from '../domain/errors.js';
+import { err, ok } from '../domain/result.js';
 
 export interface ResendOptions {
   /** RESEND_API_KEY. Never logged. */
@@ -36,16 +38,27 @@ export function createResendMailer({
       });
       if (!response.ok) {
         const reason = (await response.text()).slice(0, 500);
+        // Its rules for an address are stricter than `Email`'s: `ada@example`.
+        if (response.status === 422 && reason.includes('`to`')) {
+          return err(invalidInput('email', 'Must be a valid email address'));
+        }
         throw new Error(`Resend answered ${response.status}: ${reason}`);
       }
       await response.body?.cancel();
+      return ok('sent');
     },
   };
 }
 
-/** Development's: prints what it would send, so signing in needs no mail service. */
+/**
+ * Development's: prints what it would send, so signing in needs no mail
+ * service. Not by `console`, whose words are sent to Grafana when it's on.
+ */
 export const consoleMailer: Mailer = {
   async send(to, { subject, text }) {
-    console.log(`✉️  To ${to}: ${subject}\n\n${text.replace(/^/gm, '   ')}`);
+    process.stdout.write(
+      `✉️  To ${to}: ${subject}\n\n${text.replace(/^/gm, '   ')}\n`
+    );
+    return ok('sent');
   },
 };

@@ -5,8 +5,13 @@ import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { WebSocket } from 'ws';
 import type { Call } from '../domain/call.js';
 import type { User } from '../domain/user.js';
-import { tracedRepositories } from '../infrastructure/traced.js';
-import { APP_ORIGIN, createTestApp, testConfig } from '../testing/harness.js';
+import { traced, tracedRepositories } from '../infrastructure/traced.js';
+import {
+  APP_ORIGIN,
+  createTestApp,
+  recordingMailer,
+  testConfig,
+} from '../testing/harness.js';
 import { recordTelemetry } from '../testing/telemetry.js';
 import { startServer, type Server } from './server.js';
 
@@ -14,6 +19,7 @@ describe('what the server measures', () => {
   // Before the server, which measures from the moment it starts.
   const telemetry = recordTelemetry();
   const app = createTestApp();
+  const { mailer, sent } = recordingMailer();
   let server: Server;
   let ada: User;
   let cookie: string;
@@ -26,6 +32,8 @@ describe('what the server measures', () => {
       headers: { 'content-type': 'application/json', cookie },
       body: typeof body === 'string' ? body : JSON.stringify(body),
     });
+  const dataOf = async (response: Response) =>
+    ((await response.json()) as { data: Record<string, unknown> }).data;
   const operations = () => telemetry.metric('msgr.operations');
   /** The last span to end that isn't part of another: a request's. */
   const lastRequest = () =>
@@ -43,6 +51,7 @@ describe('what the server measures', () => {
     server = await startServer(
       {
         ...app.deps,
+        mailer: traced('mail', mailer),
         repositories: tracedRepositories({
           ...repositories,
           users: {
@@ -127,18 +136,18 @@ describe('what the server measures', () => {
       .mockImplementation(() => undefined);
     await post({
       query:
-        'mutation { login(email: "a@b.c", password: "hunter2") { user { id } } }',
+        'mutation { signIn(input: { requestId: "hunter2", code: "hunter2" }) { user { id } } }',
     });
     await post({ query: '{ nothingLikeThis }' });
     // An argument GraphQL can't take: its error quotes all of it.
     await post({
       query: `mutation ($name: String = "x") {
-        signUp(input: { inviteCode: "hunter2", name: $name, email: "a@b.c", password: "hunter2" }) { user { id } }
+        join(input: { inviteCode: "hunter2", name: $name, requestId: "hunter2", code: "hunter2" }) { user { id } }
       }`,
       variables: { name: null },
     });
     // Not JSON: the client's own doing, so nothing to log.
-    expect((await post('{"password": hunter2')).status).toBe(400);
+    expect((await post('{"code": hunter2')).status).toBe(400);
     expect(logged).not.toHaveBeenCalled();
     await post({ query: '{ channels { name } }' });
     expect(logged).toHaveBeenCalledOnce();
@@ -149,8 +158,8 @@ describe('what the server measures', () => {
       .filter(({ outcome }) => outcome !== 'ok');
     expect(failed).toEqual(
       expect.arrayContaining([
-        { operation: 'mutation login', outcome: 'UNAUTHENTICATED' },
-        { operation: 'mutation signUp', outcome: 'BAD_USER_INPUT' },
+        { operation: 'mutation signIn', outcome: 'BAD_USER_INPUT' },
+        { operation: 'mutation join', outcome: 'BAD_USER_INPUT' },
         { operation: 'invalid', outcome: 'GRAPHQL_VALIDATION_FAILED' },
         { operation: 'query channels', outcome: 'INTERNAL_SERVER_ERROR' },
       ])
@@ -166,6 +175,39 @@ describe('what the server measures', () => {
       'query channels',
     ]);
     expect(await telemetry.everything()).not.toContain('hunter2');
+  });
+
+  it('never says a code, whose it is or what it was asked for by', async () => {
+    const asked = await post({
+      query: 'mutation { sendCode(input: { email: "ada@example.com" }) }',
+    });
+    const requestId = (await dataOf(asked))['sendCode'];
+    const mail = await vi.waitFor(() => {
+      expect(sent).toHaveLength(1);
+      return sent[0]?.text ?? '';
+    });
+    const code = /^\d{8}$/m.exec(mail)?.[0] ?? '';
+    const answered = await post({
+      query:
+        'mutation ($input: SignInInput!) { signIn(input: $input) { user { id } } }',
+      variables: { input: { requestId, code } },
+    });
+    expect(await dataOf(answered)).toEqual({
+      signIn: { user: { id: ada.id } },
+    });
+
+    const mails = (await telemetry.metric('msgr.port.duration')).filter(
+      ({ attributes }) => attributes['port'] === 'mail'
+    );
+    expect(mails.map(({ attributes }) => attributes)).toEqual([
+      { port: 'mail', operation: 'send' },
+    ]);
+    const everything = await telemetry.everything();
+    // By itself: some measured second holds any eight digits.
+    expect(everything).not.toMatch(new RegExp(`\\b${code}\\b`));
+    for (const secret of [requestId, 'ada@example.com', ada.id]) {
+      expect(everything).not.toContain(secret);
+    }
   });
 
   it('times an answer from when it was asked for, waking the database included', async () => {

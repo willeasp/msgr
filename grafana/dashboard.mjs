@@ -23,6 +23,7 @@ const AQUA = '#00a888';
 const YELLOW = '#d28e05';
 const MAGENTA = '#e24d8b';
 const GREEN = '#0aac23';
+const VIOLET = '#9887ef';
 const WARNING = '#fbb315';
 const CRITICAL = '#dc3c3d';
 
@@ -43,6 +44,7 @@ const WAITED_FOR = [
   ['Linked sites', 'links', YELLOW],
   ['Password hashing', 'passwords', MAGENTA],
   ['Storage report', 'storage', GREEN],
+  ['Mail', 'mail', VIOLET],
 ];
 
 const steps = (...pairs) => ({

@@ -1,5 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
+import { invalidInput } from '../domain/errors.js';
 import { newInvite, type InviteCode } from '../domain/invite.js';
+import { err } from '../domain/result.js';
 import type { DisplayName, Email } from '../domain/user.js';
 import {
   createTestApp,
@@ -141,6 +143,18 @@ describe('emailing an invite', () => {
       error: { type: 'InvalidInput', field: 'email' },
     });
     expect(log).toHaveBeenCalledWith(expect.any(String), down);
+    log.mockRestore();
+  });
+
+  it('says so when no mail can go to the address, and logs nothing: it’s their mistake', async () => {
+    const log = vi.spyOn(console, 'error').mockReturnValue(undefined);
+    const refused = err(invalidInput('email', 'No such place'));
+    const { send } = await adaInvites({
+      mailer: { send: async () => refused },
+    });
+
+    expect(await send('grace@example')).toEqual(refused);
+    expect(log).not.toHaveBeenCalled();
     log.mockRestore();
   });
 });

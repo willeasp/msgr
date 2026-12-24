@@ -164,7 +164,8 @@ export function createAuthService(deps: Dependencies, loaders: Loaders) {
       // Kept even for nobody, or trying a code would be quicker for them.
       await repositories.emailCodes.save(request, now);
       if (wanted) {
-        // After the answer: taking longer would tell there's someone to write to.
+        // After the answer: taking longer would tell there's someone to write
+        // to. So nobody hears it either if no mail can go to their address.
         setImmediate(() =>
           mailer
             .send(request.email, codeMail(request.code))

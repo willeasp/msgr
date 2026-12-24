@@ -4,7 +4,9 @@ import type { Clock } from './ports.js';
 import { UserId, type Email } from '../domain/user.js';
 import { createMemoryThrottle } from '../infrastructure/throttle.js';
 import { createJwtTokenService } from '../infrastructure/token-service.js';
+import { invalidInput } from '../domain/errors.js';
 import { newInvite, type InviteCode } from '../domain/invite.js';
+import { err } from '../domain/result.js';
 import {
   createTestApp,
   expectOk,
@@ -99,7 +101,7 @@ describe('signing in with a code', () => {
   });
 
   it('takes no longer when there is someone to write to', async () => {
-    const never = new Promise<void>(() => undefined);
+    const never = new Promise<never>(() => undefined);
     const { fixtures, auth } = mailedApp({ mailer: { send: () => never } });
     await fixtures.user({ name: 'Ada' });
 
@@ -119,6 +121,20 @@ describe('signing in with a code', () => {
     await vi.waitFor(() =>
       expect(log).toHaveBeenCalledWith('Emailing a code failed', down)
     );
+    log.mockRestore();
+  });
+
+  it('logs nothing of an address that no mail can go to: it’s their mistake', async () => {
+    const log = vi.spyOn(console, 'error').mockReturnValue(undefined);
+    const send = vi.fn(async () => err(invalidInput('email', 'No such place')));
+    const { fixtures, auth } = mailedApp({ mailer: { send } });
+    await fixtures.user({ name: 'Ada' });
+
+    expectOk(await auth().sendCode({ email: 'ada@example.com' }));
+
+    await afterAnswers();
+    expect(send).toHaveBeenCalledOnce();
+    expect(log).not.toHaveBeenCalled();
     log.mockRestore();
   });
 

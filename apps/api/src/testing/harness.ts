@@ -154,7 +154,10 @@ export const codeFor = (requestId: string) => requestId.slice(-8);
 export function recordingMailer() {
   const sent: (Mail & { to: Email })[] = [];
   const mailer: Mailer = {
-    send: async (to, mail) => void sent.push({ to, ...mail }),
+    send: async (to, mail) => {
+      sent.push({ to, ...mail });
+      return ok('sent');
+    },
   };
   return { mailer, sent };
 }
