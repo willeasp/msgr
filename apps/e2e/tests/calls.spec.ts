@@ -67,6 +67,13 @@ async function ready(caller: Page, other: Page, name: string) {
   await chatsWindow(caller).getByRole('link', { name }).click();
 }
 
+/** Something that waits until it's let go. */
+function held() {
+  let letGo = () => undefined as void;
+  const wait = new Promise<void>((resolve) => (letGo = resolve));
+  return { wait, letGo };
+}
+
 const incoming = (page: Page) =>
   page.getByRole('alert').filter({ hasText: 'is calling' });
 
@@ -232,6 +239,49 @@ test('a call declined, and one given up on, are missed', async ({
   await expect(row).toContainText(/(^|\D)1 unread/);
   await row.click();
   await expect(max.getByRole('log').getByText('Missed call')).toHaveCount(2);
+});
+
+test('hung up before it had gone through, and joined again, the call goes on', async ({
+  page,
+  browser,
+  playwright,
+}) => {
+  const eve = await someoneNew({ browser, playwright }, page, 'Eve');
+  // The first call reaches the server, but its answer is slower than
+  // everything they do meanwhile, and so is the second's line.
+  const [answer, line] = [held(), held()];
+  await page.route('**/graphql', async (route) => {
+    const body = route.request().postDataJSON() as {
+      operationName?: string;
+    } | null;
+    if (body?.operationName !== 'StartCall') return route.fallback();
+    const response = await route.fetch();
+    await answer.wait;
+    await route.fulfill({ response });
+  });
+  await page.routeWebSocket(/\/calls\//, async (socket) => {
+    await line.wait;
+    socket.connectToServer();
+  });
+  await ready(page, eve, 'Eve');
+  await calls(page);
+  await expect(incoming(eve)).toBeVisible();
+  await page.getByRole('button', { name: 'Hang Up' }).click();
+  await page.getByRole('button', { name: 'Join' }).click();
+  await expect(call(page, 'Eve')).toBeVisible();
+
+  const answered = page.waitForResponse(
+    (response) =>
+      response.request().postDataJSON()?.operationName === 'StartCall'
+  );
+  answer.letGo();
+  await answered;
+  // Time enough for the page to hang up the call it had left, if it would.
+  await page.waitForTimeout(500);
+  line.letGo();
+  await eve.getByRole('button', { name: 'Answer' }).click();
+  await Promise.all([sees(page, 'Eve'), sees(eve, 'Frank Moss')]);
+  await page.getByRole('button', { name: 'Hang Up' }).click();
 });
 
 test('a channel’s call rings for nobody, and anyone in it joins', async ({
