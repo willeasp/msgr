@@ -50,6 +50,8 @@ const PATH = '/graphql';
 const COOKIE = 'token';
 /** Subscriptions one socket may hold; the app holds 5. */
 export const MAX_SUBSCRIPTIONS = 20;
+/** What a socket may leave unread: thousands of events, which are small. */
+const MAX_UNREAD_BYTES = 1024 * 1024;
 /** Messages of the socket's protocol that a client may not send. */
 const SERVERS_OWN = new Set([
   MessageType.ConnectionAck,
@@ -210,7 +212,11 @@ export async function startServer(
     // graphql-ws would log each as ours, and one that left may be owed many.
     const send = socket.send.bind(socket);
     Object.assign(socket, {
-      send: (data: string, sent: () => void) => send(data, () => sent()),
+      send: (data: string, sent: () => void) => {
+        // Nor is one that never reads them kept: they'd fill our memory.
+        if (socket.bufferedAmount > MAX_UNREAD_BYTES) socket.terminate();
+        send(data, () => sent());
+      },
     });
     // A frame that isn't one is the client's mistake, for which `ws` has closed
     // the socket already; graphql-ws logs that too, so we listen in its place.

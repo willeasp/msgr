@@ -1016,22 +1016,24 @@ describe('what a client gets wrong is answered, and never logged:', () => {
     expect(code).toBe(1009);
   });
 
-  it('leaving before hearing the answers, more than the network holds', async () => {
+  it('never reading the answers, which would fill the memory: it’s let go', async () => {
     const rude = await socket();
+    rude.on('error', () => undefined);
     rude.send('{"type":"connection_init"}');
     await once(rude, 'message');
+    const gone = once(rude, 'close');
     rude.pause();
-    // Each is quoted in the answer.
-    const query = `{ "${'x'.repeat(30_000)}" }`;
-    for (let id = 0; id < 600; id += 1) {
-      rude.send(
-        JSON.stringify({ type: 'subscribe', id: `${id}`, payload: { query } })
-      );
+    // Each comes back whole, until the network holds no more.
+    const ping = JSON.stringify({
+      type: 'ping',
+      payload: { said: 'x'.repeat(30_000) },
+    });
+    while (rude.readyState === WebSocket.OPEN) {
+      await new Promise((written) => rude.send(ping, written));
     }
-    await vi.waitFor(() => expect(rude.bufferedAmount).toBe(0), 5_000);
-    rude.terminate();
-    // For the server to see it go, and find what it couldn't send.
-    await new Promise((wait) => setTimeout(wait, 200));
+    rude.resume();
+    const [code] = await gone;
+    expect(code).toBe(1006); // Cut off, without a goodbye.
   });
 });
 
