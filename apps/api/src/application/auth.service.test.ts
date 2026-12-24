@@ -41,7 +41,7 @@ function mailedApp(overrides: Parameters<typeof createTestApp>[0] = {}) {
       const requestId = expectOk(await auth().sendCode({ email, joining }));
       await afterAnswers();
       expect(mail.sent.length).toBe(before + 1);
-      const code = /^\d{8}$/m.exec(mail.sent.at(-1)?.text ?? '')?.[0] ?? '';
+      const code = /^\d+$/m.exec(mail.sent.at(-1)?.text ?? '')?.[0] ?? '';
       return { requestId, code };
     },
   };
@@ -54,6 +54,8 @@ const WRONG = {
   ok: false,
   error: { type: 'InvalidInput', field: 'code' },
 };
+
+const TOO_MANY = { ok: false, error: { type: 'TooManyAttempts' } };
 
 describe('signing in with a code', () => {
   it('signs in whoever reads the email', async () => {
@@ -87,10 +89,8 @@ describe('signing in with a code', () => {
     );
 
     expect(unknown).toHaveLength(known.requestId.length);
-    expect(
-      await auth().signIn({ requestId: unknown, code: '99999999' })
-    ).toEqual(
-      await auth().signIn({ requestId: known.requestId, code: '99999999' })
+    expect(await auth().signIn({ requestId: unknown, code: '999999' })).toEqual(
+      await auth().signIn({ requestId: known.requestId, code: '999999' })
     );
     await afterAnswers();
     expect(sent).toHaveLength(1);
@@ -142,7 +142,7 @@ describe('signing in with a code', () => {
     const answer = await codeFor('ada@example.com');
 
     for (let i = 0; i < 5; i++) {
-      await auth().signIn({ ...answer, code: '99999999' });
+      await auth().signIn({ ...answer, code: '999999' });
     }
 
     expect(await auth().signIn(answer)).toMatchObject(WRONG);
@@ -158,6 +158,20 @@ describe('signing in with a code', () => {
     expectOk(await auth().signIn(answer));
   });
 
+  it('sends no more once an email has had its tries, whether or not it has an account', async () => {
+    const { fixtures, auth } = mailedApp({
+      // As after a restart, over and over.
+      mailThrottle: { attempt: () => true },
+    });
+    await fixtures.user({ name: 'Ada' });
+
+    for (const email of ['ada@example.com', 'nobody@example.com']) {
+      for (let i = 0; i < 6; i++) expectOk(await auth().sendCode({ email }));
+
+      expect(await auth().sendCode({ email })).toEqual(TOO_MANY);
+    }
+  });
+
   it('sends an email only so many, whoever asks and whether or not it has an account', async () => {
     const { fixtures, auth, sent } = mailedApp({
       mailThrottle: createMemoryThrottle({
@@ -171,10 +185,7 @@ describe('signing in with a code', () => {
     for (const email of ['ada@example.com', 'nobody@example.com']) {
       expectOk(await auth().sendCode({ email }));
       expectOk(await auth().sendCode({ email }));
-      expect(await auth().sendCode({ email })).toEqual({
-        ok: false,
-        error: { type: 'TooManyAttempts' },
-      });
+      expect(await auth().sendCode({ email })).toEqual(TOO_MANY);
     }
     await vi.waitFor(() => expect(sent).toHaveLength(2));
   });
@@ -365,7 +376,7 @@ describe('joining with a code', () => {
   it('makes no account without the right code', async () => {
     const { deps, join } = await invited();
 
-    expect(await join('grace@example.com', { code: '99999999' })).toMatchObject(
+    expect(await join('grace@example.com', { code: '999999' })).toMatchObject(
       WRONG
     );
     expect(
@@ -396,10 +407,7 @@ describe('joining with a code', () => {
 
     for (let n = 0; n < 6; n++) expectOk(await ask(n));
 
-    expect(await ask(6)).toEqual({
-      ok: false,
-      error: { type: 'TooManyAttempts' },
-    });
+    expect(await ask(6)).toEqual(TOO_MANY);
   });
 
   it('signs nobody in who has not joined', async () => {
@@ -479,7 +487,7 @@ describe('login throttling', () => {
         email: ' ADA@example.com',
         password: 'correct horse',
       })
-    ).toEqual({ ok: false, error: { type: 'TooManyAttempts' } });
+    ).toEqual(TOO_MANY);
     expect(attempt).toHaveBeenCalledWith('login:ada@example.com');
     expect(verify).not.toHaveBeenCalled();
   });

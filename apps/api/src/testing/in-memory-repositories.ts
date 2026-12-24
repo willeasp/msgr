@@ -12,6 +12,8 @@ import {
 } from '../domain/chat.js';
 import {
   CODE_TRIES,
+  triesCountSince,
+  withinTries,
   type CodeRequest,
   type CodeRequestId,
 } from '../domain/email-code.js';
@@ -270,9 +272,15 @@ export function createInMemoryRepositories(): {
     emailCodes: {
       save: async (request, at) => {
         for (const [id, { expiresAt }] of codeRequests) {
-          if (expiresAt <= at) codeRequests.delete(id);
+          if (expiresAt <= triesCountSince(at)) codeRequests.delete(id);
         }
-        codeRequests.set(request.id, { ...request, triesLeft: CODE_TRIES });
+        const added = { ...request, triesLeft: CODE_TRIES };
+        const others = [...codeRequests.values()].filter(
+          ({ email }) => email === request.email
+        );
+        if (!withinTries([...others, added], at)) return false;
+        codeRequests.set(request.id, added);
+        return true;
       },
 
       redeem: async (id, code, at) => {

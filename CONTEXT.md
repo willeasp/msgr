@@ -34,7 +34,7 @@ A single-use way in for someone new: a secret code, shared as a link, that lasts
 _Avoid_: Invitation code, referral, token
 
 **Code**:
-Eight digits emailed to someone to prove an address is theirs, which signs them in or lets them join. It works once, for 15 minutes and five tries, and only with the id of the **code request** it answers, which the browser that asked alone has. Wrong, used, expired and unknown ones are indistinguishable. Someone whose account has an email that isn't theirs is given another by an admin.
+Six digits emailed to someone to prove an address is theirs, which signs them in or lets them join. It works once, for 15 minutes and five tries, and only with the id of the **code request** it answers, which the browser that asked alone has. Wrong, used, expired and unknown ones are indistinguishable. Someone whose account has an email that isn't theirs is given another by an admin.
 _Avoid_: Password, one-time password, OTP, magic link, token
 
 **Sign-in link**:

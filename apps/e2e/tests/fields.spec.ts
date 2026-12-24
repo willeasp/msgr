@@ -85,11 +85,11 @@ test('the login form edits like any other, and shows a long address as it scroll
   await email.press('Enter');
   const code = page.getByLabel('Code');
   await expect(code).toBeFocused();
-  await code.pressSequentially('123467');
+  await code.pressSequentially('1245');
   await code.press('ArrowLeft');
   await code.press('ArrowLeft');
-  await code.press('5');
-  await expect(code).toHaveValue('1234567');
+  await code.press('3');
+  await expect(code).toHaveValue('12345');
   await expectInStep(code);
 });
 

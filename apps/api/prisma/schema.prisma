@@ -164,12 +164,13 @@ model Invite {
   createdAt   DateTime  @default(now())
 }
 
-/// A code emailed to prove an address (ADR 0021), until it's used or expires.
-/// Stores hashes, never the code nor the id its request goes by.
+/// A code emailed to prove an address (ADR 0021), until it's used, or a day
+/// after it expires, when its tries count no longer. Stores hashes, never the
+/// code nor the id its request goes by.
 model EmailCode {
   /// SHA-256 of the request's id, hex.
   idHash    String   @id
-  /// SHA-256 of the id and the code together: a hash of eight digits alone
+  /// SHA-256 of the id and the code together: a hash of six digits alone
   /// would give them away.
   codeHash  String
   email     String
@@ -178,6 +179,7 @@ model EmailCode {
   expiresAt DateTime
 
   @@index([expiresAt])
+  @@index([email])
 }
 
 /// A single-use way back in for someone who can't get at their email (ADR

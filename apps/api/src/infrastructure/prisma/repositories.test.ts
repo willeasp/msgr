@@ -4,12 +4,16 @@ import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { ChatId } from '../../domain/chat.js';
+import { newCodeRequest } from '../../domain/email-code.js';
+import type { Email } from '../../domain/user.js';
+import { sequentialEmailCodes } from '../../testing/harness.js';
 import {
   fixtureEmail,
   repositoryContract,
   type Fixtures,
 } from '../../testing/repository-contract.js';
 import { PrismaClient } from './client.js';
+import { prismaEmailCodeRepository } from './email-code.repository.js';
 import { pendingMigrations } from './migrations.js';
 import { prismaRepositories } from './repositories.js';
 import { prismaStorageGauge } from './storage-gauge.js';
@@ -38,6 +42,40 @@ describe.runIf(url)('prisma', () => {
         repositories: prismaRepositories(db),
         fixtures: prismaFixtures(db),
       };
+    });
+  });
+
+  describe('email codes', () => {
+    it('keeps only so many expired requests, letting go of the oldest but for those of accounts', async () => {
+      await truncate(db);
+      const ada = await prismaFixtures(db).user({ name: 'Ada' });
+      const at = (minute: number) => new Date(Date.UTC(2030, 0, 1, 0, minute));
+      const emails = [ada.email, 'made-up-1', 'made-up-2', 'made-up-3'];
+      await db.emailCode.createMany({
+        data: emails.map((email, n) => ({
+          idHash: `id-${n}`,
+          codeHash: `code-${n}`,
+          email,
+          triesLeft: 0,
+          expiresAt: at(n),
+        })),
+      });
+
+      const grace = fixtureEmail('Grace') as Email;
+      await prismaEmailCodeRepository(db, 2).save(
+        newCodeRequest(sequentialEmailCodes()(), grace, at(30)),
+        at(30)
+      );
+
+      const kept = await db.emailCode.findMany({
+        orderBy: { expiresAt: 'asc' },
+      });
+      expect(kept.map(({ email }) => email)).toEqual([
+        ada.email,
+        'made-up-2',
+        'made-up-3',
+        grace,
+      ]);
     });
   });
 

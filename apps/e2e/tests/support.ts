@@ -65,7 +65,7 @@ export async function emailedCode(
       intervals: [20],
     })
     .toBeDefined();
-  return /^\d{8}$/m.exec(mail?.text ?? '')?.[0] ?? '';
+  return /^\d{6}$/m.exec(mail?.text ?? '')?.[0] ?? '';
 }
 
 /** Asks for a code on the login page; the one emailed. */

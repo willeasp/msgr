@@ -286,7 +286,7 @@ describe('codes by email', () => {
         { variables: { input: { requestId, code } } }
       );
 
-    const wrong = await signIn('99999999');
+    const wrong = await signIn('999999');
     const right = await signIn(codeFor(requestId));
 
     expect(codeOf(wrong)).toBe('BAD_USER_INPUT');

@@ -365,12 +365,12 @@ export function repositoryContract(
     const later = (minutes: number) =>
       new Date(now.getTime() + minutes * 60 * 1000);
     const ADA = email('ada@example.com');
-    const right = '01234567' as EmailCode;
-    const wrong = '76543210' as EmailCode;
-    const id = (n: number) => `request-${n}`.padEnd(22, '0') as CodeRequestId;
-    const ask = (n: number, code = right, at = now) =>
+    const right = '012345' as EmailCode;
+    const wrong = '543210' as EmailCode;
+    const id = (n: number) => `request-${n}`.padEnd(22, 'x') as CodeRequestId;
+    const ask = (n: number, { code = right, at = now, whose = ADA } = {}) =>
       repositories.emailCodes.save(
-        newCodeRequest({ id: id(n), code }, ADA, at),
+        newCodeRequest({ id: id(n), code }, whose, at),
         at
       );
 
@@ -385,7 +385,7 @@ export function repositoryContract(
     it('prove nothing without the request they were sent for', async () => {
       const { emailCodes } = repositories;
       await ask(1);
-      await ask(2, wrong);
+      await ask(2, { code: wrong });
 
       expect(await emailCodes.redeem(id(2), right, now)).toBeNull();
       expect(await emailCodes.redeem(id(3), right, now)).toBeNull();
@@ -420,14 +420,56 @@ export function repositoryContract(
       expect(both.filter((proved) => proved !== null)).toEqual([ADA]);
     });
 
-    it('are nothing after a quarter of an hour, and are cleared away for the next', async () => {
-      const { emailCodes } = repositories;
+    it('are nothing after a quarter of an hour', async () => {
       await ask(1);
 
-      expect(await emailCodes.redeem(id(1), right, later(15))).toBeNull();
-      await ask(2, right, later(15));
+      expect(
+        await repositories.emailCodes.redeem(id(1), right, later(15))
+      ).toBeNull();
+    });
+
+    it('are cleared away a day later, for the next', async () => {
+      const { emailCodes } = repositories;
+      await ask(1);
+      const at = later(24 * 60 + 15);
+      await ask(2, { at });
+
       expect(await emailCodes.redeem(id(1), right, now)).toBeNull();
-      expect(await emailCodes.redeem(id(2), right, later(16))).toBe(ADA);
+      expect(await emailCodes.redeem(id(2), right, at)).toBe(ADA);
+    });
+
+    it('give their email thirty tries, those of the good ones among them', async () => {
+      for (const n of [1, 2, 3, 4, 5, 6]) expect(await ask(n)).toBe(true);
+
+      expect(await ask(7)).toBe(false);
+      expect(
+        await repositories.emailCodes.redeem(id(7), right, now)
+      ).toBeNull();
+      expect(await ask(8, { whose: email('grace@example.com') })).toBe(true);
+      // Untried, they give theirs back once they've expired.
+      expect(await ask(9, { at: later(15) })).toBe(true);
+    });
+
+    it('give no more than thirty when asked for all at once', async () => {
+      for (const n of [1, 2, 3, 4, 5]) await ask(n);
+
+      const asked = await Promise.all([6, 7, 8, 9].map((n) => ask(n)));
+
+      expect(asked.filter(Boolean).length).toBeLessThanOrEqual(1);
+    });
+
+    it('count the tries used on them until a day after they expire', async () => {
+      const day = 24 * 60;
+      const askSix = async (from: number, at: Date) => {
+        const asked: boolean[] = [];
+        for (let i = 0; i < 6; i++) asked.push(await ask(from + i, { at }));
+        return asked.filter(Boolean).length;
+      };
+      await ask(1);
+      await repositories.emailCodes.redeem(id(1), wrong, now);
+
+      expect(await askSix(10, later(day + 14))).toBe(5);
+      expect(await askSix(20, later(day + 30))).toBe(6);
     });
   });
 

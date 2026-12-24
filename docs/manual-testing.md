@@ -59,7 +59,7 @@ all feels.
       the login page. Give Test User's email and press Return. The code is
       printed where `npm run dev` runs; typing its last digit signs you in,
       with nothing to press.
-- [ ] **Wrong code:** any other eight digits say "That code is wrong or too
+- [ ] **Wrong code:** any other six digits say "That code is wrong or too
       old", and the field is empty for another try. After five, not even the
       right one works, until New Code sends another.
 - [ ] **Back** returns to your email, to be put right.
@@ -69,7 +69,8 @@ all feels.
       fill it in.
 - [ ] **In the inbox, not the spam** (deployed): with Gmail, iCloud and Outlook.
 - [ ] **Throttling:** ask for a seventh code for one email. "Too many attempts.
-      Wait a while and try again." It clears after four hours or an API restart.
+      Wait a while and try again." It clears after four hours, or an API restart
+      once those codes are 15 minutes old.
 - [ ] **No stale user:** File → Log Out, then sign in as Alice. The menu bar and
       chat list show Alice's name and chats, not Test User's.
 - [ ] **Sessions last:** close the browser and reopen it. You're still signed in

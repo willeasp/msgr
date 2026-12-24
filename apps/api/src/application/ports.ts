@@ -194,10 +194,15 @@ export interface InviteRepository {
   >;
 }
 
-/** Codes emailed to prove an address, until they're used or expire. */
+/** Codes emailed to prove an address, until they're used, or their tries count no longer. */
 export interface EmailCodeRepository {
-  /** Keeps a request, and forgets every one that, at `at`, has expired. */
-  save(request: CodeRequest, at: Date): Promise<void>;
+  /**
+   * Keeps a request, and says whether it did: not if its email's would then give
+   * too many tries (`withinTries`), however many are saved at once. Forgets those
+   * whose tries, at `at`, count no longer (`triesCountSince`), and sooner the oldest
+   * that no account's email asked for, when there are very many.
+   */
+  save(request: CodeRequest, at: Date): Promise<boolean>;
   /**
    * Spends the request on its code, atomically: the email that proves. Null
    * for the wrong code, which counts as one of the request's tries, and for a
@@ -391,7 +396,7 @@ export interface Ports {
   readonly throttle: Throttle;
   /** The address people open the app at, for the links in its mail. */
   readonly site: string;
-  /** Counts what's emailed: codes, each a few more guesses too, and invites. */
+  /** Counts what's emailed, codes and invites, so that nobody's inbox fills. */
   readonly mailThrottle: Throttle;
   /** Counts every invite emailed, so that they leave the day's mail to codes. */
   readonly inviteMailThrottle: Throttle;

@@ -51,7 +51,7 @@ export const typeDefs = /* GraphQL */ `
   input SignInInput {
     "What sendCode answered."
     requestId: ID!
-    "The eight digits from the email."
+    "The six digits from the email."
     code: String!
   }
 
@@ -60,7 +60,7 @@ export const typeDefs = /* GraphQL */ `
     name: String!
     "What sendCode answered, asked with this invite."
     requestId: ID!
-    "The eight digits from the email, which prove whose it is."
+    "The six digits from the email, which prove whose it is."
     code: String!
   }
 

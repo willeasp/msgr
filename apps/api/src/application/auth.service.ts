@@ -161,8 +161,9 @@ export function createAuthService(deps: Dependencies, loaders: Loaders) {
         (await repositories.users.findCredentials(email.value)) !== null;
       const now = clock();
       const request = newCodeRequest(emailCodes(), email.value, now);
-      // Kept even for nobody, or trying a code would be quicker for them.
-      await repositories.emailCodes.save(request, now);
+      // The same whether or not anyone has this email, or the answer would tell.
+      const kept = await repositories.emailCodes.save(request, now);
+      if (!kept) return err(tooManyAttempts());
       if (wanted) {
         // After the answer: taking longer would tell there's someone to write to.
         setImmediate(() =>

@@ -9,7 +9,7 @@ import {
 } from './support';
 
 /*
- * Signing in by a code: an email, then the eight digits sent there. Each
+ * Signing in by a code: an email, then the six digits sent there. Each
  * address gets only a few an hour, so each test has someone of its own.
  */
 
@@ -52,7 +52,7 @@ test('a wrong code can be put right, and a new one asked for, which alone works'
     await page.getByRole('button', { name: 'Email Me a Code' }).click();
   });
   // Any but the right one.
-  await code.fill(first === '12345678' ? '87654321' : '12345678');
+  await code.fill(first === '123456' ? '654321' : '123456');
 
   await expect(page.getByRole('alert')).toContainText(WRONG);
   await expect(code).toHaveValue('');
@@ -65,7 +65,7 @@ test('a wrong code can be put right, and a new one asked for, which alone works'
   await code.fill(first);
   await expect(page.getByRole('alert')).toContainText(WRONG);
   // As a phone's paste may space it.
-  await code.fill(`${second.slice(0, 4)} ${second.slice(4)}`);
+  await code.fill(`${second.slice(0, 3)} ${second.slice(3)}`);
 
   await expect(menuBar(page)).toContainText('Alice Johnson');
 });

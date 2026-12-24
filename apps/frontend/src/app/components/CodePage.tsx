@@ -1,5 +1,5 @@
 import { useState, type ReactNode } from 'react';
-import { codeIn } from '../../lib/code-request';
+import { CODE_LENGTH, codeIn } from '../../lib/code-request';
 import Button from '../../sacred/components/Button';
 import Input from '../../sacred/components/Input';
 import { useAttempt } from '../hooks/use-attempt';
@@ -62,7 +62,7 @@ export function CodePage({
         name="code"
         inputMode="numeric"
         autoComplete="one-time-code"
-        placeholder="8 digits"
+        placeholder={`${CODE_LENGTH} digits`}
         autoFocus
         required
         // Not disabled while it's checked, which would put the keyboard away.

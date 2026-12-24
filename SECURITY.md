@@ -21,7 +21,7 @@ form; that tells a guesser nothing trying to join wouldn't. Joining takes a code
 sent to the email, so every new account's email is its person's.
 
 **Codes by email.** There are no passwords to choose, reuse or leak: whoever
-signs in types a code sent to their email. A code is eight random digits, works
+signs in types a code sent to their email. A code is six random digits, works
 once, for 15 minutes, and is given up on after five tries. It works only in the
 browser that asked for it, which alone knows its request's id of 128 random
 bits; of both, the database stores only SHA-256 hashes, the code's together
@@ -39,15 +39,21 @@ hours, each address is sent six at most, and everyone together 40 a day. The
 mail names its sender without anything a mail app would make a link of, so a
 name can't send a stranger elsewhere.
 
-**Guessing and flooding.** An email is sent at most six codes every four hours,
-and an invite, which can write to anyone, sends at most six too. That's 30
-guesses at most among a hundred million. What's counted is kept in memory, for at
-most 50,000 addresses and invites, so made-up ones can't fill it; a restart, such
-as waking after the free plan's sleep, starts every count again, the invites' 40
-a day too. Asking for a
-made-up address keeps a small row all the same, for 15 minutes, so that trying a
-code takes as long as for a real one; how many come is bounded only by how fast
-the server answers.
+**Guessing.** An email is sent at most six codes every four hours, and an invite,
+which can write to anyone, sends at most six too. That's counted in memory, so a
+restart, such as waking after the free plan's sleep, starts every count again, the
+invites' 40 a day too. So the database counts tries: an email's requests give 30 a
+day, all together, whoever made them and whether or not it has an account, and then
+it's sent no more codes until those tries are a day old. A code still good counts as
+if every try were used, so nobody can gather codes to guess at later. That's 30
+guesses a day among a million.
+
+**Flooding.** Asking for a made-up address keeps a small row all the same, so that it
+looks and takes as long as a real one. How many come is bounded only by how fast the
+server answers, but what's kept is bounded: past 50,000 expired requests the oldest
+go before their day is up, but never those for an account's email, so a flood can't
+give whoever guesses at it a fresh start. Past 50,000 addresses and invites, the
+memory's oldest counts go too.
 
 **Sign-in links.** For someone who can't get at their email, an admin
 (`ADMIN_EMAILS`) can make a single-use link that lasts a day, for one person,
@@ -207,11 +213,11 @@ time: logging out removes it, and signing in moves it to whoever signed in.
   session token stays valid until it expires, or its user is let back in by a
   sign-in link. Rotating `JWT_SECRET` signs everyone out.
 - **As safe as your mailbox.** Whoever reads your mail can sign in as you.
-- **Lockout by throttle.** Someone who knows your email can use up its codes, and
-  keep you from getting one for up to four hours; those who are signed in stay so,
-  and an admin's link gets around it. Someone who knows many people's could use up
-  the mail service's day for everyone. The throttles live in memory and reset when
-  the server restarts.
+- **Lockout by throttle.** Someone who knows your email can use up its codes, or
+  its tries, and keep you from getting one for up to a day; those who are signed
+  in stay so, and an admin's link gets around it. Someone who knows many people's
+  could use up the mail service's day for everyone. The throttles live in memory
+  and reset when the server restarts; an email's tries don't.
 - **The mail service sees codes.** Resend, which sends them, and the mail
   servers on the way could read one, but it's no use without its request's id.
 - **The day's mail can run out.** Resend sends 100 a day for nothing, and nobody

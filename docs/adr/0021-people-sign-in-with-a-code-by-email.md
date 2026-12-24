@@ -1,6 +1,6 @@
 # 21. People sign in with a code by email
 
-Date: 2026-12-23 · Status: accepted · Amends 3 and 19
+Date: 2026-12-23, six digits since 2026-12-24 · Status: accepted · Amends 3 and 19
 
 ## Context
 
@@ -14,19 +14,28 @@ proved that an account's email was its person's.
 - **There are no passwords to type.** On the sign-in page someone gives their
   email and gets a code there; typing it signs them in. Whoever reads the
   mail is its owner. Sessions last 30 days, as before, so it's asked rarely.
-- **A code is eight digits**, works for 15 minutes, once, and is given up on
+- **A code is six digits**, works for 15 minutes, once, and is given up on
   after five tries. A code rather than a link: it's read off a phone's lock
   screen, typed on whichever device asked, fills itself in where the phone
-  offers to, and isn't spent by a mail scanner that opens links.
+  offers to, and isn't spent by a mail scanner that opens links. It was eight
+  digits for a day: more to type than people expect of a code, and a mail app
+  took them for a phone number and made them a link to call.
 - **It works only where it was asked for.** Each request has an id of 128
   random bits, told to the browser that asked and nobody else, and the code
   is no use without it. So nobody can guess at a request someone else made, or
   use up its tries, and a code read out to a stranger lets them in only if
   they asked for it. Of both, the database keeps only hashes: the id's, and
-  the code's together with the id, as a hash of eight digits alone is found
+  the code's together with the id, as a hash of six digits alone is found
   in a second.
-- **Guessing is hopeless.** An email can be sent six codes every four hours:
-  at most 30 guesses among a hundred million.
+- **Guessing is slow, and seen.** An email can be sent six codes every four
+  hours. That count is in memory, so a restart, or the free plan's sleep,
+  starts it again, which six digits can't afford. So the database counts too:
+  an email's requests give 30 tries a day, all together, and then it's sent
+  no more codes. Those still out count as if every try were used, so nobody can
+  gather them to guess at later; and they go on working, so nobody can spoil the
+  one someone is waiting for. That's 30 guesses among a million: kept up every
+  day for a year, about one chance in 90, with six mails nobody asked for each of
+  those days.
 - **The answer never says who's here.** Asking for a code answers the same,
   and as fast, whether or not the email has an account; the mail is sent
   after the answer. An email nobody has gets none.
@@ -76,8 +85,8 @@ proved that an account's email was its person's.
 - Someone who joined with an address that isn't theirs, before it was
   proved, can't get a code until an admin changes it. If the address is really
   someone's, that person can get one, and sign in to the account.
-- Someone who knows an email can use up its six codes, and keep its person
-  from getting one for up to four hours. An admin's link gets around it.
+- Someone who knows an email can use up its codes or its tries, and keep its
+  person from getting one for up to a day. An admin's link gets around it.
 - Until the next step, a password from before still signs in, though nothing
   asks for it.
 - Someone who opened their invite in an app kept from before has to reload it

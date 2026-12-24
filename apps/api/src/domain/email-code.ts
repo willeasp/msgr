@@ -17,16 +17,15 @@ export const CodeRequestId = {
 };
 
 /**
- * Eight digits, emailed to an address: whoever types them reads its mail.
- * Eight rather than six, so the few tries each gets are hopeless guesses
- * however long someone keeps at it (ADR 0021).
+ * Six digits, emailed to an address: whoever types them reads its mail. Few
+ * enough to type off another screen, so what may be tried is few too (ADR 0021).
  */
 export type EmailCode = Brand<string, 'EmailCode'>;
 export const EmailCode = {
-  LENGTH: 8,
+  LENGTH: 6,
   parse(raw: string): Result<EmailCode, InvalidInput> {
     const code = raw.replace(/\s/g, '');
-    return /^[0-9]{8}$/.test(code)
+    return code.length === EmailCode.LENGTH && /^[0-9]+$/.test(code)
       ? ok(code as EmailCode)
       : err(invalidInput('code', `A code is ${EmailCode.LENGTH} digits`));
   },
@@ -44,6 +43,29 @@ export interface CodeRequest {
 export const CODE_LIFETIME_MS = 15 * 60 * 1000;
 /** How many codes may be tried on one request; after that not even the right one works. */
 export const CODE_TRIES = 5;
+
+/**
+ * How many tries an email's requests may give in a day, all together. Each new
+ * code gives five more, so without this someone could go on asking and guessing.
+ */
+const EMAIL_TRIES = 30;
+/** A request's tries stop counting a day after it expires: once that's before this. */
+export const triesCountSince = (now: Date) =>
+  new Date(now.getTime() - 24 * 60 * 60 * 1000);
+/**
+ * Whether an email's requests, a new one among them, give no more tries than it
+ * may have. One that's still good gives all of its, since they may yet be used;
+ * an expired one only those that were.
+ */
+export const withinTries = (
+  requests: readonly { readonly triesLeft: number; readonly expiresAt: Date }[],
+  now: Date
+): boolean =>
+  requests.reduce(
+    (given, { triesLeft, expiresAt }) =>
+      given + (now < expiresAt ? CODE_TRIES : CODE_TRIES - triesLeft),
+    0
+  ) <= EMAIL_TRIES;
 
 export const newCodeRequest = (
   secrets: Pick<CodeRequest, 'id' | 'code'>,

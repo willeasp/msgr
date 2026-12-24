@@ -18,7 +18,7 @@ import type { LinkPreview } from '../domain/link-preview.js';
 import type { Notification, PushSubscription } from '../domain/push.js';
 import { createScope } from '../application/scope.js';
 import { createSwitchboard } from '../application/switchboard.js';
-import type { CodeRequestId, EmailCode } from '../domain/email-code.js';
+import { EmailCode, type CodeRequestId } from '../domain/email-code.js';
 import type { InviteCode } from '../domain/invite.js';
 import type { Mail } from '../domain/mail.js';
 import type { SignInLinkCode } from '../domain/sign-in-link.js';
@@ -136,17 +136,18 @@ export function sequentialInviteCodes(): InviteCodes {
   return () => `invite${String(++issued).padStart(16, '0')}` as InviteCode;
 }
 
-/** Valid, predictable requests: `request000000000000001` and `00000001`, then `…02`. */
+/** Valid, predictable requests: `request000000000000001` and `000001`, then `…02`. */
 export function sequentialEmailCodes(): EmailCodes {
   let issued = 0;
   return () => ({
     id: `request${String(++issued).padStart(15, '0')}` as CodeRequestId,
-    code: String(issued).padStart(8, '0') as EmailCode,
+    code: String(issued).padStart(EmailCode.LENGTH, '0') as EmailCode,
   });
 }
 
 /** The code `sequentialEmailCodes` made for a request: its number. */
-export const codeFor = (requestId: string) => requestId.slice(-8);
+export const codeFor = (requestId: string) =>
+  requestId.slice(-EmailCode.LENGTH);
 
 /** Records every email instead of sending it. */
 export function recordingMailer() {

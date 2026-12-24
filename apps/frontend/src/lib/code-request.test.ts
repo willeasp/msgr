@@ -2,14 +2,17 @@ import { describe, expect, it } from 'vitest';
 import { codeIn, requestFor, type CodeRequest } from './code-request';
 
 describe('codeIn', () => {
-  it.each(['01234567', ' 0123 4567 ', '01234567 is your code for Msgr'])(
-    'finds the code in %j',
-    (typed) => {
-      expect(codeIn(typed)).toBe('01234567');
-    }
-  );
+  it.each([
+    '012345',
+    ' 012 345 ',
+    '012345 is your code for Msgr',
+    // Copied from a mail app that took it for a phone number.
+    'tel:012345',
+  ])('finds the code in %j', (typed) => {
+    expect(codeIn(typed)).toBe('012345');
+  });
 
-  it.each(['', '0123456', '012345678'])('waits on %j', (typed) => {
+  it.each(['', '01234', '0123456'])('waits on %j', (typed) => {
     expect(codeIn(typed)).toBeNull();
   });
 });

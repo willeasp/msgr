@@ -18,10 +18,13 @@ export interface CodeRequest {
 /** As long as the server takes a code (`CODE_LIFETIME_MS`, `domain/email-code.ts`). */
 const LIFETIME_MS = 15 * 60_000;
 
-/** The eight digits in what was typed or pasted, however they're spaced; null until they're all there. */
+/** How many digits the server's codes have (`EmailCode.LENGTH`, `domain/email-code.ts`). */
+export const CODE_LENGTH = 6;
+
+/** A code's digits in what was typed or pasted, however they're spaced; null until they're all there. */
 export function codeIn(typed: string): string | null {
   const digits = typed.replace(/\D/g, '');
-  return digits.length === 8 ? digits : null;
+  return digits.length === CODE_LENGTH ? digits : null;
 }
 
 /**
