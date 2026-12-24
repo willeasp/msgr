@@ -18,7 +18,6 @@ import { readdirSync } from 'node:fs';
 import { createServer, type IncomingMessage } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { extname, join, relative, resolve } from 'node:path';
-import { WebSocketServer } from 'ws';
 import type { Dependencies } from '../application/ports.js';
 import type { Config } from '../config.js';
 import {
@@ -35,7 +34,7 @@ import { serveMedia } from './media.js';
 import { oneThingPerMutation } from './one-thing-per-mutation.js';
 import { resolvers } from './resolvers.js';
 import { typeDefs } from './schema.js';
-import { serveUpgrades } from './upgrades.js';
+import { serveUpgrades, socketServer } from './upgrades.js';
 
 export const schema = makeExecutableSchema({ typeDefs, resolvers });
 
@@ -107,7 +106,7 @@ export async function startServer(
   });
 
   // Sockets carry subscriptions, a few hundred bytes; messages go over HTTP.
-  const feeds = new WebSocketServer({ noServer: true, maxPayload: 64 * 1024 });
+  const feeds = socketServer(64 * 1024);
   const subscriptions = useServer(
     {
       schema,

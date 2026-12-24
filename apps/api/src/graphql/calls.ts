@@ -8,13 +8,19 @@ import {
   opened,
   type CallSignal,
 } from '@msgr/media';
-import { WebSocketServer, type RawData, type WebSocket } from 'ws';
+import type { RawData, WebSocket } from 'ws';
 import type { Dependencies } from '../application/ports.js';
 import type { Joined, Line, Place } from '../application/switchboard.js';
 import { CallSaid, Seat } from '../domain/call.js';
 import type { User } from '../domain/user.js';
 import { createContext, noCookie } from './context.js';
-import { refuse, type Upgrade } from './upgrades.js';
+import {
+  BEHIND,
+  isDeaf,
+  refuse,
+  socketServer,
+  type Upgrade,
+} from './upgrades.js';
 
 /*
  * A line to a call (ADR 0020): a WebSocket at /calls/:callId, behind the
@@ -37,10 +43,6 @@ const AT_ONCE = 4 * ALLOWANCE;
 const EACH_PACKET = 64;
 /** And what's said: rare, and some of it is told on to everyone in the call. */
 const EACH_SAID = 512;
-/** A line this far behind gets no more packets until it has caught up. */
-const BEHIND = 8 * 1024;
-/** And one this far behind, on words alone, isn't listening: it's let go. */
-const DEAF = 256 * 1024;
 
 const ADDRESS = /^\/calls\/([0-9a-f-]{36})$/;
 
@@ -53,7 +55,7 @@ export function serveCalls(
   tokenOf: (request: IncomingMessage) => string | undefined,
   isOurs: (request: IncomingMessage) => boolean
 ): Upgrade {
-  const sockets = new WebSocketServer({ noServer: true, maxPayload: MAX_SAID });
+  const sockets = socketServer(MAX_SAID);
 
   async function admit(
     request: IncomingMessage,
@@ -75,6 +77,7 @@ export function serveCalls(
       // First of all, and even for one about to be closed: an error nobody
       // listens for, such as a frame too long, ends the whole process.
       socket.on('error', () => socket.terminate());
+      sockets.emit('connection', socket, request);
       const line = lineOver(socket);
       if (url.searchParams.get('version') !== String(CALL_VERSION)) {
         return line.close('outdated');
@@ -167,8 +170,7 @@ export const lineOver = (
   socket: Pick<WebSocket, 'bufferedAmount' | 'send' | 'close' | 'terminate'>
 ): Line => ({
   say(signal: CallSignal) {
-    if (socket.bufferedAmount > DEAF) socket.terminate();
-    else socket.send(JSON.stringify(signal));
+    if (!isDeaf(socket)) socket.send(JSON.stringify(signal));
   },
   pass(seat, packet) {
     if (socket.bufferedAmount < BEHIND) socket.send(addressed(seat, packet));

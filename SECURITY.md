@@ -142,7 +142,8 @@ where no way across is found they go through our server, which could then see
 and hear them, though it keeps nothing and never decodes them. What a page
 sends up its line is checked before anything is done with it (`CallSaid.parse`),
 and at most 16 KB a message, 1.2 KB a packet and 48 KB a second, so nobody can
-make the server carry much, nor keep much for a page that won't read it. How
+make the server carry much. Nor, on any socket, can they make it keep much: one
+that asks and doesn't read gets no more answers, and is let go (`mind`). How
 two pages may reach each other is text the server passes on without opening it,
 and only the browser's WebRTC reads it; whatever still goes wrong with what a
 page sent closes that page's line and nothing else. A packet's decoders are whole

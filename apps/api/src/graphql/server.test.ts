@@ -584,6 +584,21 @@ describe('server', () => {
     expect(await closed).toBe(1009);
   });
 
+  it('answers a ping of the protocol’s own, as it owes one', async () => {
+    const socket = new WebSocket(
+      server.url.replace(/^http/, 'ws'),
+      'graphql-transport-ws',
+      { headers: { origin: APP_ORIGIN } }
+    );
+    await new Promise((resolve) => socket.once('open', resolve));
+    const pong = new Promise<Buffer>((resolve) => socket.once('pong', resolve));
+
+    socket.ping('there?');
+
+    expect(String(await pong)).toBe('there?');
+    socket.close();
+  });
+
   it("serves a message's media at its own address, to whoever may see it", async () => {
     const grace = await app.fixtures.user({ name: 'Grace' });
     const notes = await app.fixtures.groupChat('Pictures', [ada]);
