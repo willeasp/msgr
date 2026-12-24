@@ -46,6 +46,8 @@ describe('PushSubscription.parse', () => {
     'https://evil.example;x.notify.windows.com/w/',
     "https://127.0.0.1'x.notify.windows.com/w/",
     'https:///fcm.googleapis.com/fcm/send/abc',
+    `https://${'a'.repeat(300)}.notify.windows.com/w/`,
+    `https://${'a.'.repeat(150)}notify.windows.com/w/`,
     'https:/\tfcm.googleapis.com/fcm/send/abc',
     `https://fcm.googleapis.com/${'a'.repeat(2048)}`,
   ])(

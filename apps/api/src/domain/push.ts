@@ -27,8 +27,10 @@ const PUSH_SERVICES = new Set([
   'updates.push.services.mozilla.com',
   'web.push.apple.com',
 ]);
+// Microsoft's are many, so any name there that DNS could hold.
+const MICROSOFTS = /^(?:[a-z0-9-]{1,63}\.){1,3}notify\.windows\.com$/;
 const isPushService = (host: string) =>
-  PUSH_SERVICES.has(host) || /^[a-z0-9.-]+\.notify\.windows\.com$/.test(host);
+  PUSH_SERVICES.has(host) || MICROSOFTS.test(host);
 
 const base64url = (length: number) => new RegExp(`^[A-Za-z0-9_-]{${length}}$`);
 const P256DH = base64url(87); // a 65-byte P-256 public key
