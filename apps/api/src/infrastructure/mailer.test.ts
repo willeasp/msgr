@@ -67,10 +67,7 @@ describe('createResendMailer', () => {
       )
     );
 
-    expect(await mailer.send(ADA, MAIL)).toMatchObject({
-      ok: false,
-      error: { type: 'InvalidInput', field: 'email' },
-    });
+    expect(await mailer.send(ADA, MAIL)).toBe('refused');
   });
 
   it('fails when Resend cannot be reached', async () => {

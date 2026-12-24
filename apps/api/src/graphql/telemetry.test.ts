@@ -8,8 +8,8 @@ import type { User } from '../domain/user.js';
 import { traced, tracedRepositories } from '../infrastructure/traced.js';
 import {
   APP_ORIGIN,
+  codeFor,
   createTestApp,
-  recordingMailer,
   testConfig,
 } from '../testing/harness.js';
 import { recordTelemetry } from '../testing/telemetry.js';
@@ -19,7 +19,6 @@ describe('what the server measures', () => {
   // Before the server, which measures from the moment it starts.
   const telemetry = recordTelemetry();
   const app = createTestApp();
-  const { mailer, sent } = recordingMailer();
   let server: Server;
   let ada: User;
   let cookie: string;
@@ -51,7 +50,7 @@ describe('what the server measures', () => {
     server = await startServer(
       {
         ...app.deps,
-        mailer: traced('mail', mailer),
+        mailer: traced('mail', app.deps.mailer),
         repositories: tracedRepositories({
           ...repositories,
           users: {
@@ -181,12 +180,8 @@ describe('what the server measures', () => {
     const asked = await post({
       query: 'mutation { sendCode(input: { email: "ada@example.com" }) }',
     });
-    const requestId = (await dataOf(asked))['sendCode'];
-    const mail = await vi.waitFor(() => {
-      expect(sent).toHaveLength(1);
-      return sent[0]?.text ?? '';
-    });
-    const code = /^\d{8}$/m.exec(mail)?.[0] ?? '';
+    const requestId = String((await dataOf(asked))['sendCode']);
+    const code = codeFor(requestId);
     const answered = await post({
       query:
         'mutation ($input: SignInInput!) { signIn(input: $input) { user { id } } }',
@@ -196,12 +191,14 @@ describe('what the server measures', () => {
       signIn: { user: { id: ada.id } },
     });
 
-    const mails = (await telemetry.metric('msgr.port.duration')).filter(
-      ({ attributes }) => attributes['port'] === 'mail'
+    // It's sent after the answer.
+    await vi.waitFor(async () =>
+      expect(await telemetry.metric('msgr.port.duration')).toContainEqual(
+        expect.objectContaining({
+          attributes: { port: 'mail', operation: 'send' },
+        })
+      )
     );
-    expect(mails.map(({ attributes }) => attributes)).toEqual([
-      { port: 'mail', operation: 'send' },
-    ]);
     const everything = await telemetry.everything();
     // By itself: some measured second holds any eight digits.
     expect(everything).not.toMatch(new RegExp(`\\b${code}\\b`));

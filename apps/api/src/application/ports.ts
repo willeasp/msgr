@@ -13,7 +13,7 @@ import type {
   CodeRequestId,
   EmailCode,
 } from '../domain/email-code.js';
-import type { InvalidInput, Unavailable } from '../domain/errors.js';
+import type { Unavailable } from '../domain/errors.js';
 import type {
   GifOffset,
   GifPage,
@@ -358,11 +358,11 @@ export type InviteCodes = () => InviteCode;
 export type EmailCodes = () => Pick<CodeRequest, 'id' | 'code'>;
 
 /**
- * Sends an email. An error if no mail can go to such an address, which is for
- * whoever typed it to put right; throws if it couldn't be handed over.
+ * Sends an email: `refused` if no mail can go to such an address, which is
+ * whoever typed it's to put right. Throws if it couldn't be handed over.
  */
 export interface Mailer {
-  send(to: Email, mail: Mail): Promise<Result<'sent', InvalidInput>>;
+  send(to: Email, mail: Mail): Promise<'sent' | 'refused'>;
 }
 
 /** A fresh, unguessable sign-in link code. */

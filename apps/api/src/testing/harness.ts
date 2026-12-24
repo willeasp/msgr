@@ -156,7 +156,7 @@ export function recordingMailer() {
   const mailer: Mailer = {
     send: async (to, mail) => {
       sent.push({ to, ...mail });
-      return ok('sent');
+      return 'sent';
     },
   };
   return { mailer, sent };

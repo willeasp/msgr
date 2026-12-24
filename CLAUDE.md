@@ -97,7 +97,7 @@ sendMessage: async (_, { input }, ctx) =>
 
 **Privacy by indistinguishability.** A chat you're not in answers exactly like a missing one (`visibleTo`). A code that doesn't work is always `wrongCode()`, whatever was wrong with it, and `sendCode` answers the same, and as fast, for an email nobody has.
 
-**Everything is measured, never what it held** ([ADR 0022](docs/adr/0022-telemetry-says-what-happened-never-to-whom.md)). With `OTEL_EXPORTER_OTLP_ENDPOINT` set, metrics, traces and logs go to Grafana Cloud. A new root field or repository method is measured by itself; a new route goes in `TRACED_ROUTES` (`graphql/telemetry.ts`), and a new port to the outside is wrapped in `traced` in `main.ts`. `domain/` and `application/` never import OpenTelemetry. Log with `console`, in words of ours: what's written there is sent too. To find out what happened in production, ask Grafana ([docs/observability.md](docs/observability.md) has the queries).
+**Everything is measured, never what it held** ([ADR 0022](docs/adr/0022-telemetry-says-what-happened-never-to-whom.md)). With `OTEL_EXPORTER_OTLP_ENDPOINT` set, metrics, traces and logs go to Grafana Cloud. A new root field or repository method is measured by itself; a new route goes in `TRACED_ROUTES` (`graphql/telemetry.ts`), and a new port to the outside is wrapped in `traced` in `main.ts` and named in the dashboard's `WAITED_FOR` (`grafana/dashboard.mjs`). `domain/` and `application/` never import OpenTelemetry. Log with `console`, in words of ours: what's written there is sent too. To find out what happened in production, ask Grafana ([docs/observability.md](docs/observability.md) has the queries).
 
 ## Frontend architecture
 

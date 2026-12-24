@@ -65,11 +65,13 @@ export function createInviteService({
       await repositories.invites.create(invite);
       const link = new URL(`/invite/${invite.code}`, site).href;
       try {
-        const sent = await mailer.send(
+        const outcome = await mailer.send(
           email.value,
           inviteMail(viewer.name, link)
         );
-        return sent.ok ? email : sent;
+        return outcome === 'sent'
+          ? email
+          : err(invalidInput('email', 'No mail can go to this address'));
       } catch (error) {
         console.error('Emailing an invite failed', error);
         return err(
