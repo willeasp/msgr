@@ -10,11 +10,23 @@ import type {
   ContentKind,
   Resolvers,
 } from './__generated__/resolvers.js';
-import { requireViewer, startSession } from './context.js';
+import { requireViewer, startSession, type Context } from './context.js';
 import { unwrap } from './errors.js';
 import { giphyAddress } from './gifs.js';
 import { mediaUrl, servedAvatar, servedPart } from './media.js';
 import { DateTime } from './scalars.js';
+
+/** The viewer as an admin; null for everyone else. */
+const adminOf = (ctx: Context) =>
+  ctx.viewer && ctx.services.admin.admit(ctx.viewer);
+
+async function createSignInLink(ctx: Context, userId: string) {
+  const admin = adminOf(ctx);
+  return admin && unwrap(await ctx.services.signInLinks.create(admin, userId));
+}
+
+const useSignInLink = async (ctx: Context, code: string) =>
+  startSession(ctx, unwrap(await ctx.services.signInLinks.redeem(code)));
 
 /*
  * Root fields authorize and delegate to a service. Nested fields only walk
@@ -53,35 +65,45 @@ export const resolvers: Resolvers = {
           after ?? null
         )
       ),
-    inviteRedeemable: (_, { code }, ctx) =>
-      ctx.services.invites.isRedeemable(code),
+    inviteRedeemable: async (_, { code }, ctx) =>
+      (await ctx.services.invites.findRedeemable(code)) !== null,
+    inviteEmail: async (_, { code }, ctx) =>
+      (await ctx.services.invites.findRedeemable(code))?.email ?? null,
+    signInLinkUser: (_, { code }, ctx) => ctx.services.signInLinks.userOf(code),
     passwordResetUser: (_, { code }, ctx) =>
-      ctx.services.passwordResets.userOf(code),
-    admin: (_, __, ctx) => ctx.viewer && ctx.services.admin.admit(ctx.viewer),
+      ctx.services.signInLinks.userOf(code),
+    admin: (_, __, ctx) => adminOf(ctx),
   },
 
   Mutation: {
+    sendCode: async (_, { input }, ctx) =>
+      unwrap(await ctx.services.auth.sendCode(input)),
+    signIn: async (_, { input }, ctx) =>
+      startSession(ctx, unwrap(await ctx.services.auth.signIn(input))),
+    join: async (_, { input }, ctx) =>
+      startSession(ctx, unwrap(await ctx.services.auth.join(input))),
     login: async (_, credentials, ctx) =>
       startSession(ctx, unwrap(await ctx.services.auth.login(credentials))),
     logout: (_, __, ctx) => {
       ctx.cookie.clear();
       return true;
     },
-    signUp: async (_, { input }, ctx) =>
-      startSession(ctx, unwrap(await ctx.services.auth.signUp(input))),
+    signUp: (_, _args, ctx) => unwrap(ctx.services.auth.signUp()),
     createInvite: (_, __, ctx) =>
       ctx.services.invites.create(requireViewer(ctx)),
-    createPasswordReset: async (_, { userId }, ctx) => {
-      const admin = ctx.viewer && ctx.services.admin.admit(ctx.viewer);
+    emailInvite: async (_, { email }, ctx) =>
+      unwrap(await ctx.services.invites.email(requireViewer(ctx), email)),
+    createSignInLink: (_, { userId }, ctx) => createSignInLink(ctx, userId),
+    changeEmail: async (_, { userId, email }, ctx) => {
+      const admin = adminOf(ctx);
       return (
-        admin && unwrap(await ctx.services.passwordResets.create(admin, userId))
+        admin &&
+        unwrap(await ctx.services.users.changeEmail(admin, userId, email))
       );
     },
-    resetPassword: async (_, input, ctx) =>
-      startSession(
-        ctx,
-        unwrap(await ctx.services.passwordResets.redeem(input))
-      ),
+    useSignInLink: (_, { code }, ctx) => useSignInLink(ctx, code),
+    createPasswordReset: (_, { userId }, ctx) => createSignInLink(ctx, userId),
+    resetPassword: (_, { code }, ctx) => useSignInLink(ctx, code),
     findOrCreateChat: async (_, { participantId }, ctx) =>
       unwrap(
         await ctx.services.chats.openDirect(requireViewer(ctx), participantId)

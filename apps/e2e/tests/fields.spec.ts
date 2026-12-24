@@ -1,17 +1,10 @@
 import { expect, test, type Locator } from '@playwright/test';
-import {
-  chatsWindow,
-  chatWindow,
-  joinChannel,
-  SEEDED_PASSWORD,
-  signIn,
-} from './support';
+import { chatWindow, joinChannel, signIn } from './support';
 
 /*
  * Sacred's fields draw their own text, insertion point and selection over
  * the browser's field (sacred/components/TextArea.tsx, Input.tsx): editing
  * works as in any field, and what's drawn always matches the field.
- * Frank (in the seed for this) has logins to spare under the throttle.
  */
 
 const FRANK = 'frank@example.com';
@@ -79,7 +72,7 @@ test('the login form edits like any other, and shows a long address as it scroll
   expect(scrolled.past).toBeLessThanOrEqual(scrolled.block);
   expect(scrolled.blockInView).toBe(true);
 
-  // A slip in the middle of each, put right where it is.
+  // A slip in the middle of each field, put right where it is.
   await email.fill('');
   await email.pressSequentially('frankexample.com');
   for (let i = 0; i < 'example.com'.length; i++) await email.press('ArrowLeft');
@@ -87,22 +80,22 @@ test('the login form edits like any other, and shows a long address as it scroll
   await email.press('@');
   await expect(email).toHaveValue(FRANK);
   await expectInStep(email);
-  const password = page.getByLabel('Password');
-  await password.pressSequentially(SEEDED_PASSWORD.replace('123', '13'));
-  await password.press('ArrowLeft');
-  await password.press('2');
-  await expect(password).toHaveValue(SEEDED_PASSWORD);
-  await expectInStep(password);
-  await password.press('ControlOrMeta+a');
-  await expectInStep(password);
-  await password.press('Enter');
-  await expect(chatsWindow(page)).toBeVisible();
+  await email.press('ControlOrMeta+a');
+  await expectInStep(email);
+  await email.press('Enter');
+  const code = page.getByLabel('Code');
+  await expect(code).toBeFocused();
+  await code.pressSequentially('123467');
+  await code.press('ArrowLeft');
+  await code.press('ArrowLeft');
+  await code.press('5');
+  await expect(code).toHaveValue('1234567');
+  await expectInStep(code);
 });
 
 test('the message field edits like any other: in the middle, over a selection, all at once, across lines', async ({
   page,
 }) => {
-  await page.goto('/login');
   await signIn(page, FRANK);
   const name = `fields-${Date.now().toString(36)}`;
   await page.goto(`/${await joinChannel(page, name)}`);

@@ -8,8 +8,9 @@ import { join, relative } from 'node:path';
 import { brotliCompressSync, gzipSync, constants } from 'node:zlib';
 
 /**
- * The first load's JavaScript, gzipped, in kB: measured at 171.6, of which
- * React, Apollo and the router are 118 (168.3 before calls, ADR 0020: what
+ * The first load's JavaScript, gzipped, in kB: measured at 171.9, of which
+ * React, Apollo and the router are 118 (171.6 before a code by email took the
+ * password's place, ADR 0021; 168.3 before calls, ADR 0020: what
  * hears one ring, shows one is on and keeps one going, while the codec and
  * all else that goes on one is 20 kB loaded with the first; 168.0 before an admin could reset a
  * password, ADR 0019: its route, menu item and operations; 165.4 before messages showed the

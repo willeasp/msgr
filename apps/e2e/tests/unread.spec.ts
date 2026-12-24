@@ -6,8 +6,8 @@ import {
   feedListening,
   graphql,
   joinChannel,
+  requestAs,
   signIn,
-  signInAs,
 } from './support';
 
 /** "2 unread", not "12 unread". */
@@ -40,16 +40,12 @@ test('an unread chat counts what it holds, on the list and the app’s badge, un
       )
     ).chats.reduce((sum, chat) => sum + chat.unreadCount, 0);
 
-  await page.goto('/login');
   await signIn(page, 'grace@example.com');
   const name = `counted-${Date.now().toString(36)}`;
   const chatId = await joinChannel(page, name);
 
   // Frank writes from elsewhere.
-  const frank = await playwright.request.newContext({
-    baseURL: test.info().project.use.baseURL,
-  });
-  await signInAs(frank, 'frank@example.com');
+  const frank = await requestAs(playwright, 'frank@example.com');
   await graphql(
     frank,
     'mutation ($name: String!) { joinChannel(name: $name) { id } }',

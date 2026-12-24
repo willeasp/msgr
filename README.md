@@ -22,7 +22,8 @@
 
 ## What it does
 
-- **Invite-only.** Nobody can sign up without a link from someone already in. **File → Invite a Friend…** makes one; it works once and lasts a week. Whoever signs up with it lands in a chat with you, and you get told they joined.
+- **Invite-only.** Nobody can join without a link from someone already in. **File → Invite a Friend…** makes one, to copy, share or have emailed; it works once and lasts a week. Whoever joins with it lands in a chat with you, and you get told they joined.
+- **No passwords.** Give your email, type the code that arrives, and you're in, for 30 days at a time. The code still works if your phone puts Msgr away while you read it.
 - **Direct chats, groups and `#channels`.** Start a chat with anyone from **File → New Chat…** or <kbd>Ctrl</kbd>&nbsp;<kbd>K</kbd>. Make a channel with **File → New Channel…** and bring people in with **Add People…**, or join one from **File → Join Channel…** or by typing `/join #name` in the message box.
 - **Live.** Messages arrive the moment they're sent, and the chat list reorders itself. Yours shows the moment you press Send, the wristwatch beside it until it's there, and the next can follow at once; one that couldn't be sent says so, with Try Again. When the connection drops, the chat's title bar says it's reconnecting, and it catches up once it's back.
 - **Your place, kept.** Each day in a chat is named, and each run of someone's messages timed by the clock. Scroll up and earlier messages keep coming, as far back as the chat goes, without moving what you're reading; read further up and new messages wait below, unread, with a button to them, rather than pulling you down.
@@ -110,7 +111,7 @@ npm run dev               # API on :4000, app on http://localhost:4200
 
 The app proxies `/graphql` to the API, the same single-address setup production uses. Run `npm run db:migrate` whenever you pull a new migration.
 
-The seed creates six people, all with the password `password123`, and five chats: three direct, the "Project Team" group and `#general`. Erin is in none of them; the e2e makes her an admin.
+The seed creates eight people and five chats: three direct, the "Project Team" group and `#general`. Erin, Frank and Grace are in none of them. To sign in as anyone, give their email: with no mail service set up, the code is printed where the API runs.
 
 | Email               | Name          |
 | ------------------- | ------------- |
@@ -122,13 +123,13 @@ The seed creates six people, all with the password `password123`, and five chats
 
 ## Invite people
 
-Signed in, use **File → Invite a Friend…** and send the link. With nobody signed up yet, print the first one from the command line:
+Signed in, use **File → Invite a Friend…** and send the link. With nobody here yet, print the first one from the command line:
 
 ```bash
 npm run invite
 ```
 
-Someone forgot their password? An admin (`ADMIN_EMAILS`) picks **Special → Reset a Password…** and sends them the link, which lets them choose a new one.
+Someone can't get at their email? An admin (`ADMIN_EMAILS`) picks **Special → Send a Sign-In Link…** and sends them the link, which signs them in. An account has the wrong email? **Special → Change an Email…** gives it another.
 
 ## How it's built
 
@@ -144,7 +145,7 @@ flowchart LR
 
 - **API:** Node, Express and Apollo Server; GraphQL over HTTP and, for the live feed, over WebSocket. Prisma on PostgreSQL, DataLoader for batching. It's a functional core with an imperative shell: pure domain rules, use cases behind ports, and adapters at the edges.
 - **App:** React 19, Apollo Client and Vite, built from [Sacred Computer](https://www.sacred.computer/)'s components and dressed as a 1984 Macintosh by one skin stylesheet. Set in Chicago and Departure Mono.
-- **Security:** invite-only accounts, an httpOnly session cookie for HTTP and WebSocket alike, a strict Content-Security-Policy, and throttled logins. See [SECURITY.md](SECURITY.md).
+- **Security:** invite-only accounts, an httpOnly session cookie for HTTP and WebSocket alike, a strict Content-Security-Policy, and codes by email instead of passwords. See [SECURITY.md](SECURITY.md).
 - **Tooling:** an Nx monorepo, Vitest, Playwright, and GitHub Actions running every check, including the repository contract against real Postgres and the browser tests against the production build.
 
 Read more:
@@ -159,23 +160,23 @@ Read more:
 <details>
 <summary><b>Scripts</b></summary>
 
-| Script                              | What it does                                                              |
-| ----------------------------------- | ------------------------------------------------------------------------- |
-| `npm run dev`                       | API and app in parallel (`dev:api`, `dev:frontend`)                       |
-| `npm run test`                      | Every test; the Postgres contract also runs if `TEST_DATABASE_URL` is set |
-| `npm run e2e`                       | Build, then browser tests in a fresh `msgr_e2e` database (see CLAUDE.md)  |
-| `npm run screenshots`               | Build, then remake this README's pictures in `docs/screenshots`           |
-| `npm run typecheck`                 | Type check both apps (runs codegen first)                                 |
-| `npm run lint`                      | Lint both apps, including the API's layer rule                            |
-| `npm run build`                     | Build both apps                                                           |
-| `npm run codegen`                   | Generate GraphQL types for the API and the app                            |
-| `npm run db:start`                  | Start the Prisma dev database                                             |
-| `npm run db:migrate`                | Apply migrations (and create one after a schema change)                   |
-| `npm run db:generate`               | Generate the Prisma client                                                |
-| `npm run db:seed`                   | Reset chats and seed test data                                            |
-| `npm run db:setup`                  | migrate + generate + seed                                                 |
-| `npm run invite`                    | Print a single-use sign-up link                                           |
-| `npm run reset-password -- <email>` | Print a link for someone who forgot their password to choose a new one    |
+| Script                            | What it does                                                              |
+| --------------------------------- | ------------------------------------------------------------------------- |
+| `npm run dev`                     | API and app in parallel (`dev:api`, `dev:frontend`)                       |
+| `npm run test`                    | Every test; the Postgres contract also runs if `TEST_DATABASE_URL` is set |
+| `npm run e2e`                     | Build, then browser tests in a fresh `msgr_e2e` database (see CLAUDE.md)  |
+| `npm run screenshots`             | Build, then remake this README's pictures in `docs/screenshots`           |
+| `npm run typecheck`               | Type check both apps (runs codegen first)                                 |
+| `npm run lint`                    | Lint both apps, including the API's layer rule                            |
+| `npm run build`                   | Build both apps                                                           |
+| `npm run codegen`                 | Generate GraphQL types for the API and the app                            |
+| `npm run db:start`                | Start the Prisma dev database                                             |
+| `npm run db:migrate`              | Apply migrations (and create one after a schema change)                   |
+| `npm run db:generate`             | Generate the Prisma client                                                |
+| `npm run db:seed`                 | Reset chats and seed test data                                            |
+| `npm run db:setup`                | migrate + generate + seed                                                 |
+| `npm run invite`                  | Print a single-use invite link                                            |
+| `npm run sign-in-link -- <email>` | Print a link that signs in someone who can't get at their email           |
 
 </details>
 
@@ -186,11 +187,11 @@ Read more:
 apps/
 ├── api/
 │   ├── prisma/              # schema, migrations, seed
-│   ├── scripts/             # create-invite, reset-password (npm run …)
+│   ├── scripts/             # create-invite, sign-in-link (npm run …)
 │   └── src/
 │       ├── domain/          # pure types and rules (functional core)
 │       ├── application/     # use cases, ports, DataLoaders
-│       ├── infrastructure/  # Prisma, bcrypt, JWT, PubSub and throttle adapters
+│       ├── infrastructure/  # Prisma, Resend, JWT, PubSub and throttle adapters
 │       ├── graphql/         # schema, resolvers, context, server
 │       ├── testing/         # in-memory adapters, repository contract, test harness
 │       └── main.ts          # composition root

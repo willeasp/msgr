@@ -1,121 +1,87 @@
-import React, { useState } from 'react';
+import { useState } from 'react';
 import { useMutation } from '@apollo/client/react';
 import { gql } from '../../lib/__generated__';
-import { forgetOutbox } from '../data/outbox';
-import { useSessionChange } from '../hooks/use-session-change';
-import AlertBanner from '../../sacred/components/AlertBanner';
 import Button from '../../sacred/components/Button';
-import Divider from '../../sacred/components/Divider';
-import Input from '../../sacred/components/Input';
-import { COMPUTER } from '../components/icons';
-import { DialogButtons, MacDialog } from '../components/MacDialog';
-import { MenuBar } from '../components/MenuBar';
-import { PixelIcon } from '../components/PixelIcon';
+import { CodePage } from '../components/CodePage';
+import { WelcomePage } from '../components/DialogPage';
+import { EmailInput } from '../components/EmailInput';
+import { DialogButtons } from '../components/MacDialog';
 import { Muted } from '../components/Muted';
-import { ThemeMenu } from '../components/ThemeMenu';
-import styles from './page.module.css';
+import { useAttempt } from '../hooks/use-attempt';
+import { useCodeRequest } from '../hooks/use-code-request';
+import { useSessionChange } from '../hooks/use-session-change';
 
-const LOGIN_MUTATION = gql(`
-  mutation Login($email: String!, $password: String!) {
-    login(email: $email, password: $password) {
+const SIGN_IN = gql(`
+  mutation SignIn($input: SignInInput!) {
+    signIn(input: $input) {
       user {
         id
-        email
-        name
       }
     }
   }
 `);
 
-const LoginPage: React.FC = () => {
-  const [email, setEmail] = useState('');
-  const [password, setPassword] = useState('');
-  const [error, setError] = useState<string | null>(null);
+const TITLE = 'Sign In';
+
+/** "/login": an email, then the code sent to it. There are no passwords. */
+export function LoginPage() {
+  const { request, last, ask, goBack } = useCodeRequest();
   const changeSession = useSessionChange();
+  const [signIn] = useMutation(SIGN_IN);
 
-  const [login, { loading }] = useMutation(LOGIN_MUTATION, {
-    // The session arrives as an httpOnly cookie.
-    onCompleted: () => changeSession('/'),
-    onError: (error) => {
-      setError(error.message);
-    },
-  });
+  if (!request) return <AskPage email={last?.email} onAsk={ask} />;
+  return (
+    <CodePage
+      title={TITLE}
+      // Never whether it has an account: that would tell anyone who's here.
+      hint={<>If {request.email} has joined, a code is on its way.</>}
+      action="Sign In"
+      onCode={(code) =>
+        changeSession(async () => {
+          // The session arrives as an httpOnly cookie.
+          await signIn({
+            variables: { input: { requestId: request.id, code } },
+          });
+          return '/';
+        })
+      }
+      onSendAgain={() => ask(request.email)}
+      onBack={goBack}
+    />
+  );
+}
 
-  const handleSubmit = async (e: React.FormEvent) => {
-    e.preventDefault();
-    setError(null);
-    // Nothing the last person sent may go once the cookie is someone else's.
-    forgetOutbox();
-
-    try {
-      await login({
-        variables: {
-          email,
-          password,
-        },
-      });
-    } catch {
-      // Shown by onError.
-    }
-  };
+function AskPage({
+  email: before = '',
+  onAsk,
+}: {
+  /** What they asked with before, to put right. */
+  email?: string;
+  onAsk: (email: string) => Promise<void>;
+}) {
+  const [email, setEmail] = useState(before);
+  const { attempt, busy, error } = useAttempt();
 
   return (
-    <div className={styles.screen}>
-      <MenuBar menus={<ThemeMenu />} />
-      <main className={styles.desktop}>
-        <MacDialog title="Sign In">
-          <div className={styles.welcome}>
-            <PixelIcon bitmap={COMPUTER} scale={3} />
-            <h1 className={styles.headline}>Welcome to Msgr.</h1>
-          </div>
-          <Divider />
-          <form onSubmit={handleSubmit} className={styles.form}>
-            {error && (
-              <div role="alert">
-                <AlertBanner>{error}</AlertBanner>
-              </div>
-            )}
-            <Input
-              label="Email"
-              // Text, not email, whose caret Sacred's Input can't read;
-              // the keyboard, the autofill and the server still know it.
-              type="text"
-              inputMode="email"
-              autoCapitalize="none"
-              autoCorrect="off"
-              spellCheck={false}
-              name="email"
-              autoComplete="email"
-              autoFocus
-              required
-              value={email}
-              onChange={(e) => setEmail(e.target.value)}
-            />
-            <Input
-              label="Password"
-              type="password"
-              name="password"
-              autoComplete="current-password"
-              required
-              value={password}
-              onChange={(e) => setPassword(e.target.value)}
-            />
-            <DialogButtons>
-              {loading ? (
-                <Button isDisabled>Signing In</Button>
-              ) : (
-                <Button type="submit">Sign In</Button>
-              )}
-            </DialogButtons>
-            <Muted>New here? Ask a friend for an invite link.</Muted>
-            <Muted>
-              Forgot your password? Ask whoever runs Msgr for a new one.
-            </Muted>
-          </form>
-        </MacDialog>
-      </main>
-    </div>
+    <WelcomePage
+      title={TITLE}
+      headline="Welcome to Msgr."
+      error={error?.message}
+      busy={busy}
+      onSubmit={() => void attempt(() => onAsk(email))}
+    >
+      <EmailInput autoFocus value={email} onChange={setEmail} />
+      <DialogButtons>
+        <Button type="submit" isDisabled={busy}>
+          Email Me a Code
+        </Button>
+      </DialogButtons>
+      <Muted>New here? Ask a friend for an invite link.</Muted>
+      <Muted>
+        Can’t get at your email? Ask whoever runs Msgr for a sign-in link.
+      </Muted>
+    </WelcomePage>
   );
-};
+}
 
 export default LoginPage;

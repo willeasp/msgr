@@ -1,41 +1,41 @@
-import type { PasswordResetRepository } from '../../application/ports.js';
+import type { SignInLinkRepository } from '../../application/ports.js';
 import type { PrismaClient } from './client.js';
 import { codeHash } from './code-hash.js';
 import { toUser, userFields } from './user.repository.js';
 
-export function prismaPasswordResetRepository(
+export function prismaSignInLinkRepository(
   db: PrismaClient
-): PasswordResetRepository {
+): SignInLinkRepository {
   return {
     async save({ code, userId, expiresAt }) {
-      const reset = { codeHash: codeHash(code), expiresAt };
-      await db.passwordReset.upsert({
+      const link = { codeHash: codeHash(code), expiresAt };
+      await db.signInLink.upsert({
         where: { userId },
-        create: { userId, ...reset },
-        update: reset,
+        create: { userId, ...link },
+        update: link,
       });
     },
 
     async findUser(code, at) {
-      const row = await db.passwordReset.findUnique({
+      const row = await db.signInLink.findUnique({
         where: { codeHash: codeHash(code), expiresAt: { gt: at } },
         select: { user: { select: userFields } },
       });
       return row && toUser(row.user);
     },
 
-    redeem: (code, passwordHash, at) =>
+    redeem: (code, at) =>
       db.$transaction(async (tx) => {
         const live = { codeHash: codeHash(code), expiresAt: { gt: at } };
-        const reset = await tx.passwordReset.findUnique({ where: live });
+        const link = await tx.signInLink.findUnique({ where: live });
         // Only one of two at once deletes it, which is what makes it single-use.
-        const claimed = await tx.passwordReset.deleteMany({ where: live });
-        if (!reset || claimed.count === 0) return null;
-        const { userId } = reset;
+        const claimed = await tx.signInLink.deleteMany({ where: live });
+        if (!link || claimed.count === 0) return null;
+        const { userId } = link;
         await tx.pushSubscription.deleteMany({ where: { userId } });
         const { sessionVersion, ...user } = await tx.user.update({
           where: { id: userId },
-          data: { password: passwordHash, sessionVersion: { increment: 1 } },
+          data: { password: null, sessionVersion: { increment: 1 } },
           select: { ...userFields, sessionVersion: true },
         });
         return { user: toUser(user), sessionVersion };

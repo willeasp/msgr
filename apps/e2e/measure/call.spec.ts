@@ -3,7 +3,7 @@ import { countRenders, rendersDuring } from '../tests/renders';
 import {
   chatsWindow,
   joinChannel,
-  signInAs,
+  sessionCookies,
   someoneNew,
 } from '../tests/support';
 import { metrics } from './metrics';
@@ -51,7 +51,7 @@ const sent = (page: Page) =>
 test('what a call costs', async ({ page, browser, playwright }) => {
   test.setTimeout(60_000);
   await keepConnections(page);
-  await signInAs(page.request, 'frank@example.com');
+  await page.context().addCookies(await sessionCookies('frank@example.com'));
   const rae = await someoneNew({ browser, playwright }, page, 'Rae');
   const chatId = await joinChannel(page, 'measured');
   await joinChannel(rae, 'measured');

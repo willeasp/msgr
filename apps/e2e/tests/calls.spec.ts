@@ -1,9 +1,4 @@
-import {
-  expect,
-  test,
-  type APIRequestContext,
-  type Page,
-} from '@playwright/test';
+import { expect, test, type Page } from '@playwright/test';
 import {
   box,
   chatsWindow,
@@ -11,7 +6,7 @@ import {
   chooseMenu,
   feedListening,
   joinChannel,
-  signInAs,
+  sessionCookies,
   someoneNew,
 } from './support';
 
@@ -77,17 +72,10 @@ function held() {
 const incoming = (page: Page) =>
   page.getByRole('alert').filter({ hasText: 'is calling' });
 
-// Frank calls in every test, signed in once for them all: logins are few.
-let session: Awaited<ReturnType<APIRequestContext['storageState']>>['cookies'];
-test.beforeAll(async ({ playwright }) => {
-  const request = await playwright.request.newContext({
-    baseURL: test.info().project.use.baseURL,
-  });
-  await signInAs(request, 'frank@example.com');
-  session = (await request.storageState()).cookies;
-  await request.dispose();
-});
-test.beforeEach(({ context }) => context.addCookies(session));
+// Frank calls in every test.
+test.beforeEach(async ({ context }) =>
+  context.addCookies(await sessionCookies('frank@example.com'))
+);
 
 test('two people call, see and hear each other, and hang up', async ({
   page,

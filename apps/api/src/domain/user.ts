@@ -76,13 +76,20 @@ export const Profile = {
   },
 };
 
-/** Trimmed, lower-cased, `local@domain`. Comparing two Emails is comparing strings. */
+/**
+ * Trimmed, lower-cased, `local@domain`. Comparing two Emails is comparing
+ * strings. Nothing an address needs quotes for is in one, so a mail service
+ * can't read it as anything but itself: `<ada@example.com>` would be Ada's too.
+ */
 export type Email = Brand<string, 'Email'>;
 export const Email = {
   MAX_LENGTH: 254,
   parse(raw: string): Result<Email, InvalidInput> {
     const email = raw.trim().toLowerCase();
-    if (email.length > Email.MAX_LENGTH || !/^[^\s@]+@[^\s@]+$/.test(email)) {
+    if (
+      email.length > Email.MAX_LENGTH ||
+      !/^[^\s@<>()[\]",:;\\]+@[^\s@<>()[\]",:;\\]+$/.test(email)
+    ) {
       return err(invalidInput('email', 'Must be a valid email address'));
     }
     return ok(email as Email);
@@ -92,46 +99,22 @@ export const Email = {
 /** A stored bcrypt digest. Never leaves the identity code path. */
 export type PasswordHash = Brand<string, 'PasswordHash'>;
 
-/**
- * A password someone is choosing, kept exactly as typed. bcrypt ignores
- * everything past 72 bytes, so longer ones are refused rather than cut short.
- */
-export type NewPassword = Brand<string, 'NewPassword'>;
-export const NewPassword = {
-  MIN_LENGTH: 8,
-  MAX_BYTES: 72,
-  parse(raw: string): Result<NewPassword, InvalidInput> {
-    if (raw.length < NewPassword.MIN_LENGTH) {
-      return err(
-        invalidInput(
-          'password',
-          `Must be at least ${NewPassword.MIN_LENGTH} characters`
-        )
-      );
-    }
-    if (new TextEncoder().encode(raw).length > NewPassword.MAX_BYTES) {
-      return err(invalidInput('password', 'Must be shorter'));
-    }
-    return ok(raw as NewPassword);
-  },
-};
-
 /** Everything needed to create a user. */
 export interface NewUser {
   readonly email: Email;
   readonly name: DisplayName;
-  readonly passwordHash: PasswordHash;
 }
 
 /** Someone a session can be started for. */
 export interface Account {
   readonly user: User;
-  /** The number their sessions carry. A password reset raises it, ending those from before. */
+  /** The number their sessions carry. Using a sign-in link raises it, ending those from before. */
   readonly sessionVersion: number;
 }
 
 export interface Credentials extends Account {
-  readonly passwordHash: PasswordHash;
+  /** Null for whoever has no password, which none matches. */
+  readonly passwordHash: PasswordHash | null;
 }
 
 /** A signed, expiring proof that the bearer is `user`. */

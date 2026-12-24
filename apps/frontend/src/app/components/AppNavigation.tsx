@@ -5,11 +5,12 @@ import { useLogOut } from '../hooks/use-session-change';
 import { useRestartToUpdate } from '../hooks/use-service-worker';
 import { useSignedIn } from '../hooks/use-signed-in';
 import {
+  ChangeEmailDialog,
   InviteDialog,
   JoinChannelDialog,
   NewChatModal,
   ProfileDialog,
-  ResetPasswordDialog,
+  SignInLinkDialog,
 } from './dialogs';
 import { CallStatus } from './CallStatus';
 import { Menu, MenuBar } from './MenuBar';
@@ -99,8 +100,12 @@ export function AppNavigation({
                 ? [
                     { label: 'Storage…', onClick: () => navigate('/admin') },
                     {
-                      label: 'Reset a Password…',
-                      onClick: () => open(ResetPasswordDialog, {}),
+                      label: 'Send a Sign-In Link…',
+                      onClick: () => open(SignInLinkDialog, {}),
+                    },
+                    {
+                      label: 'Change an Email…',
+                      onClick: () => open(ChangeEmailDialog, {}),
                     },
                   ]
                 : []),

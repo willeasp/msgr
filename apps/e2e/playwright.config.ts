@@ -1,6 +1,8 @@
 import { defineConfig, devices } from '@playwright/test';
 import { fileURLToPath } from 'node:url';
 import { e2eDatabaseUrl } from './database';
+import { MAIL_SERVER } from './mail-server';
+import { JWT_SECRET } from './session';
 
 const PORT = 4100;
 const SITE = `http://localhost:${PORT}`;
@@ -55,31 +57,37 @@ export default defineConfig({
       ],
     },
   },
-  webServer: {
-    // Here, not in globalSetup: Playwright starts the server before globalSetup runs.
-    command: `npx tsx prepare-database.ts && node ${repo(
-      'apps/api/dist/main.js'
-    )}`,
-    url: SITE,
-    // A fresh server every run, so login throttles start at zero.
-    reuseExistingServer: false,
-    env: {
-      NODE_ENV: 'production',
-      PORT: String(PORT),
-      DATABASE_URL: e2eDatabaseUrl(),
-      JWT_SECRET: 'e2e-only-secret-that-is-at-least-32-characters',
-      CORS_ORIGIN: SITE,
-      STATIC_DIR: repo('apps/frontend/dist'),
-      // Development's pair (apps/api/src/config.ts), so push is on.
-      VAPID_PUBLIC_KEY:
-        'BHdgRT9dGCZv-REtiHJtRv-vcQMexFE3rhRYq5_8EIqBR2zDLtUJ2SVOz2LBEq8Lone3iCmqO_W-uHT5C6eDLJ8',
-      VAPID_PRIVATE_KEY: 'Sy7TpkdTQnDIi_pqCnRTZegtIR265nJb2gFLqGF16kw',
-      // The seed's Erin, for the storage page, and Grace, for resetting a
-      // password: Erin's logins are all but spent (the throttle's ten).
-      ADMIN_EMAILS: 'erin@example.com,grace@example.com',
-      STORAGE_LIMIT_MB: '512',
-      // So GIFs are on; GIPHY is never reached (support.ts's fakeGiphy).
-      GIPHY_API_KEY: 'e2eNotARealKey',
+  webServer: [
+    { command: 'npx tsx mail-server.ts', url: MAIL_SERVER },
+    {
+      // Here, not in globalSetup: Playwright starts the server before globalSetup runs.
+      command: `npx tsx prepare-database.ts && node ${repo(
+        'apps/api/dist/main.js'
+      )}`,
+      url: SITE,
+      // A fresh server every run, so throttles start at zero.
+      reuseExistingServer: false,
+      env: {
+        NODE_ENV: 'production',
+        PORT: String(PORT),
+        DATABASE_URL: e2eDatabaseUrl(),
+        JWT_SECRET,
+        CORS_ORIGIN: SITE,
+        STATIC_DIR: repo('apps/frontend/dist'),
+        // Development's pair (apps/api/src/config.ts), so push is on.
+        VAPID_PUBLIC_KEY:
+          'BHdgRT9dGCZv-REtiHJtRv-vcQMexFE3rhRYq5_8EIqBR2zDLtUJ2SVOz2LBEq8Lone3iCmqO_W-uHT5C6eDLJ8',
+        VAPID_PRIVATE_KEY: 'Sy7TpkdTQnDIi_pqCnRTZegtIR265nJb2gFLqGF16kw',
+        // Codes are emailed to a stand-in, where the specs read them.
+        RESEND_API_KEY: 're_e2eNotARealKey',
+        RESEND_BASE_URL: MAIL_SERVER,
+        MAIL_FROM: 'msgr@example.com',
+        // The seed's Erin, for the storage page, and Grace, for sign-in links.
+        ADMIN_EMAILS: 'erin@example.com,grace@example.com',
+        STORAGE_LIMIT_MB: '512',
+        // So GIFs are on; GIPHY is never reached (support.ts's fakeGiphy).
+        GIPHY_API_KEY: 'e2eNotARealKey',
+      },
     },
-  },
+  ],
 });

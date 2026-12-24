@@ -1,0 +1,13 @@
+.form {
+  display: grid;
+  gap: calc(var(--line) * 0.5);
+  margin-top: var(--line);
+}
+
+.row {
+  display: grid;
+  /* A long address scrolls in its field rather than widening it. */
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: end;
+  gap: 1ch;
+}

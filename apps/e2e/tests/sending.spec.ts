@@ -12,7 +12,7 @@ import {
   joinChannel,
   liveConnection,
   newcomer,
-  signInAs,
+  requestAs,
 } from './support';
 
 /*
@@ -21,17 +21,13 @@ import {
  * doesn't get there says "Not Sent." with Try Again, which sends it once
  * whatever became of the first try. And a chat whose live connection has
  * been down a moment says "Reconnecting…" until it's back. Everyone here
- * but the inviter is new, signed up by invite, so the specs cost the login
- * throttle one sign-in in all.
+ * but the inviter is new, joined by invite.
  */
 
 let inviter: APIRequestContext;
 const people: APIRequestContext[] = [];
 test.beforeAll(async ({ playwright }) => {
-  inviter = await playwright.request.newContext({
-    baseURL: test.info().project.use.baseURL,
-  });
-  await signInAs(inviter, 'grace@example.com');
+  inviter = await requestAs(playwright, 'grace@example.com');
 });
 test.afterEach(async () => {
   await Promise.all(people.splice(0).map((person) => person.dispose()));

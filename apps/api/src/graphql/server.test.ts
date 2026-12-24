@@ -16,7 +16,7 @@ import {
 import type { MessageEvents } from '../application/ports.js';
 import { GiphyMedia } from '../domain/gif.js';
 import { MessageContent } from '../domain/message.js';
-import { newPasswordReset, type ResetCode } from '../domain/password-reset.js';
+import { newSignInLink, type SignInLinkCode } from '../domain/sign-in-link.js';
 import type { User } from '../domain/user.js';
 import { pictureVersion } from '../domain/picture.js';
 import { MAX_UPLOAD_BYTES } from '../domain/upload.js';
@@ -502,7 +502,7 @@ describe('server', () => {
     }
   });
 
-  it("closes someone's WebSocket when a password reset ends their sessions, and takes it back only signed in", async () => {
+  it("closes someone's WebSocket when a sign-in link ends their sessions, and takes it back only signed in", async () => {
     const grace = await app.fixtures.user({ name: 'Grace' });
     const token = await app.tokenFor(grace);
     const client = createClient({
@@ -514,9 +514,9 @@ describe('server', () => {
     const closed = new Promise<unknown>((resolve) =>
       client.on('closed', resolve)
     );
-    const code = 'reset-for-grace-000000' as ResetCode;
-    await app.deps.repositories.passwordResets.save(
-      newPasswordReset(code, grace.id, app.deps.clock())
+    const code = 'link-for-grace-0000000' as SignInLinkCode;
+    await app.deps.repositories.signInLinks.save(
+      newSignInLink(code, grace.id, app.deps.clock())
     );
 
     try {
@@ -525,9 +525,7 @@ describe('server', () => {
         .iterate({ query: 'subscription { messageReceived { content } }' })
         .next();
       await subscribed;
-      await app
-        .services()
-        .passwordResets.redeem({ code, password: 'nanoseconds' });
+      await app.services().signInLinks.redeem(code);
 
       expect(await closed).toMatchObject({ code: 4403 });
       // It came back by itself, with the session that ended.

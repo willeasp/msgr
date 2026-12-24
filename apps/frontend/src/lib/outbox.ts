@@ -1,4 +1,4 @@
-import { CombinedGraphQLErrors } from '@apollo/client/errors';
+import { refusalOf } from './refusal';
 
 /*
  * Messages the viewer sent from this page, shown at once at the foot of
@@ -177,11 +177,8 @@ export const tooLong = (content: string): string | null =>
  * reached, failed, or took too long.
  */
 export function whyNotSent(error: unknown): string | null {
-  if (!CombinedGraphQLErrors.is(error)) return null;
-  const refused = error.errors.find(
-    ({ extensions }) => extensions?.['code'] === 'BAD_USER_INPUT'
-  );
-  return refused?.message ?? null;
+  const { code, message } = refusalOf(error);
+  return code === 'BAD_USER_INPUT' ? message : null;
 }
 
 /**

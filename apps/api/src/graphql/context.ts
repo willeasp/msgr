@@ -5,20 +5,20 @@ import { unauthenticated } from './errors.js';
 
 export interface Context extends Scope {
   /**
-   * The signed-in user, or `null` for an anonymous request. A login or sign-up
-   * sets it, so the rest of that operation resolves as the new user.
+   * The signed-in user, or `null` for an anonymous request. Signing in or
+   * joining sets it, so the rest of that operation resolves as the new user.
    */
   viewer: User | null;
   readonly cookie: SessionCookie;
 }
 
-/** Persists a login on the transport that carried it. */
+/** Persists a session on the transport that carried it. */
 export interface SessionCookie {
   set(token: SessionToken): void;
   clear(): void;
 }
 
-/** WebSockets cannot set cookies; clients keep the token from `login`. */
+/** WebSockets cannot set cookies; clients keep the token they signed in with. */
 export const noCookie: SessionCookie = {
   set: () => undefined,
   clear: () => undefined,
@@ -37,7 +37,7 @@ export async function createContext(
   return { ...scope, viewer, cookie: request.cookie };
 }
 
-/** A login, sign-up or password reset succeeded: keep the session, and act as its user from here on. */
+/** Someone signed in or joined, by a code or a link: keep the session, and act as its user from here on. */
 export function startSession<S extends Session>(ctx: Context, session: S): S {
   ctx.cookie.set(session.token);
   ctx.viewer = session.user;

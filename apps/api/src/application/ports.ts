@@ -8,6 +8,11 @@ import type {
   SelfChat,
   DirectPair,
 } from '../domain/chat.js';
+import type {
+  CodeRequest,
+  CodeRequestId,
+  EmailCode,
+} from '../domain/email-code.js';
 import type { Unavailable } from '../domain/errors.js';
 import type {
   GifOffset,
@@ -18,13 +23,14 @@ import type {
 import type { Invite, InviteCode } from '../domain/invite.js';
 import type { LinkPreview } from '../domain/link-preview.js';
 import type { Url } from '../domain/link.js';
+import type { Mail } from '../domain/mail.js';
 import type { MediaPart } from '../domain/media.js';
 import type { Message, MessageId, NewMessage } from '../domain/message.js';
 import type { Page } from '../domain/page.js';
-import type { PasswordReset, ResetCode } from '../domain/password-reset.js';
 import type { Push, PushSubscription } from '../domain/push.js';
 import type { Read, Unread, UnreadTotal } from '../domain/read.js';
 import type { Result } from '../domain/result.js';
+import type { SignInLink, SignInLinkCode } from '../domain/sign-in-link.js';
 import type { StorageUsage } from '../domain/storage.js';
 import type { PictureCodec } from '../domain/picture.js';
 import type { Typing } from '../domain/typing.js';
@@ -33,7 +39,6 @@ import type {
   Account,
   Credentials,
   Email,
-  NewPassword,
   NewUser,
   PasswordHash,
   Profile,
@@ -55,10 +60,12 @@ import type { Switchboard } from './switchboard.js';
 export interface UserRepository {
   findByIds(ids: readonly UserId[]): Promise<User[]>;
   findCredentials(email: Email): Promise<Credentials | null>;
-  /** Whoever a session is for; null once a password reset has ended it. */
+  /** Whoever a session is for; null once a sign-in link has ended it. */
   findBySession(claim: SessionClaim): Promise<User | null>;
   /** Replaces the user's name and picture; the user as they are now. */
   saveProfile(id: UserId, profile: Profile): Promise<User>;
+  /** Replaces the user's email, unless someone else has it; race-safe. */
+  saveEmail(id: UserId, email: Email): Promise<Result<User, 'EmailTaken'>>;
   /** Name or email contains `term` (case-insensitive), ordered by name. */
   search(
     term: SearchTerm,
@@ -165,14 +172,15 @@ export interface ReadRepository {
 
 export interface InviteRepository {
   create(invite: Invite): Promise<void>;
-  /** Who sent the invite, while it's unused and, at `at`, not yet expired; else null. */
+  /** Whom the invite would let in; null unless it's unused and, at `at`, not yet expired. */
   findRedeemable(
     code: InviteCode,
     at: Date
-  ): Promise<Pick<Invite, 'invitedBy'> | null>;
+  ): Promise<Pick<Invite, 'email'> | null>;
   /**
    * Spends the invite on a new user, atomically: if anything fails, nothing
-   * changes. A used, expired or unknown invite is `InviteUnavailable`.
+   * changes. A used, expired or unknown invite, or one for another email, is
+   * `InviteUnavailable`.
    */
   redeem(
     code: InviteCode,
@@ -186,22 +194,30 @@ export interface InviteRepository {
   >;
 }
 
-/** Ways back in for people who forgot their passwords, at most one each. */
-export interface PasswordResetRepository {
-  /** Keeps the reset, in place of any its user had. */
-  save(reset: PasswordReset): Promise<void>;
-  /** Whose reset the code is; null once it's used, replaced or, at `at`, expired. */
-  findUser(code: ResetCode, at: Date): Promise<User | null>;
+/** Codes emailed to prove an address, until they're used or expire. */
+export interface EmailCodeRepository {
+  /** Keeps a request, and forgets every one that, at `at`, has expired. */
+  save(request: CodeRequest, at: Date): Promise<void>;
   /**
-   * Spends the reset on a new password for its user, atomically, ending every
-   * session they had and letting go of the browsers those notified. Null, and
+   * Spends the request on its code, atomically: the email that proves. Null
+   * for the wrong code, which counts as one of the request's tries, and for a
+   * request used, tried too often, unknown or, at `at`, expired.
+   */
+  redeem(id: CodeRequestId, code: EmailCode, at: Date): Promise<Email | null>;
+}
+
+/** Ways back in for people who can't get at their email, at most one each. */
+export interface SignInLinkRepository {
+  /** Keeps the link, in place of any its user had. */
+  save(link: SignInLink): Promise<void>;
+  /** Whose link the code is; null once it's used, replaced or, at `at`, expired. */
+  findUser(code: SignInLinkCode, at: Date): Promise<User | null>;
+  /**
+   * Spends the link, atomically, ending every session its user had, letting go
+   * of the browsers those notified and forgetting their password. Null, and
    * nothing changed, for a used, replaced, expired or unknown one.
    */
-  redeem(
-    code: ResetCode,
-    passwordHash: PasswordHash,
-    at: Date
-  ): Promise<Account | null>;
+  redeem(code: SignInLinkCode, at: Date): Promise<Account | null>;
 }
 
 /** A browser's push subscription, and the user it notifies. */
@@ -226,12 +242,13 @@ export interface Repositories {
   readonly uploads: UploadRepository;
   readonly reads: ReadRepository;
   readonly invites: InviteRepository;
-  readonly passwordResets: PasswordResetRepository;
+  readonly emailCodes: EmailCodeRepository;
+  readonly signInLinks: SignInLinkRepository;
   readonly pushSubscriptions: PushSubscriptionRepository;
 }
 
+/** Checks the passwords of the deprecated `login`; nobody sets one any more. */
 export interface PasswordHasher {
-  hash(password: NewPassword): Promise<PasswordHash>;
   /**
    * With `hash === null` the password is checked against a decoy, so a login
    * for an unknown email takes as long as one with a wrong password.
@@ -334,8 +351,16 @@ export interface GiphyFile {
 /** A fresh, unguessable invite code. */
 export type InviteCodes = () => InviteCode;
 
-/** A fresh, unguessable password reset code. */
-export type ResetCodes = () => ResetCode;
+/** A fresh request id and code, neither to be guessed. */
+export type EmailCodes = () => Pick<CodeRequest, 'id' | 'code'>;
+
+/** Sends an email. Throws if it couldn't be handed over. */
+export interface Mailer {
+  send(to: Email, mail: Mail): Promise<void>;
+}
+
+/** A fresh, unguessable sign-in link code. */
+export type SignInLinkCodes = () => SignInLinkCode;
 
 /** Counts attempts per key and refuses a key that has had too many lately. */
 export interface Throttle {
@@ -360,8 +385,16 @@ export interface Ports {
   readonly callEvents: CallEvents;
   readonly clock: Clock;
   readonly inviteCodes: InviteCodes;
-  readonly resetCodes: ResetCodes;
+  readonly signInLinkCodes: SignInLinkCodes;
+  readonly emailCodes: EmailCodes;
+  readonly mailer: Mailer;
   readonly throttle: Throttle;
+  /** The address people open the app at, for the links in its mail. */
+  readonly site: string;
+  /** Counts what's emailed: codes, each a few more guesses too, and invites. */
+  readonly mailThrottle: Throttle;
+  /** Counts every invite emailed, so that they leave the day's mail to codes. */
+  readonly inviteMailThrottle: Throttle;
   readonly linkPreviewer: LinkPreviewer;
   /** Null while GIFs are off: the server has no GIPHY_API_KEY. */
   readonly giphy: Giphy | null;
@@ -373,7 +406,7 @@ export interface Ports {
   readonly liveSessions: LiveSessions;
   /** The STUN server callers ask for their own addresses, to reach each other directly; null for none. */
   readonly stunUrl: string | null;
-  /** Whoever may see the admin page and reset passwords. */
+  /** Whoever may see the admin page and make sign-in links. */
   readonly admins: readonly Email[];
   readonly storageGauge: StorageGauge;
   /** The database plan's allowance, in bytes; null when none is set. */

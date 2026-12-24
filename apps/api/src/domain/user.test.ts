@@ -1,12 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import {
-  Avatar,
-  DisplayName,
-  Email,
-  NewPassword,
-  Profile,
-  SearchTerm,
-} from './user.js';
+import { Avatar, DisplayName, Email, Profile, SearchTerm } from './user.js';
 import { zlibPictureCodec } from '../infrastructure/zlib-picture-codec.js';
 import { pictureInput } from '../testing/pictures.js';
 
@@ -18,13 +11,27 @@ describe('Email.parse', () => {
     });
   });
 
-  it.each(['', 'ada', '@example.com', 'ada@', 'a da@example.com'])(
-    'rejects %j',
+  it.each([
+    '',
+    'ada',
+    '@example.com',
+    'ada@',
+    'a da@example.com',
+    '<ada@example.com>',
+    'x<ada@example.com>',
+    'ada@example.com,grace@example.com',
+    '"ada"@example.com',
+  ])('rejects %j', (raw) => {
+    expect(Email.parse(raw)).toMatchObject({
+      ok: false,
+      error: { type: 'InvalidInput', field: 'email' },
+    });
+  });
+
+  it.each(['ada+msgr@example.com', "o'brien@example.co.uk", 'åsa@example.se'])(
+    'takes %j',
     (raw) => {
-      expect(Email.parse(raw)).toMatchObject({
-        ok: false,
-        error: { type: 'InvalidInput', field: 'email' },
-      });
+      expect(Email.parse(raw)).toEqual({ ok: true, value: raw });
     }
   );
 
@@ -65,29 +72,6 @@ describe('DisplayName.parse', () => {
     expect(DisplayName.parse('x'.repeat(DisplayName.MAX_LENGTH + 1)).ok).toBe(
       false
     );
-  });
-});
-
-describe('NewPassword.parse', () => {
-  it('keeps the password exactly as typed', () => {
-    expect(NewPassword.parse(' correct horse ')).toEqual({
-      ok: true,
-      value: ' correct horse ',
-    });
-  });
-
-  it('needs at least 8 characters', () => {
-    expect(NewPassword.parse('1234567')).toMatchObject({
-      ok: false,
-      error: { type: 'InvalidInput', field: 'password' },
-    });
-  });
-
-  it('refuses more than bcrypt reads: 72 bytes, not characters', () => {
-    expect(NewPassword.parse('a'.repeat(72)).ok).toBe(true);
-    expect(NewPassword.parse('a'.repeat(73)).ok).toBe(false);
-    // Each "é" is two bytes in UTF-8.
-    expect(NewPassword.parse('é'.repeat(37)).ok).toBe(false);
   });
 });
 
