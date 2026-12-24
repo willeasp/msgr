@@ -12,7 +12,7 @@ import {
   validate,
   type DocumentNode,
 } from 'graphql';
-import { CloseCode } from 'graphql-ws';
+import { CloseCode, MessageType } from 'graphql-ws';
 import { useServer } from 'graphql-ws/use/ws';
 import { readdirSync } from 'node:fs';
 import { createServer, type IncomingMessage } from 'node:http';
@@ -33,6 +33,7 @@ import { serveGiphy } from './gifs.js';
 import { serveMedia } from './media.js';
 import { oneThingPerMutation } from './one-thing-per-mutation.js';
 import { resolvers } from './resolvers.js';
+import { keepableText } from './scalars.js';
 import { typeDefs } from './schema.js';
 import {
   measureOperations,
@@ -40,12 +41,21 @@ import {
   traceRequests,
 } from './telemetry.js';
 
-export const schema = makeExecutableSchema({ typeDefs, resolvers });
+export const schema = makeExecutableSchema({
+  typeDefs,
+  resolvers: { ...keepableText, ...resolvers },
+});
 
 const PATH = '/graphql';
 const COOKIE = 'token';
 /** Subscriptions one socket may hold; the app holds 5. */
 export const MAX_SUBSCRIPTIONS = 20;
+/** Messages of the socket's protocol that a client may not send. */
+const SERVERS_OWN = new Set([
+  MessageType.ConnectionAck,
+  MessageType.Next,
+  MessageType.Error,
+]);
 
 /**
  * Scripts, styles, fonts and connections only from this address; images may
@@ -120,6 +130,14 @@ export async function startServer(
   const subscriptions = useServer(
     {
       schema,
+      // What only a server says, graphql-ws would log as a failure of ours;
+      // what it can't read, it closes the socket for.
+      jsonMessageReviver: (key, value) => {
+        if (key === '' && SERVERS_OWN.has(value?.type)) {
+          throw new Error('Only a server says that');
+        }
+        return value;
+      },
       // Browsers always say which site opened a socket. Refuse every site but
       // ours, or any page could open one riding the visitor's session cookie.
       onConnect: async (ctx) => {
@@ -182,9 +200,14 @@ export async function startServer(
     sockets
   );
 
-  // A frame that isn't one is the client's mistake, for which `ws` has closed
-  // the socket already; graphql-ws logs it as ours, so we listen in its place.
   sockets.on('connection', (socket) => {
+    // An answer that can't be sent has nobody to hear it: the client has gone.
+    // graphql-ws would log each as ours, and one that left may be owed many.
+    const send = socket.send.bind(socket);
+    socket.send = (data: string, sent?: unknown) =>
+      send(data, () => typeof sent === 'function' && sent());
+    // A frame that isn't one is the client's mistake, for which `ws` has closed
+    // the socket already; graphql-ws logs that too, so we listen in its place.
     socket.removeAllListeners('error').on('error', (error) => {
       if (!('code' in error && String(error.code).startsWith('WS_ERR_'))) {
         console.error('A socket failed:', error);

@@ -1,10 +1,21 @@
 import { randomBytes } from 'node:crypto';
+import { once } from 'node:events';
 import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { brotliCompressSync, deflateRawSync, gzipSync } from 'node:zlib';
-import { createClient, type Client } from 'graphql-ws';
-import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
+import { CloseCode, createClient, type Client } from 'graphql-ws';
+import {
+  afterAll,
+  afterEach,
+  beforeAll,
+  beforeEach,
+  describe,
+  expect,
+  it,
+  vi,
+  type MockInstance,
+} from 'vitest';
 import { WebSocket } from 'ws';
 import {
   byteLength,
@@ -885,69 +896,140 @@ describe('the built app, compressed', () => {
   });
 });
 
-describe('what a client gets wrong', () => {
-  it('is answered, and never logged: its words are the client’s, and anyone could fill the log', async () => {
+// Its words are the client's, and anyone could fill the log, or mail an alert.
+describe('what a client gets wrong is answered, and never logged:', () => {
+  let server: Server;
+  let client: Client;
+  let logged: MockInstance<typeof console.error>;
+
+  beforeAll(async () => {
     // As it runs for real: Express logs nothing in a test.
     vi.stubEnv('NODE_ENV', 'production');
-    const logged = vi
-      .spyOn(console, 'error')
-      .mockImplementation(() => undefined);
-    const app = createTestApp();
-    const server = await startServer(app.deps, {
+    server = await startServer(createTestApp().deps, {
       ...testConfig,
       staticDir: builtApp(),
     });
-    const site = server.url.replace(/\/graphql$/, '');
-    const client = createClient({
+  });
+  afterAll(async () => {
+    vi.unstubAllEnvs();
+    await server.stop();
+  });
+  beforeEach(() => {
+    logged = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    client = createClient({
       url: server.url.replace(/^http/, 'ws'),
       webSocketImpl: socketWith({ cookie: 'token=%zz' }),
     });
-    try {
-      for (const [path, status] of [
-        ['/assets/index-gone.js', 404],
-        ['/assets/%zz', 400],
-      ] as const) {
-        const answer = await fetch(`${site}${path}`);
-        expect(answer.status).toBe(status);
-        expect(await answer.text()).toBe('');
-      }
-      const events = client.iterate({
-        query: 'subscription ($chat: ID!) { watching(chatId: $chat) }',
-        variables: { chat: { not: 'an id' } },
-      });
-      expect((await events.next()).value).toMatchObject({
-        errors: [{ extensions: { code: 'BAD_USER_INPUT' } }],
-      });
-      // Nested until the stack overflows: the first as it's read, the second,
-      // which is whole, as it's checked.
-      for (const query of [
-        '{a'.repeat(7_000),
-        `subscription {${'...{'.repeat(6_000)}a${'}'.repeat(6_001)}`,
-      ]) {
-        const tooLong = { message: expect.stringContaining('1000 tokens') };
-        await expect(client.iterate({ query }).next()).rejects.toMatchObject([
-          tooLong,
-        ]);
-        const answer = await fetch(server.url, {
-          method: 'POST',
-          headers: { 'content-type': 'application/json' },
-          body: JSON.stringify({ query }),
-        });
-        expect(answer.status).toBe(400);
-        expect(await answer.json()).toMatchObject({ errors: [tooLong] });
-      }
-      await expect(
-        client.iterate({ query: '{ "not a field" }' }).next()
-      ).rejects.toMatchObject([
-        { message: expect.stringMatching(/^Syntax Error/) },
-      ]);
-      expect(logged).not.toHaveBeenCalled();
-    } finally {
-      logged.mockRestore();
-      vi.unstubAllEnvs();
-      await client.dispose();
-      await server.stop();
+  });
+  afterEach(async () => {
+    await client.dispose();
+    const calls = logged.mock.calls;
+    logged.mockRestore();
+    expect(calls).toEqual([]);
+  });
+
+  /** Over HTTP. */
+  const ask = async (query: string, variables?: object) => {
+    const answer = await fetch(server.url, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ query, variables }),
+    });
+    return { status: answer.status, body: await answer.json() };
+  };
+  /** Over the socket. */
+  const subscribe = (query: string, variables?: Record<string, unknown>) =>
+    client.iterate({ query, variables }).next();
+  /** A socket that speaks the protocol by hand. */
+  const socket = async () => {
+    const opened = new WebSocket(
+      server.url.replace(/^http/, 'ws'),
+      'graphql-transport-ws'
+    );
+    await once(opened, 'open');
+    return opened;
+  };
+
+  it('a file that isn’t there, and an address that isn’t one', async () => {
+    const site = server.url.replace(/\/graphql$/, '');
+    for (const [path, status] of [
+      ['/assets/index-gone.js', 404],
+      ['/assets/%zz', 400],
+    ] as const) {
+      const answer = await fetch(`${site}${path}`);
+      expect(answer.status).toBe(status);
+      expect(await answer.text()).toBe('');
     }
+  });
+
+  it('a query that can’t be read', async () => {
+    await expect(subscribe('{ "not a field" }')).rejects.toMatchObject([
+      { message: expect.stringMatching(/^Syntax Error/) },
+    ]);
+  });
+
+  it.each([
+    ['read', '{a'.repeat(7_000)],
+    ['checked', `subscription {${'...{'.repeat(6_000)}a${'}'.repeat(6_001)}`],
+  ])(
+    'a query nested until the stack overflows as it’s %s',
+    async (_, query) => {
+      const errors = [{ message: expect.stringContaining('1000 tokens') }];
+      await expect(subscribe(query)).rejects.toMatchObject(errors);
+      expect(await ask(query)).toMatchObject({ status: 400, body: { errors } });
+    }
+  );
+
+  it.each([
+    ['something else', { not: 'text' }],
+    ['a NUL, which Postgres can’t hold', 'a\0b'],
+    ['half a character, which Prisma can’t send', '\ud83d'],
+  ])('text or an id that is %s', async (_, sent) => {
+    const errors = [{ extensions: { code: 'BAD_USER_INPUT' } }];
+    expect(
+      await ask(
+        'mutation ($email: String!) { login(email: $email, password: "x") { token } }',
+        { email: sent }
+      )
+    ).toMatchObject({ body: { errors } });
+    expect(
+      await subscribe('subscription ($chat: ID!) { watching(chatId: $chat) }', {
+        chat: sent,
+      })
+    ).toMatchObject({ value: { errors } });
+  });
+
+  it('the same text written in the query itself', async () => {
+    expect(
+      await ask(
+        'mutation { login(email: "a\\u0000b", password: "x") { token } }'
+      )
+    ).toMatchObject({ status: 400 });
+  });
+
+  it('what only a server says', async () => {
+    const mistaken = await socket();
+    mistaken.send('{"type":"connection_ack"}');
+    const [code] = await once(mistaken, 'close');
+    expect(code).toBe(CloseCode.BadRequest);
+  });
+
+  it('leaving before hearing the answers, more than the network holds', async () => {
+    const rude = await socket();
+    rude.send('{"type":"connection_init"}');
+    await once(rude, 'message');
+    rude.pause();
+    // Each is quoted in the answer.
+    const query = `{ "${'x'.repeat(30_000)}" }`;
+    for (let id = 0; id < 600; id += 1) {
+      rude.send(
+        JSON.stringify({ type: 'subscribe', id: `${id}`, payload: { query } })
+      );
+    }
+    await vi.waitFor(() => expect(rude.bufferedAmount).toBe(0), 5_000);
+    rude.terminate();
+    // For the server to see it go, and find what it couldn't send.
+    await new Promise((wait) => setTimeout(wait, 200));
   });
 });
 

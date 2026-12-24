@@ -1,4 +1,38 @@
-import { GraphQLError, GraphQLScalarType, Kind } from 'graphql';
+import {
+  GraphQLError,
+  GraphQLID,
+  GraphQLScalarType,
+  GraphQLString,
+  Kind,
+} from 'graphql';
+
+/** A NUL, which Postgres can't hold, or half a character, which Prisma can't send it. */
+const UNKEEPABLE = /[\0\p{Surrogate}]/u;
+
+/**
+ * GraphQL's own scalar, less text the database would fail on: a mistake of
+ * the client's, answered as one here rather than thrown as a defect there.
+ */
+function keepable<T>(scalar: GraphQLScalarType<T>): GraphQLScalarType<T> {
+  const { parseValue, parseLiteral, ...rest } = scalar.toConfig();
+  const checked = (value: T): T => {
+    if (typeof value === 'string' && UNKEEPABLE.test(value)) {
+      throw new GraphQLError('Text can’t hold a NUL or half a character');
+    }
+    return value;
+  };
+  return new GraphQLScalarType({
+    ...rest,
+    parseValue: (value) => checked(parseValue(value)),
+    parseLiteral: (node, variables) => checked(parseLiteral(node, variables)),
+  });
+}
+
+/** Every text and id a client sends is one of these. */
+export const keepableText = {
+  String: keepable(GraphQLString),
+  ID: keepable(GraphQLID),
+};
 
 export const DateTime = new GraphQLScalarType<Date, string>({
   name: 'DateTime',

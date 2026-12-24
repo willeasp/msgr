@@ -82,9 +82,7 @@ export const Email = {
   MAX_LENGTH: 254,
   parse(raw: string): Result<Email, InvalidInput> {
     const email = raw.trim().toLowerCase();
-    // Nor control characters: Postgres can't hold a NUL, and fails on being asked.
-    const shape = /^[^\s@\p{Cc}]+@[^\s@\p{Cc}]+$/u;
-    if (email.length > Email.MAX_LENGTH || !shape.test(email)) {
+    if (email.length > Email.MAX_LENGTH || !/^[^\s@]+@[^\s@]+$/.test(email)) {
       return err(invalidInput('email', 'Must be a valid email address'));
     }
     return ok(email as Email);
