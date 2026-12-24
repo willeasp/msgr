@@ -1,30 +1,30 @@
 import { describe, expect, it } from 'vitest';
 import { zlibPictureCodec } from '../infrastructure/zlib-picture-codec.js';
-import { exampleMovie } from '../testing/movies.js';
 import { examplePicture } from '../testing/pictures.js';
-import { exampleSound } from '../testing/sounds.js';
 import { movieUpload, pictureUpload, soundUpload } from '../testing/uploads.js';
 import { Movie } from './movie.js';
 import { ok } from './result.js';
-import { MAX_UPLOAD_BYTES, Upload, type RawUpload } from './upload.js';
+import { isMediaPart, Media, type MediaSize } from './media.js';
+import { MAX_UPLOAD_BYTES } from './upload.js';
 
-const none = { picture: null, movie: null, sound: null };
-
-describe('an upload', () => {
-  it('is the picture, movie or sound its bytes are, kept as any message’s is', () => {
-    for (const [{ raw, bytes }, media] of [
-      [pictureUpload(), { ...none, picture: examplePicture() }],
-      [movieUpload(), { ...none, movie: exampleMovie() }],
-      [soundUpload(), { ...none, sound: exampleSound() }],
+describe('Media.parse', () => {
+  it('is the picture, movie or sound its bytes are, with its size', () => {
+    for (const [{ raw, bytes }, kept] of [
+      // The server's own compression, not the sender's.
+      [pictureUpload(), examplePicture().deflated],
+      [movieUpload(), movieUpload().bytes],
+      [soundUpload(), soundUpload().bytes],
     ] as const) {
-      expect(Upload.parse(raw, bytes, zlibPictureCodec)).toEqual(ok(media));
+      expect(Media.parse(raw, bytes, zlibPictureCodec)).toEqual(
+        ok({ size: raw, bytes: kept })
+      );
     }
   });
 
-  it('is refused as its part, for what any message’s would be', () => {
+  it('is refused as its part', () => {
     const picture = pictureUpload(13, 7).bytes;
     const movie = movieUpload(13, 7, 3).bytes;
-    const cases: [RawUpload, Uint8Array, string][] = [
+    const cases: [MediaSize, Uint8Array, string][] = [
       // Bytes of another size.
       [{ part: 'picture', width: 7, height: 7 }, picture, 'picture'],
       [{ part: 'movie', width: 13, height: 7, frames: 49 }, movie, 'movie'],
@@ -39,7 +39,7 @@ describe('an upload', () => {
     ];
 
     for (const [raw, bytes, field] of cases) {
-      expect(Upload.parse(raw, bytes, zlibPictureCodec)).toMatchObject({
+      expect(Media.parse(raw, bytes, zlibPictureCodec)).toMatchObject({
         ok: false,
         error: { type: 'InvalidInput', field },
       });
@@ -48,5 +48,14 @@ describe('an upload', () => {
 
   it('is at most as big as the largest movie', () => {
     expect(MAX_UPLOAD_BYTES).toBe(Movie.MAX_BYTES);
+  });
+});
+
+describe('isMediaPart', () => {
+  it('knows the parts a message can have, and nothing every object has', () => {
+    expect(['picture', 'movie', 'sound'].every(isMediaPart)).toBe(true);
+    expect(['', 'Picture', 'content', 'toString'].some(isMediaPart)).toBe(
+      false
+    );
   });
 });

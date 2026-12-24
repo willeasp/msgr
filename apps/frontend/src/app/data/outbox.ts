@@ -2,7 +2,7 @@ import type { ApolloCache, ApolloClient } from '@apollo/client';
 import type { Made } from '../../lib/attachment';
 import { gql } from '../../lib/__generated__';
 import type {
-  GetChatMessagesQuery,
+  HistoryMessageFragment,
   MediaPart,
 } from '../../lib/__generated__/graphql';
 import {
@@ -36,57 +36,13 @@ const SEND_MESSAGE = gql(`
     sendMessage(
       input: { id: $id, chatId: $chatId, content: $content, uploaded: $uploaded }
     ) {
-      id
-      content
-      picture {
-        width
-        height
-        url
-      }
-      movie {
-        width
-        height
-        frames
-        url
-      }
-      sound {
-        frames
-        url
-      }
-      createdAt
-      sender {
-        id
-        name
-        avatar {
-          width
-          height
-          url
-        }
-      }
-      chat {
-        id
-        kind
-        title
-        counterpart {
-          id
-          name
-          avatar {
-            width
-            height
-            url
-          }
-        }
-        participants {
-          id
-          name
-        }
-      }
+      ...ReceivedMessage
     }
   }
 `);
 
 /** A message as a chat's history shows it. */
-export type HistoryMessage = GetChatMessagesQuery['messages'][number];
+export type HistoryMessage = HistoryMessageFragment;
 
 /** The longest a message waits for the last typing notice: one that hangs mustn't hold it. */
 const TYPING_WAIT_MS = 2_000;

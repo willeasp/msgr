@@ -114,13 +114,10 @@ export function messageNotification(
       chat.kind === 'direct'
         ? sender.name
         : `${sender.name} in ${titleOf(chat, sender)}`,
-    body: message.content
-      ? cut(message.content)
-      : message.movie
-      ? 'Sent a movie.'
-      : message.sound
-      ? 'Sent a sound.'
-      : 'Sent a picture.',
+    body:
+      message.content === null
+        ? `Sent a ${message.media.part}.`
+        : cut(message.content),
     chatId: chat.id,
   };
 }

@@ -1,14 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import {
-  mediaPartOf,
-  MessageBody,
-  MessageContent,
-  MessageDraft,
-  MessageId,
-} from './message.js';
-import type { Movie } from './movie.js';
-import type { Picture } from './picture.js';
-import type { Sound } from './sound.js';
+import { MessageContent, MessageDraft, MessageId } from './message.js';
 import { ok } from './result.js';
 
 describe('MessageContent.parse', () => {
@@ -34,55 +25,6 @@ describe('MessageContent.parse', () => {
     const max = 'x'.repeat(MessageContent.MAX_LENGTH);
     expect(MessageContent.parse(max).ok).toBe(true);
     expect(MessageContent.parse(`${max}x`).ok).toBe(false);
-  });
-});
-
-describe('MessageBody.ofParts', () => {
-  const text = 'Hello' as MessageContent;
-  const picture = {
-    width: 1,
-    height: 1,
-    deflated: new Uint8Array(),
-  } as Picture;
-  const movie = {
-    width: 1,
-    height: 1,
-    frames: 1,
-    coded: new Uint8Array(),
-  } as Movie;
-  const sound = { frames: 2, coded: new Uint8Array() } as Sound;
-  const none = { picture: null, movie: null, sound: null };
-
-  it('takes text, a picture, a movie or a sound, or text with one of them', () => {
-    expect(MessageBody.ofParts(text, null, null, null)).toEqual({
-      content: text,
-      ...none,
-    });
-    for (const content of [null, text]) {
-      const of = { content, ...none };
-      expect(MessageBody.ofParts(content, picture, null, null)).toEqual({
-        ...of,
-        picture,
-      });
-      expect(MessageBody.ofParts(content, null, movie, null)).toEqual({
-        ...of,
-        movie,
-      });
-      expect(MessageBody.ofParts(content, null, null, sound)).toEqual({
-        ...of,
-        sound,
-      });
-    }
-  });
-
-  it('is null for nothing at all, and for two things attached', () => {
-    expect(MessageBody.ofParts(null, null, null, null)).toBeNull();
-    for (const content of [null, text]) {
-      expect(MessageBody.ofParts(content, picture, movie, null)).toBeNull();
-      expect(MessageBody.ofParts(content, picture, null, sound)).toBeNull();
-      expect(MessageBody.ofParts(content, null, movie, sound)).toBeNull();
-      expect(MessageBody.ofParts(content, picture, movie, sound)).toBeNull();
-    }
   });
 });
 
@@ -121,27 +63,6 @@ describe('MessageDraft.parse', () => {
         error: { type: 'InvalidInput', field },
       });
     }
-  });
-});
-
-describe('mediaPartOf', () => {
-  const text = 'hi' as MessageContent;
-  it('names the part with bytes of its own, if any', () => {
-    const none = { picture: null, movie: null, sound: null };
-    expect(mediaPartOf({ content: text, ...none })).toBeNull();
-    expect(
-      mediaPartOf({ content: null, ...none, picture: { width: 1, height: 1 } })
-    ).toBe('picture');
-    expect(
-      mediaPartOf({
-        content: text,
-        ...none,
-        movie: { width: 1, height: 1, frames: 1 },
-      })
-    ).toBe('movie');
-    expect(mediaPartOf({ content: null, ...none, sound: { frames: 2 } })).toBe(
-      'sound'
-    );
   });
 });
 
