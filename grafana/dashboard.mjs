@@ -436,7 +436,7 @@ export function dashboard({ prometheus, loki, tempo }) {
         id: index + 1,
         gridPos,
         targets: panel.targets.map((target, i) => ({
-          refId: 'ABCDEF'[i],
+          refId: String.fromCharCode(65 + i), // A, B, …
           datasource: panel.datasource,
           ...target,
         })),

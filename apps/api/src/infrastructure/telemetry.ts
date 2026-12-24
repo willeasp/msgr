@@ -302,13 +302,13 @@ const stackOf = (error: Error): string => {
 
 /**
  * Less every email address and id. An address is whatever we'd take for one,
- * and whatever touches it; not across a slash, as in a stack's
- * `node_modules/@apollo/…`, and no longer than `Email` allows, so a long text
- * takes no time. An id is Prisma's or a message's own.
+ * and whatever touches it, but for a stack's `node_modules/@apollo/…`, and no
+ * longer than `Email` allows, so a long text takes no time. An id is Prisma's
+ * or a message's own.
  */
 const anonymous = (text: string): string =>
   shortened(text)
-    .replace(/[^\s@/]{1,254}@[^\s@/]{1,254}/g, '(an email)')
+    .replace(/[^\s@]{1,254}(?<!node_modules\/)@[^\s@]{1,254}/g, '(an email)')
     .replace(
       /\bc[a-z0-9]{24}\b|\b[\da-f]{8}(?:-[\da-f]{4}){3}-[\da-f]{12}\b/g,
       '(an id)'

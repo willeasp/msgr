@@ -124,18 +124,20 @@ describe('signing in with a code', () => {
     log.mockRestore();
   });
 
-  it('logs nothing of an address that no mail can go to: it’s their mistake', async () => {
-    const log = vi.spyOn(console, 'error').mockReturnValue(undefined);
+  it('says that no mail can go to an address, but not which, nor as an error of ours', async () => {
+    const error = vi.spyOn(console, 'error').mockReturnValue(undefined);
+    const warn = vi.spyOn(console, 'warn').mockReturnValue(undefined);
     const send = vi.fn(async () => err(invalidInput('email', 'No such place')));
     const { fixtures, auth } = mailedApp({ mailer: { send } });
     await fixtures.user({ name: 'Ada' });
 
     expectOk(await auth().sendCode({ email: 'ada@example.com' }));
 
-    await afterAnswers();
-    expect(send).toHaveBeenCalledOnce();
-    expect(log).not.toHaveBeenCalled();
-    log.mockRestore();
+    await vi.waitFor(() =>
+      expect(warn.mock.calls).toEqual([['No mail can go to an address']])
+    );
+    expect(error).not.toHaveBeenCalled();
+    vi.restoreAllMocks();
   });
 
   it('is no use to another browser, which never heard the request', async () => {

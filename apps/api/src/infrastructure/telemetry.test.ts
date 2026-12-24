@@ -72,7 +72,9 @@ describe('telemetry', () => {
     silence();
     const telemetry = recordTelemetry();
 
-    const failed = new Error("No room for o'brien@example.com or anna@exämple");
+    const failed = new Error(
+      "No room for o'brien@example.com, anna@exämple or a/da/@example"
+    );
     failed.stack = `Error: ${failed.message}
     at run (/app/node_modules/@apollo/server/x.js:1:2)`;
     console.error(failed);
@@ -80,7 +82,9 @@ describe('telemetry', () => {
     console.log(`${'x '.repeat(4_094)}${'ada'.repeat(9)}@example.com`);
 
     const [error, long] = await telemetry.logs();
-    expect(error?.body).toBe('Error: No room for (an email) or (an email)');
+    expect(error?.body).toBe(
+      'Error: No room for (an email) (an email) or (an email)'
+    );
     expect(error?.attributes['exception.stacktrace']).toContain(
       '/node_modules/@apollo/server/x.js:1:2'
     );

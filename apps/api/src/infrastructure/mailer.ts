@@ -42,7 +42,10 @@ export function createResendMailer({
         if (response.status === 422 && reason.includes('`to`')) {
           return err(invalidInput('email', 'Must be a valid email address'));
         }
-        throw new Error(`Resend answered ${response.status}: ${reason}`);
+        // Its words stay in the host's log: they might quote the mail.
+        throw Object.assign(new Error(`Resend answered ${response.status}`), {
+          reason,
+        });
       }
       await response.body?.cancel();
       return ok('sent');

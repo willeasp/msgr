@@ -1,3 +1,4 @@
+import { inspect } from 'node:util';
 import { describe, expect, it, vi } from 'vitest';
 import type { Email } from '../domain/user.js';
 import { consoleMailer, createResendMailer } from './mailer.js';
@@ -39,7 +40,7 @@ describe('createResendMailer', () => {
     });
   });
 
-  it('says why Resend refused, without the key', async () => {
+  it('says why Resend refused, though not in the words that are sent on, and never the key', async () => {
     const { mailer } = mailerAnswering(async () =>
       Response.json(
         { message: 'The example.com domain is not verified' },
@@ -47,11 +48,13 @@ describe('createResendMailer', () => {
       )
     );
 
-    const failure = await mailer.send(ADA, MAIL).catch(String);
+    const failure = await mailer.send(ADA, MAIL).catch((error) => error);
 
-    expect(failure).toContain('403');
-    expect(failure).toContain('not verified');
-    expect(failure).not.toContain('re_secret');
+    expect(failure).toMatchObject({
+      message: 'Resend answered 403',
+      reason: expect.stringContaining('not verified'),
+    });
+    expect(inspect(failure)).not.toContain('re_secret');
   });
 
   it('answers that an address was wrong, which is whoever typed it’s to put right', async () => {

@@ -164,12 +164,13 @@ export function createAuthService(deps: Dependencies, loaders: Loaders) {
       // Kept even for nobody, or trying a code would be quicker for them.
       await repositories.emailCodes.save(request, now);
       if (wanted) {
-        // After the answer: taking longer would tell there's someone to write
-        // to. So nobody hears it either if no mail can go to their address.
+        // After the answer: taking longer would tell there's someone to write to.
         setImmediate(() =>
-          mailer
-            .send(request.email, codeMail(request.code))
-            .catch((error) => console.error('Emailing a code failed', error))
+          mailer.send(request.email, codeMail(request.code)).then(
+            // Their mistake rather than ours, but no page can tell them.
+            (sent) => sent.ok || console.warn('No mail can go to an address'),
+            (error) => console.error('Emailing a code failed', error)
+          )
         );
       }
       return ok(request.id);
