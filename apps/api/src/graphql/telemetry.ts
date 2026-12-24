@@ -33,10 +33,8 @@ const METHODS = new Set(['GET', 'HEAD', 'POST', 'PUT', 'OPTIONS']);
 interface Asked {
   /** When it came, as `performance.now()` had it. */
   readonly at: number;
-  /** What for: its route, until GraphQL knows better. */
-  operation: string;
-  /** How it went, in GraphQL's words; null leaves it to the status. */
-  outcome: string | null;
+  /** Counts what it was for and how it went: the first to say so does. */
+  readonly count: (operation: string, outcome: string) => void;
 }
 const ASKED = createContextKey('msgr.asked');
 
@@ -46,7 +44,7 @@ const ASKED = createContextKey('msgr.asked');
  */
 export function traceRequests(): RequestHandler {
   const tracer = trace.getTracer('msgr');
-  const count = metrics.getMeter('msgr').createCounter('msgr.operations', {
+  const operations = metrics.getMeter('msgr').createCounter('msgr.operations', {
     description: 'Queries, mutations and other requests, by how they went',
   });
   return (req, res, next) => {
@@ -55,12 +53,16 @@ export function traceRequests(): RequestHandler {
     );
     if (!route) return next();
     const method = METHODS.has(req.method) ? req.method : '_OTHER';
+    const name = `${method} ${route}`;
+    let counted = false;
     const asked: Asked = {
       at: performance.now(),
-      operation: `${method} ${route}`,
-      outcome: null,
+      count(operation, outcome) {
+        if (!counted) operations.add(1, { operation, outcome });
+        counted = true;
+      },
     };
-    const span = tracer.startSpan(asked.operation, {
+    const span = tracer.startSpan(name, {
       kind: SpanKind.SERVER,
       attributes: { 'http.request.method': method, 'http.route': route },
       // Never part of a trace the client says it's in.
@@ -73,12 +75,13 @@ export function traceRequests(): RequestHandler {
       span.setAttribute('http.response.status_code', status);
       if (failed) span.setStatus({ code: SpanStatusCode.ERROR });
       span.end();
-      asked.outcome ??= failed
-        ? DEFECT_CODE
-        : status < 400
-        ? 'ok'
-        : String(status);
-      count.add(1, { operation: asked.operation, outcome: asked.outcome });
+      // GraphQL does what it was asked even once whoever asked has left, and
+      // counts it then.
+      if (status === 499 && route === '/graphql') return;
+      asked.count(
+        name,
+        failed ? DEFECT_CODE : status < 400 ? 'ok' : String(status)
+      );
     });
     context.with(
       trace.setSpan(context.active(), span).setValue(ASKED, asked),
@@ -106,13 +109,14 @@ export function measureOperations(): ApolloServerPlugin {
   const answered = (operation: string, outcome: string) => {
     const asked = context.active().getValue(ASKED) as Asked | undefined;
     if (!asked) return;
-    Object.assign(asked, { operation, outcome });
+    asked.count(operation, outcome);
     duration.record((performance.now() - asked.at) / 1000, { operation });
     const span = trace.getActiveSpan();
-    span?.updateName(operation);
-    span?.setAttribute('outcome', outcome);
+    if (!span?.isRecording()) return;
+    span.updateName(operation);
+    span.setAttribute('outcome', outcome);
     if (outcome === DEFECT_CODE) {
-      span?.setStatus({ code: SpanStatusCode.ERROR });
+      span.setStatus({ code: SpanStatusCode.ERROR });
     }
   };
 

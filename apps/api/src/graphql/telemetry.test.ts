@@ -229,12 +229,42 @@ describe('what the server measures', () => {
     expect(logged).toHaveBeenCalledOnce();
     logged.mockRestore();
 
+    expect(await operations()).toContainEqual({
+      attributes: { operation: 'unknown', outcome: 'INTERNAL_SERVER_ERROR' },
+      value: 1,
+    });
+  });
+
+  it('counts what was done for someone who left before they heard so, once', async () => {
+    let wake = () => undefined as void;
+    const leaving = new AbortController();
+    const asked = new Promise<void>((resolve) => {
+      beforeSession = () => {
+        resolve();
+        return new Promise((done) => (wake = done));
+      };
+    });
+    const sent = fetch(server.url, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', cookie },
+      body: JSON.stringify({ query: '{ chats { id } }' }),
+      signal: leaving.signal,
+    });
+    await asked;
+    leaving.abort();
+    await expect(sent).rejects.toThrow('aborted');
+    const { request } = await lastRequest('POST /graphql');
+    expect(request?.attributes['http.response.status_code']).toBe(499);
+    beforeSession = async () => undefined as void;
+    wake();
+
+    const chats = { operation: 'query chats', outcome: 'ok' };
     await vi.waitFor(async () =>
-      expect(await operations()).toContainEqual({
-        attributes: { operation: 'unknown', outcome: 'INTERNAL_SERVER_ERROR' },
-        value: 1,
-      })
+      expect(await operations()).toContainEqual({ attributes: chats, value: 1 })
     );
+    expect(
+      (await operations()).map(({ attributes }) => attributes)
+    ).not.toContainEqual({ operation: 'POST /graphql', outcome: '499' });
   });
 
   it('counts calls, how their lines closed and what it carried for them, never whose', async () => {
